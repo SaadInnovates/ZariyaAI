@@ -1,0 +1,87 @@
+{
+  "_comment": "Seed data for the database-driven catalog (loaded by `manage.py load_catalog_seed`). Names/ids come from the Sprint 1 source audit (2026-11-27). Edit catalog entries in Django Admin afterwards; this file only bootstraps an empty database. Freshness thresholds are PROPOSED until confirmed from the 01_source_audit cadence table.",
+  "units": [
+    {"code": "pkr_per_kg", "name": "PKR per kg", "dimension": "mass", "kg_per_unit": 1},
+    {"code": "pkr_per_20kg", "name": "PKR per 20 kg", "dimension": "mass", "kg_per_unit": 20},
+    {"code": "pkr_per_40kg", "name": "PKR per 40 kg", "dimension": "mass", "kg_per_unit": 40},
+    {"code": "pkr_per_100kg", "name": "PKR per 100 kg (quintal)", "dimension": "mass", "kg_per_unit": 100},
+    {"code": "pkr_per_dozen", "name": "PKR per dozen", "dimension": "count", "kg_per_unit": null},
+    {"code": "pkr_per_100pcs", "name": "PKR per 100 pieces", "dimension": "count", "kg_per_unit": null},
+    {"code": "pkr_each", "name": "PKR each", "dimension": "count", "kg_per_unit": null}
+  ],
+  "unit_aliases": [
+    {"source": "amis", "alias": "Rs/100Kg", "unit": "pkr_per_100kg"},
+    {"source": "amis", "alias": "Rs/dozen", "unit": "pkr_per_dozen"},
+    {"source": "amis", "alias": "Rs/100pcs", "unit": "pkr_per_100pcs"},
+    {"source": "pbs", "alias": "1 Kg", "unit": "pkr_per_kg"},
+    {"source": "pbs", "alias": "20 Kg", "unit": "pkr_per_20kg"},
+    {"source": "pbs", "alias": "40 Kg", "unit": "pkr_per_40kg"},
+    {"source": "pbs", "alias": "1 Dozen", "unit": "pkr_per_dozen"},
+    {"source": "pbs", "alias": "Each", "unit": "pkr_each"}
+  ],
+  "commodities": [
+    {"code": "tomato", "name_en": "Tomato", "name_ur": "ٹماٹر", "category": "vegetable", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "onion", "name_en": "Onion", "name_ur": "پیاز", "category": "vegetable", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "potato", "name_en": "Potato", "name_ur": "آلو", "category": "vegetable", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "potato_store", "name_en": "Potato (store)", "name_ur": "آلو (سٹور)", "category": "vegetable", "default_unit": "pkr_per_kg", "is_active": false},
+    {"code": "wheat", "name_en": "Wheat (grain)", "name_ur": "گندم", "category": "grain", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "wheat_flour", "name_en": "Wheat flour (bag)", "name_ur": "آٹا", "category": "grain", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "rice_irri", "name_en": "Rice IRRI", "name_ur": "چاول اری", "category": "grain", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "rice_basmati_super", "name_en": "Rice Basmati Super (new)", "name_ur": "باسمتی سپر", "category": "grain", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "rice_basmati_broken", "name_en": "Rice Basmati Broken", "name_ur": "باسمتی ٹوٹا", "category": "grain", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "sugar", "name_en": "Sugar", "name_ur": "چینی", "category": "sugar", "default_unit": "pkr_per_kg", "is_active": true},
+    {"code": "chicken_broiler_live", "name_en": "Chicken broiler (live)", "name_ur": "برائلر مرغی (زندہ)", "category": "poultry", "default_unit": "pkr_per_kg", "is_active": true}
+  ],
+  "commodity_aliases": [
+    {"source": "amis", "alias": "Tomato", "commodity": "tomato"},
+    {"source": "amis", "alias": "Onion", "commodity": "onion"},
+    {"source": "amis", "alias": "Potato Fresh", "commodity": "potato"},
+    {"source": "amis", "alias": "Potato Store", "commodity": "potato_store"},
+    {"source": "amis", "alias": "Wheat", "commodity": "wheat"},
+    {"source": "amis", "alias": "Rice (IRRI)", "commodity": "rice_irri"},
+    {"source": "amis", "alias": "Rice Basmati Super (New)", "commodity": "rice_basmati_super"},
+    {"source": "amis", "alias": "Sugar", "commodity": "sugar"},
+    {"source": "pbs", "alias": "Tomatoes", "commodity": "tomato"},
+    {"source": "pbs", "alias": "Onions", "commodity": "onion"},
+    {"source": "pbs", "alias": "Potatoes", "commodity": "potato"},
+    {"source": "pbs", "alias": "Wheat Flour Bag", "commodity": "wheat_flour"},
+    {"source": "pbs", "alias": "Rice IRRI-6/9 (Sindh/Punjab)", "commodity": "rice_irri"},
+    {"source": "pbs", "alias": "Rice Basmati Broken (Average Quality)", "commodity": "rice_basmati_broken"},
+    {"source": "pbs", "alias": "Sugar Refined", "commodity": "sugar"},
+    {"source": "pbs", "alias": "Chicken Farm Broiler (Live)", "commodity": "chicken_broiler_live"},
+    {"source": null, "alias": "tamatar", "commodity": "tomato"},
+    {"source": null, "alias": "pyaz", "commodity": "onion"},
+    {"source": null, "alias": "aloo", "commodity": "potato"},
+    {"source": null, "alias": "gandum", "commodity": "wheat"},
+    {"source": null, "alias": "atta", "commodity": "wheat_flour"},
+    {"source": null, "alias": "cheeni", "commodity": "sugar"},
+    {"source": null, "alias": "murghi", "commodity": "chicken_broiler_live"}
+  ],
+  "cities": [
+    {"code": "lahore", "name_en": "Lahore", "name_ur": "لاہور", "province": "Punjab"},
+    {"code": "faisalabad", "name_en": "Faisalabad", "name_ur": "فیصل آباد", "province": "Punjab"},
+    {"code": "multan", "name_en": "Multan", "name_ur": "ملتان", "province": "Punjab"}
+  ],
+  "markets": [
+    {"code": "lahore_amis", "name": "Lahore (AMIS city market)", "city": "lahore", "market_type": "wholesale"},
+    {"code": "faisalabad_amis", "name": "Faisalabad (AMIS city market)", "city": "faisalabad", "market_type": "wholesale"},
+    {"code": "multan_amis", "name": "Multan (AMIS city market)", "city": "multan", "market_type": "wholesale"},
+    {"code": "lahore_pbs_spi", "name": "Lahore (PBS SPI retail survey)", "city": "lahore", "market_type": "retail_survey"},
+    {"code": "faisalabad_pbs_spi", "name": "Faisalabad (PBS SPI retail survey)", "city": "faisalabad", "market_type": "retail_survey"},
+    {"code": "multan_pbs_spi", "name": "Multan (PBS SPI retail survey)", "city": "multan", "market_type": "retail_survey"}
+  ],
+  "market_aliases": [
+    {"source": "amis", "alias": "Lahore", "market": "lahore_amis", "external_id": "1"},
+    {"source": "amis", "alias": "Faisalabad", "market": "faisalabad_amis", "external_id": "2"},
+    {"source": "amis", "alias": "Multan", "market": "multan_amis", "external_id": "7"},
+    {"source": "pbs", "alias": "Lahore", "market": "lahore_pbs_spi", "external_id": "05"},
+    {"source": "pbs", "alias": "Faisalabad", "market": "faisalabad_pbs_spi", "external_id": "06"},
+    {"source": "pbs", "alias": "Multan", "market": "multan_pbs_spi", "external_id": "08"}
+  ],
+  "sources": [
+    {"code": "amis", "name": "Agriculture Marketing Information Service (AMIS), Punjab", "base_url": "http://www.amis.pk", "access_method": "html_form", "default_price_type": "wholesale", "expected_interval_days": 1, "delayed_after_days": 2, "stale_after_days": 4, "unavailable_after_failures": 3, "terms_notes": "No robots.txt (404); no terms page; footer 'Copyright (c) 2006-2026 AMIS ... All rights reserved.' Checked 2026-11-27. HTTP only.", "is_active": true},
+    {"code": "pbs", "name": "Pakistan Bureau of Statistics - Sensitive Price Indicator", "base_url": "https://www.pbs.gov.pk/price-statistics/", "access_method": "file_download", "default_price_type": "retail", "expected_interval_days": 7, "delayed_after_days": 14, "stale_after_days": 21, "unavailable_after_failures": 3, "terms_notes": "robots.txt allows all (checked 2026-11-27). Only the latest weekly file is linked.", "is_active": true},
+    {"code": "kp_fmis", "name": "KP Food Management Information System", "base_url": "https://fmis.kp.gov.pk/kp_essential_commodities_price", "access_method": "api", "default_price_type": "wholesale", "expected_interval_days": 1, "delayed_after_days": 2, "stale_after_days": 4, "unavailable_after_failures": 3, "terms_notes": "robots.txt 404 (no rules); out of MVP scope.", "is_active": false},
+    {"code": "open_meteo", "name": "Open-Meteo Historical Weather API", "base_url": "https://archive-api.open-meteo.com/v1/archive", "access_method": "api", "default_price_type": null, "expected_interval_days": 1, "delayed_after_days": 7, "stale_after_days": 14, "unavailable_after_failures": 3, "terms_notes": "Free tier non-commercial only, CC BY 4.0. API host robots.txt 'Disallow: /' - not used until owner decision.", "is_active": false}
+  ]
+}

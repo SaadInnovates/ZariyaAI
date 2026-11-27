@@ -1,0 +1,93 @@
+# =============================================================
+# Zariya .gitignore
+# Rule of thumb: code, docs, configs and small fixtures go in Git.
+# Real datasets, model binaries, secrets and local environments do not.
+# =============================================================
+
+# ---------- Secrets & local configuration ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.claude/settings.local.json
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version.local
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# ---------- Jupyter ----------
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# ---------- Node / frontend ----------
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo
+.vite/
+npm-debug.log*
+pnpm-debug.log*
+
+# ---------- Django ----------
+backend/django_core/staticfiles/
+backend/django_core/media/
+*.sqlite3
+db.sqlite3
+
+# ---------- Spark / Hadoop local artefacts ----------
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+
+# ---------- ML tracking ----------
+mlruns/
+mlartifacts/
+lightning_logs/
+
+# ---------- Data (real data stays out of Git) ----------
+# Directory skeleton and README files are kept; contents are ignored.
+data/**
+!data/
+!data/README.md
+!data/*/
+!data/*/.gitkeep
+
+# ---------- Artifacts (models, metrics, figures, executed notebooks) ----------
+artifacts/**
+!artifacts/
+!artifacts/README.md
+!artifacts/*/
+!artifacts/*/.gitkeep
+
+# ---------- Logs ----------
+logs/
+*.log
+
+# ---------- OS / editors ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

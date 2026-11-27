@@ -1,0 +1,28 @@
+# Normalise line endings so files behave the same on Windows (dev) and Linux (Docker / VPS).
+* text=auto
+
+# Must stay LF: executed inside Linux containers
+*.sh          text eol=lf
+Dockerfile    text eol=lf
+*.Dockerfile  text eol=lf
+docker-compose*.yml text eol=lf
+Makefile      text eol=lf
+
+# Windows scripts keep CRLF
+*.ps1         text eol=crlf
+*.cmd         text eol=crlf
+*.bat         text eol=crlf
+
+# Notebooks are JSON; keep LF to avoid noisy diffs
+*.ipynb       text eol=lf
+
+# Binary formats
+*.parquet binary
+*.pkl     binary
+*.pt      binary
+*.joblib  binary
+*.xlsx    binary
+*.xls     binary
+*.pdf     binary
+*.png     binary
+*.jpg     binary

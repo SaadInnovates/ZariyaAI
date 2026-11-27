@@ -1,0 +1,40 @@
+# Zariya - Docker Compose (development). Sprint 2 starts with PostgreSQL only; services are
+# added as they land (django, fastapi-ml, scheduler, frontend, proxy - see docs/DEPLOYMENT.md).
+#
+# Usage (repo root, Docker Desktop running, .env created from .env.example):
+#   docker compose up -d db          # start PostgreSQL
+#   docker compose ps                # STATUS should become "healthy"
+#   docker compose logs -f db        # watch logs
+#   docker compose down              # stop (data is kept in the pgdata volume)
+#
+# STATUS: written 2026-11-27 but NOT yet verified - Docker Desktop was not running. The image tag
+# is confirmed on the first `docker compose pull`.
+
+name: zariya
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-zariya}
+      POSTGRES_USER: ${POSTGRES_USER:-zariya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"   # local machine only, never exposed on the network
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:

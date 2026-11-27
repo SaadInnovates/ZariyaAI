@@ -1,0 +1,63 @@
+# Testing Strategy
+
+Status: **Plan (Sprint 0).** Test suites are added with the code they cover; commands below become
+"verified" when first run successfully.
+
+## 1. Principles
+
+- A sprint is complete only when its acceptance tests pass — file creation is not completion.
+- Test critical behaviour first: idempotency, provenance, unit conversion, freshness, leakage, contracts,
+  graceful degradation, grounded AI answers.
+- Tests use small, labelled fixtures (saved raw files from real sources where licensing allows, or synthetic
+  fixtures clearly marked as synthetic). Fixtures never leak into production data.
+- External services (sources, LLM, LangSmith) are mocked in unit tests; live checks are separate and opt-in.
+
+## 2. Test layers
+
+| Layer | Tooling | Location | Examples |
+|---|---|---|---|
+| Unit — pipelines | pytest | `pipelines/tests/` | adapter parsing on saved raw files, validation rules, alias mapping, unit conversion, dedup |
+| Unit — shared | pytest | `packages/zariya_common/tests/` | hashing, date utilities, schemas |
+| Database / Django | pytest + pytest-django | `backend/django_core/tests/` | model constraints (natural key), idempotent upsert, freshness computation, migrations apply |
+| API integration — Django | pytest + DRF test client | `backend/django_core/tests/api/` | endpoints, filters, permissions, error/empty states |
+| ML service | pytest + FastAPI TestClient | `backend/fastapi_ml/tests/` | `/health`, `/v1/forecast` schema, model-missing behaviour |
+| ML pipeline | pytest | `pipelines/tests/forecasting/` | split chronology, no-leakage assertions, metric functions, promotion gate |
+| AI | pytest (+ LangSmith eval) | `ai/tests/`, `ai/evaluations/` | nodes, graph with fixture gateway, number verification |
+| Frontend components | Vitest + Testing Library | `frontend/src/**/*.test.tsx` | loading/error/empty states, freshness badge, demo badge, charts render |
+| End-to-end smoke | Playwright | `tests/e2e/` | stack up → dashboard loads real data → forecast page → assistant answers |
+
+## 3. Required system validations (from the brief)
+
+| Validation | Test |
+|---|---|
+| Django ↔ PostgreSQL | migrations + DB tests run against the Compose Postgres |
+| Django ↔ FastAPI | client tests against a running FastAPI (integration) + mocked failure tests |
+| React ↔ Django | E2E smoke + API client tests |
+| Forecast endpoints return valid structured responses | schema validation tests on both services |
+| Missing data handled | API + AI tests with empty series |
+| Stale observations identified | freshness unit tests with fixed "today" |
+| Model failures don't crash the app | FastAPI down / model missing → Django serves last stored forecast with warning |
+
+## 4. Commands (become verified as each suite lands)
+
+```powershell
+# Python suites (from repo root, once the uv env exists)
+uv run pytest pipelines packages ai
+uv run pytest backend/fastapi_ml/tests
+# Django suites (Sprint 2/5; requires the db container)
+docker compose up -d db
+uv run pytest backend/django_core
+# Frontend (Sprint 5)
+cd frontend; npm test
+# End-to-end (Sprint 7)
+docker compose up -d; cd frontend; npx playwright test
+```
+
+## 5. CI (P1)
+
+GitHub Actions workflow: lint + Python tests (with a Postgres service container) + frontend tests on push/PR.
+Added in Sprint 7 if a GitHub remote exists.
+
+## 6. Definition of done (per feature)
+
+Code + tests + docs updated; tests pass locally; evidence recorded in PROGRESS.md; no secrets/data committed.
