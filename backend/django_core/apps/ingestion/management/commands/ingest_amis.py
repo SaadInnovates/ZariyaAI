@@ -7,6 +7,9 @@ Examples (repo root):
   # history download, newest dates first, resumable (already parsed pages are skipped)
   uv run python backend/django_core/manage.py ingest_amis --mode backfill --start 2019-01-01 --end 2026-11-26
 
+  # older history sampled weekly (one date per week; daily gaps can be filled later - resumable)
+  uv run python backend/django_core/manage.py ingest_amis --mode backfill --start 2008-01-01 --end 2018-12-26 --step-days 7
+
   # only some markets
   uv run python backend/django_core/manage.py ingest_amis --mode backfill --start 2026-11-01 --end 2026-11-26 --markets lahore_amis
 
@@ -32,8 +35,12 @@ class Command(BaseCommand):
         parser.add_argument("--end", type=date.fromisoformat, help="backfill: last date (default: yesterday PKT)")
         parser.add_argument("--markets", help="comma-separated market codes (default: all active AMIS markets)")
         parser.add_argument("--refetch", action="store_true", help="backfill: also re-fetch pages already parsed")
+        parser.add_argument("--max-minutes", type=float, default=None,
+                            help="stop cleanly after N minutes (status partial; re-run resumes) - for CI time limits")
+        parser.add_argument("--step-days", type=int, default=1,
+                            help="backfill: sample every N days (7 = weekly; older history for the MVP)")
 
-    def handle(self, *args, mode, days, start, end, markets, refetch, **opts):
+    def handle(self, *args, mode, days, start, end, markets, refetch, step_days, max_minutes, **opts):
         today = today_pkt()
         if mode == "incremental":
             dates = [today - timedelta(days=i) for i in range(days)]  # newest first, includes today
@@ -44,11 +51,12 @@ class Command(BaseCommand):
             end = end or (today - timedelta(days=1))
             if start > end:
                 raise CommandError("--start must be <= --end")
-            dates = daterange_newest_first(start, end)
+            dates = daterange_newest_first(start, end, step_days)
         market_codes = [m.strip() for m in markets.split(",")] if markets else None
         self.stdout.write(f"AMIS {mode}: {len(dates)} dates ({dates[-1]} .. {dates[0]}), markets={market_codes or 'all'}")
         try:
-            run = run_amis(dates=dates, mode=mode, market_codes=market_codes, refetch=refetch, today=today)
+            run = run_amis(dates=dates, mode=mode, market_codes=market_codes, refetch=refetch, today=today,
+                           max_minutes=max_minutes)
         except JobAlreadyRunning as exc:
             raise CommandError(str(exc))
         self.stdout.write(f"Run #{run.pk}: {run.status} | inserted {run.rows_inserted}, updated {run.rows_updated}, "

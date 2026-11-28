@@ -38,7 +38,7 @@ from apps.prices.services import upsert_observations
 from apps.sources.models import DataSource, RawFetch
 from apps.sources.services import register_raw_fetch
 from pipelines.ingestion.http import FetchError, HttpResult, PoliteHttpClient, RobotsDisallowed
-from pipelines.ingestion.raw_store import RawStore
+from pipelines.ingestion.raw_store import RawStore, get_raw_store
 from pipelines.ingestion.sources import amis, pbs
 from pipelines.processing.dedup import deduplicate
 from pipelines.processing.standardize import standardize
@@ -163,10 +163,11 @@ def _already_parsed(entity_id: int, d: date) -> bool:
 
 def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None = None, refetch: bool = False,
              fetcher: AmisFetcher | None = None, store: RawStore | None = None, today: date | None = None,
-             max_consecutive_failures: int = 5, progress_every: int = 25) -> IngestionRun:
+             max_consecutive_failures: int = 5, progress_every: int = 25,
+             max_minutes: float | None = None) -> IngestionRun:
     """Ingest AMIS city-view pages for every (market, date). `dates` are processed in the given order."""
     today = today or today_pkt()
-    store = store or RawStore()
+    store = store or get_raw_store()
     if fetcher is None:
         client = amis.AmisClient(PoliteHttpClient())
         fetcher = lambda entity_id, d: client.fetch_prices(amis.SEARCH_BY_CITY, entity_id, d).result  # noqa: E731
@@ -188,6 +189,9 @@ def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None
         try:
             for d in dates:
                 for market_code, alias_name, entity_id in markets:
+                    if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
+                        return _finish(run, t, IngestionRun.Status.PARTIAL,
+                                       f"time budget of {max_minutes:g} min reached at {d} - re-run to continue")
                     if not refetch and _already_parsed(entity_id, d):
                         t.pages_skipped += 1
                         continue
@@ -255,8 +259,11 @@ def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None
         return _finish(run, t, status)
 
 
-def daterange_newest_first(start: date, end: date) -> list[date]:
-    return [end - timedelta(days=i) for i in range((end - start).days + 1)]
+def daterange_newest_first(start: date, end: date, step_days: int = 1) -> list[date]:
+    """Dates from `end` back to `start`. step_days=7 gives one date per week (same weekday as `end`)."""
+    if step_days < 1:
+        raise ValueError("step_days must be >= 1")
+    return [end - timedelta(days=i) for i in range(0, (end - start).days + 1, step_days)]
 
 
 # ------------------------------------------------------------------------------------------- PBS
@@ -264,7 +271,7 @@ def run_pbs(*, http: PoliteHttpClient | None = None, store: RawStore | None = No
             today: date | None = None) -> IngestionRun:
     """Download the latest weekly SPI annex linked on the PBS price page and load Appendix-A (retail)."""
     http = http or PoliteHttpClient()
-    store = store or RawStore()
+    store = store or get_raw_store()
     today = today or today_pkt()
     source = DataSource.objects.get(code=pbs.SOURCE_CODE)
     catalog = build_catalog()

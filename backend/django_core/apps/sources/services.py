@@ -13,10 +13,13 @@ def register_raw_fetch(record, *, status: str = RawFetch.Status.FETCHED) -> RawF
     """Idempotent: one RawFetch per (source, sha256)."""
     meta = record.metadata
     source = DataSource.objects.get(code=record.source)
-    try:
-        rel_path = record.data_path.resolve().relative_to(settings.REPO_ROOT.resolve()).as_posix()
-    except ValueError:
-        rel_path = str(record.data_path)
+    if getattr(record, "uri", None):
+        rel_path = record.uri  # object storage
+    else:
+        try:
+            rel_path = record.data_path.resolve().relative_to(settings.REPO_ROOT.resolve()).as_posix()
+        except ValueError:
+            rel_path = str(record.data_path)
     pub = meta.get("publication_date")
     obj, _ = RawFetch.objects.get_or_create(
         source=source, sha256=record.sha256,

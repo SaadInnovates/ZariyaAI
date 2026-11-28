@@ -95,9 +95,9 @@ no access restriction bypassed ✅ (Open-Meteo skipped because of its robots.txt
 | 8 | Notebooks 02, 03, 04 (generated from `notebooks/_build/build_de_notebooks.py`) | ✅ built, 🧪 smoke-run on partial data | runs `2026112718…Z` succeeded; **official runs after phase A** |
 | 9 | Notebook 06 PySpark experiment | 🟡 preliminary run ✅ (official after phase A) | run `20261128T053545Z`: Pandas ≡ PySpark (341 rows, 0 diffs); Pandas 0.23 s vs Spark 2.9 s + 38.7 s start-up, ~1.3 GB JVM; Parquet write blocked by Windows winutils (documented). Android JBR lacked `jdk.incubator.vector` → Temurin 21 ZIP (sha256-verified) via `SPARK_JAVA_HOME` (owner approved). See PYSPARK_ETL_DECISION.md |
 | 10 | ADR-0004 accepted; ADR-0010 natural key & revisions | ✅ | docs/decisions |
-| 11 | Test suite | ✅ | 66 passed on PostgreSQL |
+| 11 | Test suite | ✅ | 67 passed on PostgreSQL |
 | 12 | Official notebook runs (02, 03, 04, 06) + review | ⏳ | after phase A |
-| 13 | Backfill phase B (2008-01-01 → 2018-12-31) | ⏳ | after phase A |
+| 13 | Backfill phase B — **weekly sample** 2008-01-01 → 2018-12-26 (`--step-days 7`, ~1,700 pages, ~2.5 h) per ADR-0011 | ⏳ | chained after phase A (+ retry of failed pages); then official notebooks run automatically (`scripts/run_official_notebooks.ps1`) |
 | 14 | `docs/OPERATIONS.md` (how to run/monitor/troubleshoot ingestion) | ✅ | linked from README + CLAUDE.md |
 
 

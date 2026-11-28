@@ -68,7 +68,10 @@ Never overwrite user-completed notebooks or user-supplied results without permis
 - Sources (ADR-0008): AMIS = primary wholesale (HTTP only, ≥ 5 s between requests, date form POST); PBS SPI =
   weekly retail incl. chicken. Never lower the politeness delay.
 - LLM (ADR-0007): free open-weight models via Groq/OpenRouter; no LangSmith key yet (tracing disabled).
-- No VPS yet: Sprint 7 verifies a production-like local Docker Compose deployment + runbook.
+- Cloud (ADR-0011, 2026-11-28): DB = Supabase Postgres (Session pooler, `POSTGRES_SSLMODE=require`); raw zone =
+  Supabase Storage (`RAW_STORE_BACKEND=s3`); ingestion + CI = GitHub Actions (private repo SaadInnovates/ZariyaAI).
+  Tests never touch the cloud DB (`config.settings_test` → SQLite; CI uses a Postgres service). Final deployment = split
+  (static frontend + app host + managed DB), providers chosen in Sprint 7.
 - Admin (ADR-0009): Django Admin for edits, read-only React admin overview.
 
 ## Repository map

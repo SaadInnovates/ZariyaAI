@@ -16,6 +16,7 @@ evidence in the sprint noted), **Superseded**.
 | [0008](decisions/ADR-0008-mvp-data-sources.md) | AMIS primary (wholesale); PBS SPI supplementary (retail, incl. chicken); KP FMIS & Open-Meteo P1 | Accepted (full notebook 01 run reviewed) | 2026-11-27 |
 | [0009](decisions/ADR-0009-administration-ui.md) | Django Admin for management + read-only React admin overview | Accepted | 2026-11-27 |
 | [0010](decisions/ADR-0010-natural-key-and-revisions.md) | Observation natural key, idempotent loading, revision history | Accepted | 2026-11-27 |
+| [0011](decisions/ADR-0011-split-deployment-and-hosted-collection.md) | Split deployment (static frontend + app host + managed DB); GitHub Actions data collection; weekly sampling of 2008–2018 | Accepted direction (providers in Sprint 7) | 2026-11-28 |
 
 Planned ADRs: forecast
 frequency & horizons (Sprint 3), production model selection & promotion thresholds (Sprint 4), auth model

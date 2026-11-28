@@ -1,0 +1,63 @@
+name: Ingest - daily updates
+
+# GitHub cron is UTC. PKT = UTC+5.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 2 * * *"    # 07:30 PKT - AMIS morning re-check (late entries)
+    - cron: "0 14 * * *"    # 19:00 PKT - AMIS evening update
+    - cron: "0 13 * * 5,6"  # 18:00 PKT Fri + Sat - PBS weekly SPI
+
+env:
+  ZARIYA_ENV: production
+  DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+  POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+  POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+  POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+  POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+  POSTGRES_SSLMODE: require
+  RAW_STORE_BACKEND: s3
+  RAW_S3_ENDPOINT: ${{ secrets.RAW_S3_ENDPOINT }}
+  RAW_S3_REGION: ${{ secrets.RAW_S3_REGION }}
+  RAW_S3_BUCKET: ${{ secrets.RAW_S3_BUCKET }}
+  RAW_S3_ACCESS_KEY_ID: ${{ secrets.RAW_S3_ACCESS_KEY_ID }}
+  RAW_S3_SECRET_ACCESS_KEY: ${{ secrets.RAW_S3_SECRET_ACCESS_KEY }}
+  INGESTION_MIN_SECONDS_BETWEEN_REQUESTS: "5"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  amis:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule != '0 13 * * 5,6' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: amis-ingest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: AMIS incremental (last 3 days)
+        run: uv run --no-sync python backend/django_core/manage.py ingest_amis --mode incremental --days 3
+      - name: Freshness
+        if: ${{ always() }}
+        run: uv run --no-sync python backend/django_core/manage.py freshness_report
+
+  pbs:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 13 * * 5,6' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: pbs-ingest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: PBS weekly SPI
+        run: uv run --no-sync python backend/django_core/manage.py ingest_pbs

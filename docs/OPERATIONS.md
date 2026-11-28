@@ -3,7 +3,21 @@
 All commands run from the repository root `C:\Users\<you>\Dev\ZariyaAI\Zariya` in PowerShell (CMD is the same
 unless noted). `M` below means `uv run python backend/django_core/manage.py`.
 
-## 0. Before anything: the database
+## 0. Where things run (since 2026-11-28, ADR-0011)
+
+| Part | Where |
+|---|---|
+| Database | **Supabase** PostgreSQL 17 (Sydney, `ap-southeast-2`), via the Session pooler, TLS required |
+| Raw zone | **Supabase Storage** bucket `zariya-raw` (private), content-addressed keys `raw/<source>/<sha[:2]>/<sha>.gz` |
+| History download + daily updates | **GitHub Actions**: `ingest-backfill.yml` (every 6 h until done, resumable), `ingest-daily.yml` (07:30 + 19:00 PKT AMIS; Fri/Sat 18:00 PKT PBS) |
+| Tests | GitHub Actions `ci.yml` on every push (PostgreSQL service container); locally `uv run pytest` uses SQLite |
+
+Your PC is no longer needed for data collection. Watch runs at **GitHub → Actions**; start one manually with
+**Run workflow**. Secrets live in **Settings → Secrets and variables → Actions** (never in Git).
+Local commands below now talk to the cloud database when `.env` has the Supabase `POSTGRES_*` values and
+`RAW_STORE_BACKEND=s3`. The local Docker database is optional (offline development only).
+
+## 0b. Local database (optional, offline development)
 
 ```powershell
 docker compose up -d db        # start PostgreSQL (Docker Desktop must be running)

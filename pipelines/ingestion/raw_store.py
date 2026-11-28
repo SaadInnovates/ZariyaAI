@@ -41,10 +41,11 @@ class RawStoreError(RuntimeError):
 class RawRecord:
     source: str
     sha256: str
-    data_path: Path
-    meta_path: Path
+    data_path: Path | None
+    meta_path: Path | None
     is_new: bool
     metadata: dict[str, Any]
+    uri: str | None = None  # set for object-storage records, e.g. s3://zariya-raw/raw/amis/ab/<sha>.gz
 
 
 class RawStore:
@@ -158,3 +159,115 @@ class RawStore:
         tmp.rename(path)
         if self.read_only_files:
             os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+
+
+# ============================================================================ object storage
+class S3RawStore:
+    """Raw zone in S3-compatible object storage (Supabase Storage, R2, B2...).
+
+    Keys are content-addressed, so a payload can never be stored twice or overwritten:
+        raw/<source>/<sha[:2]>/<sha256>.gz          gzip of the exact bytes
+        raw/<source>/<sha[:2]>/<sha256>.meta.json   same metadata as the local store
+    """
+
+    def __init__(self, client, bucket: str, prefix: str = "raw") -> None:
+        self.client = client
+        self.bucket = bucket
+        self.prefix = prefix.strip("/")
+
+    @classmethod
+    def from_env(cls) -> "S3RawStore":
+        import boto3
+        from botocore.config import Config
+
+        env = os.environ
+        client = boto3.client(
+            "s3", endpoint_url=env["RAW_S3_ENDPOINT"], region_name=env.get("RAW_S3_REGION"),
+            aws_access_key_id=env["RAW_S3_ACCESS_KEY_ID"], aws_secret_access_key=env["RAW_S3_SECRET_ACCESS_KEY"],
+            config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 8, "mode": "standard"}))
+        return cls(client, env["RAW_S3_BUCKET"])
+
+    def _keys(self, source: str, digest: str) -> tuple[str, str]:
+        base = f"{self.prefix}/{source}/{digest[:2]}/{digest}"
+        return base + ".gz", base + ".meta.json"
+
+    def _exists(self, key: str) -> bool:
+        from botocore.exceptions import ClientError
+
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+            return True
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return False
+            raise
+
+    def _record(self, source: str, digest: str, metadata: dict, is_new: bool) -> RawRecord:
+        data_key, _ = self._keys(source, digest)
+        return RawRecord(source, digest, None, None, is_new, metadata, uri=f"s3://{self.bucket}/{data_key}")
+
+    def save(self, source: str, content: bytes, *, extension: str, request: dict[str, Any],
+             response: dict[str, Any] | None = None, fetched_at: datetime | None = None,
+             publication_date: date | None = None, adapter_version: str = "0",
+             extra: dict[str, Any] | None = None) -> RawRecord:
+        if not source or "/" in source or "\\" in source:
+            raise RawStoreError(f"invalid source code: {source!r}")
+        digest = sha256_hex(content)
+        existing = self.find_by_hash(source, digest)
+        if existing is not None:
+            return existing
+        fetched_at = fetched_at or utc_now()
+        stored = gzip.compress(content, mtime=0)
+        data_key, meta_key = self._keys(source, digest)
+        metadata = {
+            "schema_version": META_SCHEMA_VERSION, "source": source, "sha256": digest,
+            "byte_size": len(content), "stored_size": len(stored), "compression": "gzip",
+            "extension": extension.lstrip(".").lower(), "fetched_at_utc": fetched_at.isoformat(),
+            "publication_date": publication_date.isoformat() if publication_date else None,
+            "adapter_version": adapter_version, "request": request, "response": response or {},
+            "extra": extra or {}, "data_file": data_key,
+        }
+        self.client.put_object(Bucket=self.bucket, Key=data_key, Body=stored, ContentType="application/gzip")
+        self.client.put_object(Bucket=self.bucket, Key=meta_key, ContentType="application/json",
+                               Body=json.dumps(metadata, indent=2, ensure_ascii=False, default=str).encode("utf-8"))
+        return self._record(source, digest, metadata, True)
+
+    def copy_record(self, record: RawRecord, content: bytes) -> RawRecord:
+        """Copy a payload from another store keeping its ORIGINAL metadata (provenance); idempotent."""
+        if sha256_hex(content) != record.sha256:
+            raise RawStoreError(f"hash mismatch while copying {record.source}:{record.sha256[:8]}")
+        existing = self.find_by_hash(record.source, record.sha256)
+        if existing is not None:
+            return existing
+        data_key, meta_key = self._keys(record.source, record.sha256)
+        stored = gzip.compress(content, mtime=0)
+        metadata = {**record.metadata, "compression": "gzip", "stored_size": len(stored), "data_file": data_key,
+                    "copied_from": record.metadata.get("data_file")}
+        self.client.put_object(Bucket=self.bucket, Key=data_key, Body=stored, ContentType="application/gzip")
+        self.client.put_object(Bucket=self.bucket, Key=meta_key, ContentType="application/json",
+                               Body=json.dumps(metadata, indent=2, ensure_ascii=False, default=str).encode("utf-8"))
+        return self._record(record.source, record.sha256, metadata, True)
+
+    def find_by_hash(self, source: str, digest: str) -> RawRecord | None:
+        _, meta_key = self._keys(source, digest)
+        if not self._exists(meta_key):
+            return None
+        metadata = json.loads(self.client.get_object(Bucket=self.bucket, Key=meta_key)["Body"].read())
+        return self._record(source, digest, metadata, False)
+
+    def read_bytes(self, record: RawRecord) -> bytes:
+        data_key, _ = self._keys(record.source, record.sha256)
+        content = gzip.decompress(self.client.get_object(Bucket=self.bucket, Key=data_key)["Body"].read())
+        if sha256_hex(content) != record.sha256:
+            raise RawStoreError(f"hash mismatch for s3://{self.bucket}/{data_key}")
+        return content
+
+
+def get_raw_store():
+    """The configured raw zone: RAW_STORE_BACKEND=local (default, data/raw) or s3 (object storage)."""
+    backend = os.environ.get("RAW_STORE_BACKEND", "local").lower()
+    if backend == "s3":
+        return S3RawStore.from_env()
+    if backend == "local":
+        return RawStore()
+    raise RawStoreError(f"unknown RAW_STORE_BACKEND={backend!r}")

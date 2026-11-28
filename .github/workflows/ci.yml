@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: zariya
+          POSTGRES_USER: zariya
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U zariya" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE: postgres          # run the suite on real PostgreSQL (throw-away CI container)
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: zariya
+      POSTGRES_USER: zariya
+      POSTGRES_PASSWORD: ci-only-password
+      ZARIYA_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (no notebook/spark extras)
+        run: uv sync --no-default-groups --group dev
+      - name: Tests
+        run: uv run --no-sync pytest -q

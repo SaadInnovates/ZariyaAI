@@ -137,3 +137,30 @@ def test_interrupted_run_is_closed_at_next_start(seeded, tmp_path):
              store=RawStore(tmp_path), today=TODAY)
     ghost.refresh_from_db()
     assert ghost.status == "partial" and "interrupted" in ghost.error_summary and ghost.finished_at is not None
+
+
+def test_weekly_sampling_dates():
+    dates = daterange_newest_first(date(2018, 12, 1), date(2018, 12, 26), step_days=7)
+    assert dates == [date(2018, 12, 26), date(2018, 12, 19), date(2018, 12, 12), date(2018, 12, 5)]
+    assert {d.weekday() for d in dates} == {2}  # all Wednesdays
+    with pytest.raises(ValueError):
+        daterange_newest_first(date(2018, 1, 1), date(2018, 1, 2), step_days=0)
+
+
+def test_time_budget_stops_cleanly(seeded, tmp_path):
+    dates = daterange_newest_first(date(2026, 11, 20), date(2026, 11, 26))
+    run = run_amis(dates=dates, mode="backfill", market_codes=["lahore_amis"], fetcher=FakeFetcher(),
+                   store=RawStore(tmp_path), today=TODAY, max_minutes=0)
+    assert run.status == "partial" and "time budget" in run.error_summary and run.parameters["pages"] == 0
+
+
+def test_s3_records_register_with_uri(seeded):
+    from apps.sources.services import register_raw_fetch
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "pipelines" / "tests"))
+    from test_s3_raw_store import FakeS3
+    from pipelines.ingestion.raw_store import S3RawStore
+    rec = S3RawStore(FakeS3(), "zariya-raw").save("amis", b"x", extension="html", request={"url": "http://x"},
+                                                   fetched_at=datetime(2026, 11, 28, tzinfo=timezone.utc))
+    rf = register_raw_fetch(rec)
+    assert rf.file_path.startswith("s3://zariya-raw/raw/amis/")

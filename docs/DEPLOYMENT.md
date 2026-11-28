@@ -1,6 +1,8 @@
 # Deployment Plan
 
-Status: **Plan (Sprint 0). Nothing is deployed.** Implemented and verified in Sprint 7.
+Status: **Plan. Nothing is deployed.** ⚠️ **Superseded in direction by ADR-0011 (2026-11-28):** the owner chose a split
+deployment (static frontend + app host + managed PostgreSQL) with GitHub Actions for daily data collection. The
+single-VPS Docker Compose design below remains the local/production-like reference and a fallback.
 
 ## 1. Target
 
