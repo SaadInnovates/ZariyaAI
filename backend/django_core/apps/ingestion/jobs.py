@@ -155,10 +155,11 @@ def amis_markets(codes: Iterable[str] | None = None) -> list[tuple[str, str, int
     return [(a.market.code, a.alias, int(a.external_id)) for a in qs.order_by("market__code")]
 
 
-def _already_parsed(entity_id: int, d: date) -> bool:
-    return RawFetch.objects.filter(source__code=amis.SOURCE_CODE, status=RawFetch.Status.PARSED,
-                                   request_meta__entity_id=entity_id,
-                                   request_meta__requested_date=d.isoformat()).exists()
+def parsed_pages() -> set[tuple[int, str]]:
+    """All (AMIS entity id, requested date) pairs already parsed - ONE query, so resuming is fast even
+    against a remote database (was one query per page)."""
+    metas = RawFetch.objects.filter(source__code=amis.SOURCE_CODE, status=RawFetch.Status.PARSED)         .values_list("request_meta", flat=True)
+    return {(m.get("entity_id"), m.get("requested_date")) for m in metas if m}
 
 
 def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None = None, refetch: bool = False,
@@ -185,6 +186,7 @@ def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None
         t = Totals()
         failures_in_row = 0
         total_pages = len(dates) * len(markets)
+        done_pages = set() if refetch else parsed_pages()
         started = time.monotonic()
         try:
             for d in dates:
@@ -192,7 +194,7 @@ def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None
                     if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
                         return _finish(run, t, IngestionRun.Status.PARTIAL,
                                        f"time budget of {max_minutes:g} min reached at {d} - re-run to continue")
-                    if not refetch and _already_parsed(entity_id, d):
+                    if (entity_id, d.isoformat()) in done_pages:
                         t.pages_skipped += 1
                         continue
                     t.pages += 1
