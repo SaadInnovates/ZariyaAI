@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: amis-ingest
+      group: amis-daily        # own group: must never cancel a waiting backfill chunk
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
           enable-cache: true
       - run: uv sync --no-default-groups
       - name: AMIS incremental (last 3 days)
-        run: uv run --no-sync python backend/django_core/manage.py ingest_amis --mode incremental --days 3
+        run: uv run --no-sync python backend/django_core/manage.py ingest_amis --mode incremental --days 3 --skip-if-running
       - name: Freshness
         if: ${{ always() }}
         run: uv run --no-sync python backend/django_core/manage.py freshness_report

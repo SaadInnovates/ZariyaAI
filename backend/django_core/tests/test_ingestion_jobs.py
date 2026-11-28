@@ -164,3 +164,15 @@ def test_s3_records_register_with_uri(seeded):
                                                    fetched_at=datetime(2026, 11, 28, tzinfo=timezone.utc))
     rf = register_raw_fetch(rec)
     assert rf.file_path.startswith("s3://zariya-raw/raw/amis/")
+
+
+def test_skip_if_running_is_a_clean_noop(seeded, monkeypatch, capsys):
+    from django.core.management import call_command
+    from apps.ingestion import jobs
+    import apps.ingestion.management.commands.ingest_amis as cmd
+
+    def busy(**kw):
+        raise jobs.JobAlreadyRunning("job 'ingest_amis' is already running")
+    monkeypatch.setattr(cmd, "run_amis", busy)
+    call_command("ingest_amis", "--mode", "incremental", "--skip-if-running")   # must not raise
+    assert "Skipped" in capsys.readouterr().out

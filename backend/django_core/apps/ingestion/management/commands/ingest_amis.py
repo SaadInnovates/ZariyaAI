@@ -35,12 +35,14 @@ class Command(BaseCommand):
         parser.add_argument("--end", type=date.fromisoformat, help="backfill: last date (default: yesterday PKT)")
         parser.add_argument("--markets", help="comma-separated market codes (default: all active AMIS markets)")
         parser.add_argument("--refetch", action="store_true", help="backfill: also re-fetch pages already parsed")
+        parser.add_argument("--skip-if-running", action="store_true",
+                            help="exit successfully (no-op) if another AMIS job holds the lock, e.g. a backfill")
         parser.add_argument("--max-minutes", type=float, default=None,
                             help="stop cleanly after N minutes (status partial; re-run resumes) - for CI time limits")
         parser.add_argument("--step-days", type=int, default=1,
                             help="backfill: sample every N days (7 = weekly; older history for the MVP)")
 
-    def handle(self, *args, mode, days, start, end, markets, refetch, step_days, max_minutes, **opts):
+    def handle(self, *args, mode, days, start, end, markets, refetch, step_days, max_minutes, skip_if_running, **opts):
         today = today_pkt()
         if mode == "incremental":
             dates = [today - timedelta(days=i) for i in range(days)]  # newest first, includes today
@@ -58,6 +60,9 @@ class Command(BaseCommand):
             run = run_amis(dates=dates, mode=mode, market_codes=market_codes, refetch=refetch, today=today,
                            max_minutes=max_minutes)
         except JobAlreadyRunning as exc:
+            if skip_if_running:
+                self.stdout.write(f"Skipped: {exc} (the next scheduled run re-fetches the last {days} days)")
+                return
             raise CommandError(str(exc))
         self.stdout.write(f"Run #{run.pk}: {run.status} | inserted {run.rows_inserted}, updated {run.rows_updated}, "
                           f"unchanged {run.rows_unchanged}, rejected {run.rows_rejected} | {run.parameters}")
