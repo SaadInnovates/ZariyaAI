@@ -149,6 +149,14 @@ def check_java() -> list[Check]:
                 "PySpark experiment (Sprint 2)",
             )
         )
+    spark_java = os.environ.get("SPARK_JAVA_HOME") or os.environ.get("JAVA_HOME", "")
+    java_exe = Path(spark_java, "bin", "java.exe" if platform.system() == "Windows" else "java")
+    if java_exe.exists():
+        code, mods = run([str(java_exe), "--list-modules"])
+        has_vector = "jdk.incubator.vector" in mods
+        checks.append(Check("Spark JDK modules", "OK" if has_vector else "WARN",
+                            f"{java_exe.parent.parent}: jdk.incubator.vector {'present' if has_vector else 'MISSING (Spark 4 will not start; set SPARK_JAVA_HOME to a full JDK)'}",
+                            "PySpark experiment (Sprint 2)"))
     java_home = os.environ.get("JAVA_HOME", "")
     checks.append(
         Check(

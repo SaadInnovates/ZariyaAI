@@ -1,6 +1,7 @@
 # PySpark ETL Decision
 
-Status: **Experiment planned for Sprint 2 — not yet run.** Production ETL = Pandas (ADR-0003).
+Status: **Experiment executed 2026-11-28 (preliminary run on a small sample); official run on the backfilled
+year pending.** Production ETL = Pandas (ADR-0003). Preliminary conclusion: **production Spark is not justified.**
 
 ## 1. Jupyter, Pandas and Spark are complementary
 
@@ -40,11 +41,11 @@ We do **not** claim Spark is faster or slower in general from this run; it descr
 
 | Item | Requirement | Current state (2026-11-26) |
 |---|---|---|
-| Java | Spark 4.3.0 docs: "Spark runs on Java 17/21/25" | OpenJDK 21.0.9 (Android Studio JBR), `JAVA_HOME` set ✅ |
+| Java | Spark 4.3.0 docs: "Spark runs on Java 17/21/25" | Android Studio JBR 21.0.9 **fails**: `Module jdk.incubator.vector not found` (JBR is a trimmed JDK). **Fixed 2026-11-28:** Temurin 21.0.13.1 LTS ZIP (SHA-256 verified) in `C:\Users\<you>\.jdks\`, used via `SPARK_JAVA_HOME` in `.env`; the system `JAVA_HOME` is unchanged ✅ |
 | Python | Spark 4.3.0 docs: Python 3.11+ | uv-managed 3.12 ✅ |
-| `pyspark` package | Installed into the project venv (large download, ~hundreds of MB) | Not yet installed |
+| `pyspark` package | Optional `spark` group: `uv sync --group spark` | pyspark 4.3.0 installed ✅ |
 | Worker Python | `PYSPARK_PYTHON` / `PYSPARK_DRIVER_PYTHON` = the venv's Python (set in the notebook via `sys.executable`) | Handled in the notebook |
-| `HADOOP_HOME` + `winutils.exe` (+ `hadoop.dll`) | Spark's docs page does not cover this; it is a commonly reported Windows requirement for **writing** files through Hadoop's local filesystem layer. We will test whether it's needed. | Not set |
+| `HADOOP_HOME` + `winutils.exe` (+ `hadoop.dll`) | Needed for Spark file **writes** on Windows. **Verified 2026-11-28:** Parquet write fails with `FileNotFoundException: HADOOP_HOME and hadoop.home.dir are unset`. Reads, transformations and the in-memory comparison work. | Not set. Remediation options below (not applied: third-party binaries need your approval) |
 | RAM | Driver capped at 2 GB; machine has 7.4 GB total | Close other heavy apps |
 
 **Verification commands** (run in Sprint 2 after the env exists — I will confirm exact output with you):
@@ -97,5 +98,37 @@ still **no cluster**.
 
 ## 5. Results
 
-⏳ Pending — to be filled from the executed notebook (row counts, correctness comparison, timings, memory,
-environment, decision).
+### Preliminary run — 2026-11-28, run `20261128T053545Z` (Claude, small sample while the backfill runs)
+
+Input: 74 AMIS city-view pages (2026-11-03 → 2026-11-27) → 4,802 interim rows. Machine: 12 logical cores, 8 GB RAM,
+Windows 11, Spark 4.3.0 `local[*]`, driver memory 2 GB, Temurin 21.
+
+| Check | Result |
+|---|---|
+| Output rows Pandas / PySpark | 341 / 341 |
+| Keys only in one engine | 0 / 0 |
+| Max absolute difference (min/max/FQP/avg PKR/kg) | 0.0 |
+| Quality-status mismatches | 0 |
+| Window functions (lag % change, 7-row rolling mean) | identical (max diff 0.0) |
+| **Equivalent** | **yes** |
+| Parquet write from Spark | **failed**: Windows `winutils` (see §3) |
+
+| Engine | Start-up | Median pipeline (5 runs) | Extra memory |
+|---|---|---|---|
+| Pandas | 0 s | **0.23 s** | ~5 MB |
+| PySpark `local[*]` | 38.7 s | 2.90 s | ~1,339 MB (JVM) |
+
+Note: this run's alias export still included inactive commodities (e.g. Potato Store), giving 341 rows vs 318 in the
+production-equivalent reference. Both engines used the same lookups, so equivalence holds; the export is now
+active-only for the official run.
+
+**Interpretation (this data, this machine):** identical results; Pandas is about 12× faster per run and avoids Spark's
+~39 s start-up and ~1.3 GB JVM footprint. Even a full year (~1,100 pages) stays far below the adoption thresholds
+in §4 (memory > 50% of VPS RAM, runtime > the schedule window).
+
+### Official run
+⏳ After backfill phase A: notebook 04 (365 days × 3 markets ≈ 1,100 pages), then 06. Its results replace the tables above.
+
+### Decision (preliminary, confirm after the official run)
+**Keep Pandas for production ETL. Do not adopt Spark.** DE-16 (local PySpark experiment) is satisfied except for the
+Windows Parquet write, which is a documented environment blocker with remediation, not a pipeline issue.

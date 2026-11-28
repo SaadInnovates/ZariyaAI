@@ -1,0 +1,77 @@
+# Operations guide — running Zariya's data pipeline (local development)
+
+All commands run from the repository root `C:\Users\<you>\Dev\ZariyaAI\Zariya` in PowerShell (CMD is the same
+unless noted). `M` below means `uv run python backend/django_core/manage.py`.
+
+## 0. Before anything: the database
+
+```powershell
+docker compose up -d db        # start PostgreSQL (Docker Desktop must be running)
+docker compose ps              # STATUS must show "(healthy)"
+```
+Data lives in the Docker volume `zariya_pgdata`; stopping the container does not delete it.
+
+## 1. How data flows (in plain words)
+
+1. **Fetch** — the polite HTTP client asks AMIS/PBS for a page (≥ 5 s between requests, honest User-Agent).
+2. **Raw copy** — the exact bytes are saved under `data/raw/<source>/…` (gzip, read-only, with a `.meta.json`)
+   and registered in the database as a `RawFetch`. This is our evidence of what the source said, and when.
+3. **Parse** — the page is turned into rows; an AMIS page whose date differs from the requested date is rejected.
+4. **Standardise** — names are matched to the catalog via aliases; prices converted to PKR/kg where valid.
+   Names without an alias are skipped and listed once per run ("unmapped").
+5. **Validate** — 7 rules; invalid rows are logged as issues, never loaded; suspect rows are loaded with a flag.
+6. **Load** — one row per (source, commodity, market, price type, date, unit). Re-running changes nothing;
+   a changed value from a newer fetch is stored as a revision.
+
+## 2. Everyday commands
+
+| Task | Command |
+|---|---|
+| Update AMIS (last 3 days, ~1 min) | `M ingest_amis --mode incremental` |
+| Update PBS (latest weekly file) | `M ingest_pbs` |
+| Freshness per source | `M freshness_report` |
+| Freshness per series | `M freshness_report --series` |
+| History download (resumable) | `M ingest_amis --mode backfill --start 2008-01-01 --end 2018-12-31` |
+| Only some markets | add `--markets lahore_amis,multan_amis` |
+| Re-download pages already loaded | add `--refetch` (rarely needed) |
+| Reload catalog seed (safe to repeat) | `M load_catalog_seed` |
+| Show schedule | `M run_scheduler --list` |
+
+**Long history downloads in the background** (keeps running if the terminal closes):
+
+```powershell
+$env:PYTHONUNBUFFERED = "1"
+Start-Process -FilePath uv -ArgumentList "run","--no-sync","python","backend/django_core/manage.py","ingest_amis","--mode","backfill","--start","2008-01-01","--end","2018-12-31" -WindowStyle Hidden -RedirectStandardOutput logs\backfill_B.out.log -RedirectStandardError logs\backfill_B.log
+Get-Content logs\backfill_B.log -Tail 3          # progress
+```
+Stop it with Task Manager (or `Stop-Process -Id <pid>`); re-running the same command resumes where it stopped.
+
+**Keep the PC awake during long downloads.** Windows sleep stops both Docker and the download (seen 2026-11-27 23:57).
+Sleep-on-charger was disabled on 2026-11-28 (`powercfg /change standby-timeout-ac 0`). Restore it afterwards with
+`powercfg /change standby-timeout-ac 15`. After any sleep/restart: start Docker Desktop, `docker compose up -d db`, then
+re-run the same backfill command — it resumes, and the interrupted run is closed automatically as `partial`.
+
+## 3. The scheduler (automatic updates)
+
+Set `SCHEDULER_ENABLED=true` in `.env`, then `M run_scheduler` (foreground; Ctrl+C stops). Default times (PKT):
+AMIS 19:00 and 07:30 daily; PBS 18:00 Friday + Saturday. Change them with `SCHEDULE_*_CRON` in `.env` (use day
+names like `fri,sat`). If a job is already running (e.g. a backfill), the scheduled run is skipped safely.
+
+## 4. Where to look when something goes wrong
+
+| Symptom | Where | Usual cause / action |
+|---|---|---|
+| A run failed | Django Admin → Ingestion runs (`M createsuperuser` once, `M runserver`, open http://127.0.0.1:8000/admin/) | `error_summary` explains; network errors → re-run later |
+| "stopped after N consecutive failures" | same | AMIS down or blocking → wait; never lower the request delay |
+| `AmisDateMismatch` issues | Ingestion issues | AMIS returned another date's page → not loaded (by design) |
+| Many `unmapped_commodity` | Ingestion issues / notebook 03 | a needed name has no alias → add it in Admin → Commodity aliases |
+| Connection hangs to the DB | `.env` | `POSTGRES_HOST` must be `127.0.0.1` (not `localhost`) on Windows |
+| "job … is already running" | — | another run holds the lock; wait for it |
+| Freshness `delayed` / `stale` | `M freshness_report` | source not publishing or our jobs not running |
+
+## 5. Backups (local)
+
+```powershell
+docker compose exec -T db pg_dump -U zariya -d zariya -Fc > backups\zariya_$(Get-Date -Format yyyyMMdd).dump
+```
+The raw zone `data/raw/` is the provenance archive — copy it together with database dumps.

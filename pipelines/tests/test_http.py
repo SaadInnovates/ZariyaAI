@@ -115,3 +115,18 @@ def test_post_records_form_keys_only():
     c, _ = client([("robots.txt", FakeResponse(404)), ("/f", FakeResponse())], min_interval=0)
     r = c.post("http://h/f", data={"b": "2", "a": "1"})
     assert r.form_keys == ["a", "b"] and r.method == "POST"
+
+
+def test_connection_dropped_mid_body_is_retried():
+    """Regression: AMIS reset the connection while the body was downloading (ChunkedEncodingError)."""
+    broken = requests.exceptions.ChunkedEncodingError("Connection broken: ConnectionResetError(10054)")
+    c, clock = client([("robots.txt", FakeResponse(404)), ("/p", broken), ("/p", FakeResponse(200))], min_interval=0)
+    r = c.get("http://h/p")
+    assert r.ok and r.attempts == 2
+
+
+def test_connection_dropped_mid_body_gives_fetch_error_after_retries():
+    broken = requests.exceptions.ChunkedEncodingError("Connection broken")
+    c, _ = client([("robots.txt", FakeResponse(404))] + [("/p", broken)] * 3, min_interval=0)
+    with pytest.raises(FetchError):
+        c.get("http://h/p")

@@ -63,6 +63,8 @@ Never overwrite user-completed notebooks or user-supplied results without permis
 - Environment check: `python scripts/check_env.py`.
 - Provide both PowerShell and CMD variants when commands differ.
 - Python env: `uv sync`; tests: `uv run pytest`; notebooks headless: `uv run python scripts/run_notebook.py <nb>`.
+- Pipeline operations (ingest, backfill, freshness, scheduler): see `docs/OPERATIONS.md`. DB: `docker compose up -d db`;
+  `POSTGRES_HOST=127.0.0.1` (not `localhost` — IPv6 hang on Windows).
 - Sources (ADR-0008): AMIS = primary wholesale (HTTP only, ≥ 5 s between requests, date form POST); PBS SPI =
   weekly retail incl. chicken. Never lower the politeness delay.
 - LLM (ADR-0007): free open-weight models via Groq/OpenRouter; no LangSmith key yet (tracing disabled).

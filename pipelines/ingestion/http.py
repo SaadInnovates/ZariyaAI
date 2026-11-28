@@ -29,6 +29,10 @@ from zariya_common.utilities.timeutils import utc_now
 log = logging.getLogger(__name__)
 
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# Network-level failures worth retrying. ChunkedEncodingError = connection dropped while the body was
+# still downloading (seen live from AMIS on 2026-11-27: "Connection broken: ConnectionResetError 10054").
+TRANSIENT_ERRORS = (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError,
+                    requests.exceptions.ContentDecodingError)
 MAX_RETRY_AFTER_SECONDS = 120.0
 
 
@@ -174,7 +178,7 @@ class PoliteHttpClient:
                 self.request_count += 1
                 response = self.session.request(method, url, params=params, data=data,
                                                 headers=dict(headers or {}), timeout=self.timeout)
-            except (requests.ConnectionError, requests.Timeout) as exc:
+            except TRANSIENT_ERRORS as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
                 log.warning("%s %s failed (attempt %d): %s", method, url, attempt + 1, last_error)
             else:

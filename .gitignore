@@ -91,3 +91,6 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# ---------- Local database backups ----------
+backups/

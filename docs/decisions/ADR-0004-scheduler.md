@@ -1,6 +1,8 @@
 # ADR-0004 — Scheduler: APScheduler in a dedicated container
 
-- **Status:** Proposed (confirm in Sprint 2 once source cadence is known) · **Date:** 2026-11-26
+- **Status:** Accepted (implemented 2026-11-27: `apps/ingestion/scheduler.py`, `manage.py run_scheduler`) · **Date:** 2026-11-26
+- **Schedule (PKT, from the verified cadence):** AMIS incremental (last 3 days) at 19:00 and 07:30 daily; PBS weekly
+  at 18:00 Fri+Sat. Overlap protection: PostgreSQL advisory lock per job + `max_instances=1`.
 
 ## Context
 Jobs: ingestion, ETL/validation, forecast regeneration (daily), candidate retraining (weekly, P1), monitoring.

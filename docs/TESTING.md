@@ -1,7 +1,8 @@
 # Testing Strategy
 
-Status: **Plan (Sprint 0).** Test suites are added with the code they cover; commands below become
-"verified" when first run successfully.
+Status: **Active (Sprint 2, 2026-11-27).** 62 tests pass on PostgreSQL 17 (`uv run pytest`, ~8 s): pipelines (raw store,
+HTTP client, AMIS/PBS parsers, processing), Django (models/constraints, seed, idempotent loading + revisions,
+ingestion jobs, freshness, scheduler, admin pages). Frontend/ML/AI suites are added in later sprints.
 
 ## 1. Principles
 
@@ -41,12 +42,12 @@ Status: **Plan (Sprint 0).** Test suites are added with the code they cover; com
 ## 4. Commands (become verified as each suite lands)
 
 ```powershell
-# Python suites (from repo root, once the uv env exists)
-uv run pytest pipelines packages ai
-uv run pytest backend/fastapi_ml/tests
-# Django suites (Sprint 2/5; requires the db container)
+# Everything Python (verified 2026-11-27); Django tests use PostgreSQL when POSTGRES_HOST is set in .env
 docker compose up -d db
-uv run pytest backend/django_core
+uv run pytest
+# Subsets
+uv run pytest pipelines
+uv run pytest backend/django_core/tests
 # Frontend (Sprint 5)
 cd frontend; npm test
 # End-to-end (Sprint 7)

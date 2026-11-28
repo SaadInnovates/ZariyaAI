@@ -113,6 +113,7 @@ repository has been verified when it is added.
 | [ML_EXPERIMENTS](docs/ML_EXPERIMENTS.md) | Forecasting plan, leakage rules, metrics, experiment log |
 | [LANGGRAPH_DESIGN](docs/LANGGRAPH_DESIGN.md) | AI Market Analyst graph, state, tools |
 | [LANGSMITH_EVALUATION](docs/LANGSMITH_EVALUATION.md) | Tracing configuration and evaluation set |
+| [OPERATIONS](docs/OPERATIONS.md) | Running ingestion, backfill, scheduler, freshness; troubleshooting |
 | [TESTING](docs/TESTING.md) | Test strategy and commands |
 | [DEPLOYMENT](docs/DEPLOYMENT.md) | Docker Compose / VPS deployment plan |
 

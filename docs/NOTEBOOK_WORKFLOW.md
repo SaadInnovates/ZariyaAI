@@ -37,6 +37,15 @@ How we create, run, submit, review and update notebooks for Data Engineering, Py
 
 If a stretch notebook is skipped, it is created with a single markdown cell explaining why (evidence-based).
 
+## 2a. How notebooks are generated
+
+Notebook code lives in plain Python generator scripts under `notebooks/_build/` (reviewable diffs, no hidden
+state). After editing a generator, regenerate with e.g. `uv run python notebooks/_build/build_de_notebooks.py`.
+Never edit a generated notebook by hand without telling me — the next regeneration would overwrite it.
+
+Notebook 06 needs the optional Spark packages: `uv sync --group spark` and run it with
+`uv run --group spark python scripts/run_notebook.py notebooks/data_engineering/06_pyspark_etl_experiment.ipynb`.
+
 ## 3. Conventions every notebook follows
 
 1. **Header cell (markdown):** purpose, inputs, outputs, prerequisites, expected runtime.

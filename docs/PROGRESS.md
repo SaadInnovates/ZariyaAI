@@ -81,7 +81,25 @@ no access restriction bypassed ✅ (Open-Meteo skipped because of its robots.txt
 | Tests on PostgreSQL | ✅ | 53 passed (5.9 s). Fix: `POSTGRES_HOST=127.0.0.1` — on Windows `localhost` tries IPv6 `::1` first and the connection hung forever; Django now also has a 10 s connect timeout |
 | Full suite | ✅ | `uv run pytest` → **53 passed** |
 
-Remaining Sprint 2: AMIS/PBS ingest + backfill commands (resumable), IngestionRun logging, scheduler, notebooks 02–04 & 06 (PySpark).
+## Sprint 2 checklist — Data engineering & storage (started 2026-11-27, branch `sprint-2`)
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Initial commit on `main`; Sprint 2 on branch `sprint-2` | ✅ | `4f15a46` |
+| 2 | `ingest_amis` (incremental / resumable backfill, newest first, advisory lock, failure cut-off, IngestionRun + issues) | ✅ | 6 job tests; live incremental run #1: 9 pages, 46 inserted, 0 failed |
+| 3 | `ingest_pbs` (latest weekly annex → retail) | ✅ | live run #3: 23 unchanged (idempotent), 1 rejected (Lahore rice IRRI = 0) |
+| 4 | Bug found live & fixed: issue code > 40 chars left run #2 "running" | ✅ | migration `ingestion.0002`; run finalisation now saves status first; run #2 marked failed with explanation |
+| 5 | `freshness_report` (per source and per series) | ✅ | live output: all loaded series fresh |
+| 6 | Scheduler `run_scheduler` (APScheduler, cron from env, safety switch) | ✅ | 3 tests; `--list` shows AMIS 19:00 + 07:30 daily, PBS Fri/Sat 18:00 |
+| 7 | **AMIS backfill phase A** 2019-01-01 → 2026-11-26 (8,661 pages) | 🟡 running (restarted) | 1st run (23:14) crashed at 23:50 after 328 pages / 1,349 rows on an unhandled `ChunkedEncodingError` (AMIS dropped a connection mid-body) → fixed: client retries it, job treats any network error on a page as a failed page; 3 regression tests. Resumed 23:51 PKT; **stopped again at 23:57:50 when Windows went to sleep** (Event 42; Docker stopped too) after 417 pages. Fixes: owner approved `powercfg /change standby-timeout-ac 0` (2026-11-28 09:28); jobs now auto-close runs left 'running' by a dead process (test added). Resumed 2026-11-28 09:28 PKT, log `logs/backfill_A_20261128_092859.log` |
+| 8 | Notebooks 02, 03, 04 (generated from `notebooks/_build/build_de_notebooks.py`) | ✅ built, 🧪 smoke-run on partial data | runs `2026112718…Z` succeeded; **official runs after phase A** |
+| 9 | Notebook 06 PySpark experiment | 🟡 preliminary run ✅ (official after phase A) | run `20261128T053545Z`: Pandas ≡ PySpark (341 rows, 0 diffs); Pandas 0.23 s vs Spark 2.9 s + 38.7 s start-up, ~1.3 GB JVM; Parquet write blocked by Windows winutils (documented). Android JBR lacked `jdk.incubator.vector` → Temurin 21 ZIP (sha256-verified) via `SPARK_JAVA_HOME` (owner approved). See PYSPARK_ETL_DECISION.md |
+| 10 | ADR-0004 accepted; ADR-0010 natural key & revisions | ✅ | docs/decisions |
+| 11 | Test suite | ✅ | 66 passed on PostgreSQL |
+| 12 | Official notebook runs (02, 03, 04, 06) + review | ⏳ | after phase A |
+| 13 | Backfill phase B (2008-01-01 → 2018-12-31) | ⏳ | after phase A |
+| 14 | `docs/OPERATIONS.md` (how to run/monitor/troubleshoot ingestion) | ✅ | linked from README + CLAUDE.md |
+
 
 ## Open decisions for you
 

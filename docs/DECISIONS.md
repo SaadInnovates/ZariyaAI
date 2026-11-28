@@ -9,13 +9,14 @@ evidence in the sprint noted), **Superseded**.
 | [0001](decisions/ADR-0001-monorepo-layout.md) | Monorepo layout and deviations from the proposed tree | Accepted | 2026-11-26 |
 | [0002](decisions/ADR-0002-runtime-and-version-baseline.md) | Python 3.12 + uv, Django 5.2 LTS, pinned versions | Accepted | 2026-11-26 |
 | [0003](decisions/ADR-0003-pandas-etl-pyspark-experiment.md) | Pandas for production ETL; PySpark as a local experiment | Accepted | 2026-11-26 |
-| [0004](decisions/ADR-0004-scheduler.md) | APScheduler in a scheduler container; no Celery/Redis for MVP | Proposed (confirm Sprint 2) | 2026-11-26 |
+| [0004](decisions/ADR-0004-scheduler.md) | APScheduler in a scheduler container; no Celery/Redis for MVP | Accepted (implemented 2026-11-27) | 2026-11-26 |
 | [0005](decisions/ADR-0005-service-and-data-ownership.md) | Django owns the schema; FastAPI reads via a view; internal HTTP | Accepted | 2026-11-26 |
 | [0006](decisions/ADR-0006-model-registry.md) | File-based model registry + DB metadata; MLflow optional | Proposed (confirm Sprint 4) | 2026-11-26 |
 | [0007](decisions/ADR-0007-llm-provider-and-agent-hosting.md) | Free open-weight LLMs via Groq / OpenRouter; LangGraph in-process in Django; LangSmith configured, disabled until a key exists | Accepted (revised 2026-11-27) | 2026-11-26 |
 | [0008](decisions/ADR-0008-mvp-data-sources.md) | AMIS primary (wholesale); PBS SPI supplementary (retail, incl. chicken); KP FMIS & Open-Meteo P1 | Accepted (full notebook 01 run reviewed) | 2026-11-27 |
 | [0009](decisions/ADR-0009-administration-ui.md) | Django Admin for management + read-only React admin overview | Accepted | 2026-11-27 |
+| [0010](decisions/ADR-0010-natural-key-and-revisions.md) | Observation natural key, idempotent loading, revision history | Accepted | 2026-11-27 |
 
-Planned ADRs: natural key & revision policy (Sprint 2), forecast
+Planned ADRs: forecast
 frequency & horizons (Sprint 3), production model selection & promotion thresholds (Sprint 4), auth model
 (Sprint 5), reverse proxy & VPS choice (Sprint 7).

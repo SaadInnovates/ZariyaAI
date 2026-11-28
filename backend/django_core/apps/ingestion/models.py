@@ -43,7 +43,7 @@ class IngestionRun(models.Model):
 class IngestionIssue(models.Model):
     run = models.ForeignKey(IngestionRun, on_delete=models.CASCADE, related_name="issues")
     raw_fetch = models.ForeignKey(RawFetch, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    code = models.CharField(max_length=40, help_text="e.g. unmapped_commodity, min_gt_max, superseded_in_batch")
+    code = models.CharField(max_length=80, help_text="e.g. unmapped_commodity, min_gt_max, superseded_in_batch")
     message = models.TextField(blank=True)
     raw_values = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
