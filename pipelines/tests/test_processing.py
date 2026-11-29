@@ -23,7 +23,7 @@ def catalog():
 
 @pytest.fixture
 def amis_interim():
-    _, grid = amis.parse_price_grid((FIX / "city_lahore_2026-11-26.html").read_text(encoding="utf-8"), expected_date=D)
+    _, grid = amis.parse_price_grid((FIX / "synthetic_city_2026-11-26.html").read_text(encoding="utf-8"), expected_date=D)
     return amis_city_view_to_interim(grid, price_date=D, market_raw="Lahore", raw_sha256="abc", fetched_at=TS)
 
 

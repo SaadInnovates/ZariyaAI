@@ -15,7 +15,7 @@ from pipelines.ingestion.http import FetchError, HttpResult
 from pipelines.ingestion.raw_store import RawStore
 
 FIX = (Path(__file__).resolve().parents[3] / "pipelines" / "tests" / "fixtures" / "amis"
-       / "city_lahore_2026-11-26.html").read_text(encoding="utf-8")
+       / "synthetic_city_2026-11-26.html").read_text(encoding="utf-8")
 TODAY = date(2026, 11, 27)
 
 

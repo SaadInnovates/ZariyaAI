@@ -19,7 +19,7 @@ from pipelines.processing.standardize import standardize
 from pipelines.processing.transform import amis_city_view_to_interim
 from pipelines.processing.validate import validate
 
-FIX = Path(__file__).resolve().parents[3] / "pipelines" / "tests" / "fixtures" / "amis" / "city_lahore_2026-11-26.html"
+FIX = Path(__file__).resolve().parents[3] / "pipelines" / "tests" / "fixtures" / "amis" / "synthetic_city_2026-11-26.html"
 D = date(2026, 11, 26)
 
 
