@@ -28,6 +28,18 @@ Last updated: **2026-11-27 (Day 2)** — Sprint 1 ✅ complete (full notebook ru
 | 18 | Sun 13 Dec | S7 done — **MVP target** | ⏳ | Local production-like deployment (no VPS) |
 | 19–21 | 14–16 Dec | Buffer | ⏳ | P0 slippage only |
 
+## Cloud migration log (2026-11-28 → 29)
+
+| When (PKT) | Event | Evidence / outcome |
+|---|---|---|
+| 28 Nov 11:19, 12:17 | PC slept **on battery** (AC-only sleep setting didn't apply) → local backfill stopped at 2,152 pages | Windows Event 42; motivated ADR-0011 |
+| 28 Nov 14:00–14:30 | Local DB → **Supabase** (pg_dump/pg_restore, PostgreSQL 17.12 both sides); 2,152 raw payloads → **Supabase Storage** (SHA-256 verified, provenance kept) | row counts identical on all tables; 5/5 random payload spot-checks OK |
+| 28 Nov 17:09–22:39 | First GitHub Actions backfill chunk | run #8: 2,918 pages, **0 failed**, 12,568 rows, clean stop at 330-min budget (2022-04-13) |
+| 28 Nov 22:39 → 29 Nov 11:00 | 7 runs **not started**: "recent account payments have failed or your spending limit needs to be increased" (private-repo Actions minutes) | no code ran; daily updates missed 28–29 Nov |
+| 29 Nov | Repo made public; history rewritten (git-filter-repo): real AMIS excerpts → synthetic fixtures, personal paths removed, author email → GitHub noreply; old repo **deleted and recreated** so orphaned commits are gone | old SHAs return 422; secrets re-added (11/11) |
+| 29 Nov 17:00 | Daily update on new repo | AMIS 9 pages / 9 new rows, PBS 23 unchanged; freshness: AMIS fresh (29 Nov) |
+| 29 Nov 17:02 | Backfill resumed on new repo (one-query resume, < 1 min) | loading 2022-04-12 backwards, ~6 s/page |
+
 ## Owner decisions recorded (2026-11-27)
 
 | # | Question | Answer | Effect |
