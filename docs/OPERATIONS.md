@@ -11,6 +11,7 @@ unless noted). `M` below means `uv run python backend/django_core/manage.py`.
 | Raw zone | **Supabase Storage** bucket `zariya-raw` (private), content-addressed keys `raw/<source>/<sha[:2]>/<sha>.gz` |
 | History download + daily updates | **GitHub Actions**: `ingest-backfill.yml` (every 6 h until done, resumable), `ingest-daily.yml` (07:30 + 19:00 PKT AMIS; Fri/Sat 18:00 PKT PBS) |
 | Tests | GitHub Actions `ci.yml` on every push (PostgreSQL service container); locally `uv run pytest` uses SQLite |
+| **Scheduler** | **Supabase `pg_cron`** → `pg_net` → GitHub API `workflow_dispatch` of `ingest-daily.yml` at 07:30 + 19:00 PKT (`deployment/supabase/scheduler.sql`). Used because GitHub's own schedule/push triggers do not fire for this repo (2026-11-29/30). Token: fine-grained PAT (Actions read/write, ZariyaAI only) in **Supabase Vault** `github_dispatch_token`; re-apply or rotate with `uv run python deployment/supabase/apply_scheduler.py [--test]` after updating `GITHUB_DISPATCH_TOKEN` in `.env`. Jobs: `select * from cron.job;` · history: `select * from cron.job_run_details order by start_time desc limit 10;` |
 
 Your PC is no longer needed for data collection. Watch runs at **GitHub → Actions**; start one manually with
 **Run workflow**. Secrets live in **Settings → Secrets and variables → Actions** (never in Git).
