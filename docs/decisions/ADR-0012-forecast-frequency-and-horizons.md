@@ -1,0 +1,68 @@
+# ADR-0012 — Forecast frequency, horizons, target and eligible series
+
+- **Status:** Accepted (proposed by Claude from notebook 05; owner review at the end of Sprint 3) · **Date:** 2026-11-30
+- **Evidence:** `notebooks/data_engineering/05_feature_engineering_and_eda.ipynb`, run folder
+  `artifacts/notebook_runs/05_feature_engineering_and_eda/<run>/` (files named below), input = notebook-04 panel
+  `data/processed/amis_wholesale_daily.parquet` (run `20261130T150131Z`, 50,823 observed values, 2008-01-02 → 2026-11-30).
+
+## Context
+Sprint 4 needs a fixed forecasting problem before any model is trained, so that results cannot steer the problem
+definition. What the data shows (notebook 05):
+
+1. **Cadence.** Since 2019 AMIS publishes Monday–Saturday on 96–98 % of dates, **Sundays on only 40 %**
+   (`weekday_profile.csv`), plus Eid closures. 2008–2018 is a **Wednesday sample** by design (ADR-0011).
+2. **Volatility splits the commodities in two** (`volatility.csv`): perishables (tomato, onion, potato) move a
+   median 2–6 % per day (p90 9–19 %) and 6–18 % per week; staples (basmati, IRRI rice, sugar, wheat) are
+   unchanged on 50–98 % of days and move ~0–1 % per week.
+3. **Seasonality** (`seasonal_profile.csv`, full years only): strong for perishables — potato index 49 (Feb) → 150
+   (Nov), tomato 46 (May) → 153 (Nov), onion 72 (May) → 135 (Nov); weak (9–18 index points) for staples.
+   Strong upward trend 2019 → 2025 (yearly mean +2 % to +19 % per year).
+4. **Weekly definition check** (`weekly_definition_check.csv`, 2019+): Wednesday value vs weekly mean differ by a
+   median 0–0.5 % for staples but **3–7 % (p90 10–23 %) for perishables** — so the Wednesday-only 2008–2018 history
+   is a noisier version of the weekly mean for perishables.
+5. **Naive-forecast difficulty** (`naive_errors.csv`, evaluated 2023-01-01 onwards, median over series):
+   weekly naive MAPE 4.0 % (1 week), 7.3 % (2), 13.8 % (4), 24.9 % (8), 35.6 % (12); tomato 15 / 25 / 39 / 58 / 67 %.
+   **Seasonal naive (same week last year) is far worse: 46 % at every horizon**, because of the strong trend.
+6. **Market behaviour** (`market_correlation.csv`): weekly changes of perishables are highly correlated across the
+   three cities (0.63–0.93); staples much less (0.03–0.55), mostly because their prices are sticky.
+7. **Data errors:** 56 isolated one-value spikes (0.11 %; e.g. onion Faisalabad 2022-12-30: 175 → 47.5 → 182.5
+   PKR/kg; wheat Multan 2026-08-01: 87.25 → 9.37 → 87.25). Of notebook 03's 1,650 robust-z "jumps", 46 are such
+   spikes, 319 are small moves (< 10 %) in sticky series that the z-score over-flags, and 1,285 are real market moves
+   (`jump_rule_comparison.csv`).
+
+## Decision
+1. **Frequency: weekly.** One value per series per week ending **Wednesday** (`W-WED`) = mean of the observed days in
+   that week (`zariya_common.analytics.series.resample`). Weeks without observations stay missing — never filled
+   with invented prices; models must handle them (mask / skip origins).
+   *No daily forecasts in the MVP:* Sunday/Eid gaps make the daily grid irregular, day-to-day changes of perishables
+   are mostly noise for the users' decisions, and daily analytics (history, changes, moving averages) already cover
+   the "what is happening now" need.
+2. **Horizons: 1, 2 and 4 weeks** are served by the product. **8 and 12 weeks** are evaluated in the Sprint 4
+   notebooks only and served later only if they beat the naive baseline clearly (naive MAPE is already 25–36 % there).
+3. **Target:** AMIS **FQP** ("fair quality price") in PKR/kg, wholesale (`representative_price`). Min/max are kept for
+   display and as possible features. Retail (PBS) is never mixed in.
+4. **Training window:** **2019-01 onwards** (≈ 410 weeks per series) is the primary training data. The 2008–2018
+   Wednesday sample is used (a) for the seasonal profiles and (b) as an *ablation* in Sprint 4 ("does extra, noisier
+   history help?") — adopted only if it improves walk-forward error.
+5. **Evaluation:** walk-forward with expanding window, origins from 2023-01 onwards (covers the 2023 price shock and
+   later regime), metrics per horizon and per commodity group (perishables vs staples).
+6. **Baselines and the promotion gate:** every model is compared with **both** naive (last value) and seasonal naive
+   (52 weeks). Because seasonal naive is a weak yardstick here, the gate uses the **stronger baseline: MASE < 1 with
+   the naive forecast as the scale**, per horizon, on the same folds. (Updates the draft gate in ML_EXPERIMENTS §5 /
+   ADR-0006.)
+7. **Isolated spikes** are excluded from training targets and from all analytics statistics; their raw values stay
+   in the database unchanged and are marked in the daily history (`isolated_spike: true`).
+8. **Eligible series (16)** — rule fixed before modelling (`forecast_eligibility.csv`): last observation ≤ 14 days old,
+   ≥ 300 weeks with data, ≥ 80 % of the last 104 weeks observed:
+   onion, tomato, potato × Faisalabad / Lahore / Multan; basmati super × Faisalabad / Lahore; IRRI rice × Faisalabad /
+   Multan; sugar × Faisalabad / Multan; wheat × Faisalabad.
+   **Not forecast:** basmati Multan and wheat Multan (no data since 8 Aug / 2 Aug 2026 — re-check when publishing
+   resumes), sugar Lahore (ends 2022-07-20), wheat Lahore (73 weeks, ends 2020). They stay available as history.
+   Potato series have long seasonal gaps (up to ~200 days) — eligible, but Sprint 4 must report their fold coverage.
+
+## Consequences
+- Sprint 4 builds weekly feature tables (lags in weeks, rolling stats on shifted data, week-of-year, series and
+  commodity identifiers for global models) on ~410 × 16 series-weeks — enough for XGBoost and a small global GRU/LSTM
+  on CPU, too little for large deep models (P2 models likely skipped, documented).
+- The UI shows forecasts as "week ending <Wednesday>" values, next to the latest *daily* observation and its date.
+- The eligibility rule runs again before every retraining; a series that stops publishing drops out automatically.

@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-11-30 (Day 5)** — Sprint 2 ✅ all items done with evidence (backfill complete, official notebooks 02/03/04/06 run, cloud scheduler live); **awaiting your review/approval to close Sprint 2**.
+Last updated: **2026-11-30 (Day 5)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ all items done with evidence on branch `sprint-3`; **awaiting your review**.
 
 ## Delivery tracker (18 + 3 days)
 
@@ -12,7 +12,7 @@ Last updated: **2026-11-30 (Day 5)** — Sprint 2 ✅ all items done with eviden
 | 2 | Fri 27 Nov | S1 Source feasibility | ✅ | Full audit run verified; S2 groundwork (processing, Django core, compose) done in parallel |
 | 3 | Sat 28 Nov | S1 → S2 start | ✅ | **Checkpoint: MVP source decided (ADR-0008)** |
 | 4 | Sun 29 Nov | S2 ETL | ✅ | Backfill moved to the cloud (Supabase + GitHub Actions) |
-| 5 | Mon 30 Nov | S2 ETL + PySpark | ✅ | Backfill complete; official notebooks 02/03/04/06 run; Sprint 2 ready for review |
+| 5 | Mon 30 Nov | S2 ETL + PySpark | ✅ | Backfill complete; official notebooks 02/03/04/06 run; Sprint 2 approved; **Sprint 3 work done same evening (ahead of plan)** |
 | 6 | Tue 1 Dec | S2 done · S3 · S5 start | ⏳ | **Checkpoint: data in Postgres** |
 | 7 | Wed 2 Dec | S3 · S5 | ⏳ | |
 | 8 | Thu 3 Dec | S3 done · S4 · S5 | ⏳ | **Checkpoint: horizons decided** |
@@ -119,8 +119,26 @@ no access restriction bypassed ✅ (Open-Meteo skipped because of its robots.txt
 incremental updates running automatically without the PC ✅; data-quality profile and cleaned panel produced from the
 real data ✅; PySpark experiment run with a correctness check and a documented decision ✅; tests green ✅.
 Known limitations (documented, not blockers): Spark Parquet writes on Windows need winutils; GitHub schedule triggers
-replaced by the Supabase dispatcher. **Sprint 2 complete pending your review.**
+replaced by the Supabase dispatcher. **Sprint 2 complete — approved by owner 2026-11-30.** PC sleep-on-charger restored to 15 min the same day (`powercfg /change standby-timeout-ac 15`, verified 0x384 s).
 
+
+## Sprint 3 checklist — EDA & analytics foundation (started 2026-11-30, branch `sprint-3`)
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | Review of notebook 03's 1,650 "suspicious jumps" | ✅ | 46 isolated one-value spikes (data errors), 319 small moves in sticky series over-flagged by the robust z-score, 1,285 real market moves (`jump_rule_comparison.csv`) |
+| 2 | Shared analytics module `zariya_common.analytics.series` (representative price, W-WED/M resampling, % change, moving averages, change-over-N-days, seasonal profile, YoY, isolated-spike rule, coverage, naive errors) | ✅ | 13 unit tests on hand-computed fixtures (incl. a real onion spike pattern) |
+| 3 | Notebook 05 `05_feature_engineering_and_eda.ipynb` (built from `notebooks/_build/build_eda_notebook.py`; reads the notebook-04 panel, no DB needed) | ✅ | official run `20261130T172611Z`, success, 10 s: 20 series, 56 isolated spikes, coverage, weekday gaps, trends, seasonality, volatility, market correlation, weekly-definition check, naive errors, eligibility; figures `artifacts/figures/eda/` |
+| 4 | Forecast frequency & horizons decided from data | ✅ | **ADR-0012**: weekly (W-WED) FQP, horizons 1/2/4 weeks (8/12 evaluated only), 16 eligible series, naive-scaled promotion gate, training 2019+ |
+| 5 | Django analytics app + DRF (`/api/v1/`: catalog, prices latest/history, analytics summary/trends/seasonality/compare, health/data) | ✅ | `apps/analytics/*`; djangorestframework 3.18.3; contract in ARCHITECTURE §5.1 |
+| 6 | API tests (hand-computed values + parity with the shared functions, gaps not filled, spikes excluded, invalid rows never used, 400/404 errors) | ✅ | 13 tests in `tests/test_analytics_api.py`; full suite **101 passed** |
+| 7 | Parity on the real data: API service layer (cloud DB) vs notebook 05 outputs | ✅ | 5 series (tomato Lahore, onion Faisalabad, potato Multan, basmati Lahore, wheat Faisalabad), 843–943 weeks each: weekly means **identical** (max diff 0.0), weekly history endpoint within its 2-decimal rounding (≤ 0.005), seasonal index identical, isolated-spike sets identical, same row counts as the panel; `scripts/check_analytics_parity.py` → `artifacts/metrics/analytics_parity.json` |
+| 8 | Robustness: notebook DB loader streams rows in chunks | ✅ | cloud DB transfers were being cut off on a slow link (2026-11-30 evening: "SSL connection has been closed unexpectedly") |
+| 9 | Docs: ADR-0012, ML_EXPERIMENTS §0 data facts + gate, ARCHITECTURE §5.1, DECISIONS index | ✅ | — |
+
+**Acceptance criteria:** coverage/missingness per series quantified ✅ (`series_coverage.csv`, `weekday_profile.csv`);
+horizon choice justified by data ✅ (ADR-0012); analytics endpoints match notebook computations on the same data
+✅ (exact on 5 real series; 2-decimal rounding only). **Sprint 3 ready for your review.**
 
 ## Open decisions for you
 
@@ -190,4 +208,7 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-11-30 | S2 | Official notebooks 02/03/04 (`20261130T15…Z`) on cloud data | success; figures in Sprint 2 #12 |
 | 2026-11-30 | S2 | Notebook 06 `20261130T164434Z` (driver 1 GB) | success, 93 s; equivalent outputs; PYSPARK_ETL_DECISION.md §5 |
 | 2026-11-30 | S2 | `uv run pytest` | 75 passed |
+| 2026-11-30 | S3 | Notebook 05 `20261130T172611Z` | success, 10 s; ADR-0012 evidence |
+| 2026-11-30 | S3 | `uv run pytest` | 101 passed |
+| 2026-11-30 | S3 | `scripts/check_analytics_parity.py` (cloud DB vs notebook 05) | ALL MATCH (5 series) |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |

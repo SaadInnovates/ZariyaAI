@@ -1,17 +1,31 @@
 # ML Experiments — Plan & Log
 
-Status: **Plan only (Sprint 0).** No data has been collected and no model has been trained. The results
-section stays empty until notebooks are executed and reviewed.
+Status: **Problem fixed by data (Sprint 3, ADR-0012); no model trained yet.** The results section stays empty until
+Sprint 4 notebooks are executed and reviewed.
+
+## 0. Data facts from notebook 05 (run `20261130T172611Z`) — the problem Sprint 4 solves
+
+| Item | Value |
+|---|---|
+| Input | notebook-04 panel, 50,823 AMIS wholesale observations, 20 commodity × market series, 2008-01-02 → 2026-11-30 |
+| Frequency / target | **weekly (W-WED) mean of FQP, PKR/kg**; empty weeks stay missing |
+| Horizons | **1, 2, 4 weeks** served; 8 and 12 evaluated only |
+| Training window | 2019-01 → (≈ 410 weeks/series); 2008–2018 Wednesday sample only as an ablation |
+| Eligible series | 16 (ADR-0012 §8); not forecast: basmati Multan, wheat Multan, sugar Lahore, wheat Lahore |
+| Excluded values | 56 isolated spikes (0.11 %) — kept in the DB, left out of targets |
+| Naive weekly MAPE (2023+, median over series) | 4.0 % (h1), 7.3 % (h2), 13.8 % (h4), 24.9 % (h8), 35.6 % (h12) |
+| Seasonal-naive (52 w) MAPE | ≈ 46 % at every horizon → weak yardstick because of the trend |
+| Groups | perishables (tomato, onion, potato: volatile, strongly seasonal, cities move together) vs staples (rice, sugar, wheat: sticky, trending) — report metrics per group |
+
 
 ## 1. Problem framing (to be confirmed with real data in Sprints 3–4)
 
 - **Unit of forecasting:** one *series* = commodity × market × price type × standard unit (× source).
 - **Target:** a published price column (average/modal if published; otherwise a clearly documented derived target
   such as the min–max midpoint, labelled as derived). Decision recorded after the audit.
-- **Frequency:** daily only if the source publishes (near-)daily; otherwise weekly. Missing publication days are
-  *not* filled with invented prices; models handle gaps explicitly (e.g. step-based horizons on observed dates,
-  or a regular calendar with masks).
-- **Candidate horizons:** 1, 3, 7, 14 steps — kept only where data length and quality support them.
+- **Frequency:** weekly (decided in ADR-0012 from notebook 05). Missing weeks are *not* filled with invented
+  prices; models handle gaps explicitly (masks / skipped origins).
+- **Horizons:** 1, 2, 4 weeks (served); 8, 12 weeks (evaluated only) — ADR-0012.
 - **Approaches:** local (per series) and global (one model across related series with series identifiers).
 
 ## 2. Leakage rules (enforced in code + tests)
@@ -23,7 +37,7 @@ section stays empty until notebooks are executed and reviewed.
    on shifted data, calendar features (known in advance), holidays from a fixed calendar.
 5. Weather (P1): only observed past weather (lagged), never actual future weather, unless we explicitly evaluate
    with *forecast* weather that would have been available.
-6. Every model is compared with the seasonal-naive baseline on identical folds.
+6. Every model is compared with the naive and seasonal-naive baselines on identical folds.
 7. Tests assert that no feature row uses a timestamp later than its forecast origin.
 
 ## 3. Metrics
@@ -55,7 +69,8 @@ metrics show; never "100% accurate".
 ## 5. Model tracking and promotion (ADR-0006)
 
 - Each run saves `metadata.json` + metrics under `artifacts/models/<name>/<version>/` and `artifacts/metrics/`.
-- Promotion gate (draft): MASE < 1 vs seasonal naive on the walk-forward folds for the target horizons **and**
+- Promotion gate: MASE < 1 **with the naive (last value) forecast as the scale** — the stronger baseline here
+  (ADR-0012 §6; seasonal naive is also reported) — on the walk-forward folds for the target horizons **and**
   not worse than current production by more than a configured tolerance (e.g. 2% MAE) on the same window.
   Final thresholds recorded in Sprint 4.
 

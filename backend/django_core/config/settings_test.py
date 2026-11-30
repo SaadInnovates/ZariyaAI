@@ -11,3 +11,6 @@ from config.settings import BASE_DIR
 
 if os.environ.get("TEST_DATABASE", "sqlite") != "postgres":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "test.sqlite3"}}
+
+# No request throttling in tests (many API calls in one process).
+REST_FRAMEWORK = {**REST_FRAMEWORK, "DEFAULT_THROTTLE_CLASSES": []}  # noqa: F405

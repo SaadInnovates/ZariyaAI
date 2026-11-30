@@ -120,19 +120,28 @@ Postgres role, so Django can refactor tables without breaking the ML service.
 
 ## 5. Service contracts (draft)
 
-### 5.1 Django public API — `/api/v1` (finalised Sprint 5)
+### 5.1 Django public API — `/api/v1` (read-only part implemented in Sprint 3; rest in Sprints 5–6)
 
-| Endpoint | Purpose |
-|---|---|
-| `GET /commodities/`, `GET /markets/`, `GET /cities/`, `GET /sources/` | Catalog |
-| `GET /prices/latest/?commodity=&market=&price_type=` | Latest available observation (with date + source + freshness) |
-| `GET /prices/history/?commodity=&market=&price_type=&from=&to=&freq=` | Historical series |
-| `GET /analytics/summary/`, `/analytics/trends/`, `/analytics/seasonality/`, `/analytics/compare/` | Analytics |
-| `GET /forecasts/?commodity=&market=&horizon=` | Latest stored forecast + model metadata |
-| `GET /health/data/` | Freshness per source/series, last ingestion runs, errors |
-| `GET /models/` | Model versions and current production model |
-| `POST /assistant/query/` | AI Market Analyst (rate-limited) |
-| `GET /health/` | Liveness/readiness |
+Series parameters: `commodity`, `market` (codes from the catalog endpoints), `price_type` = `wholesale` (default) |
+`retail`, optional `source`. Dates `from` / `to` are `YYYY-MM-DD`. Errors: 400 (bad/ambiguous request) or 404 (no
+such series) with `{"detail": "..."}`. Prices are PKR/kg (`unit` field), rounded to 2 decimals. Anonymous GET,
+120 requests/minute per IP. Implementation: `apps/analytics/{services,views,urls}.py`; every number comes from
+`zariya_common.analytics.series` (the functions notebook 05 uses).
+
+| Endpoint | Status | Purpose |
+|---|---|---|
+| `GET /commodities/`, `/markets/`, `/cities/`, `/sources/` | ✅ S3 | Catalog (active items) |
+| `GET /prices/latest/?commodity=&market=` | ✅ S3 | Latest observation with date, source, raw hash, fetch time and freshness status |
+| `GET /prices/history/?…&freq=D\|W\|M&from=&to=` | ✅ S3 | D: observed days only, with `quality_status` and `isolated_spike` flags; W/M: mean of observed days (spikes excluded) + `n_obs`, empty periods `null` |
+| `GET /analytics/summary/?…` | ✅ S3 | Latest, change over 7/30/365 days, 7/30-day moving averages, last-365-day min/max/mean, coverage, freshness |
+| `GET /analytics/trends/?…&freq=W\|M&ma=4` | ✅ S3 | Per period: price, `n_obs`, % change vs previous period, moving average, year-over-year % |
+| `GET /analytics/seasonality/?…` | ✅ S3 | Monthly seasonal index (100 = yearly average), full years only, with `n_years` |
+| `GET /analytics/compare/?commodity=&markets=a,b` or `?market=&commodities=a,b` | ✅ S3 | 2–6 series of one price type and unit on one date axis + latest/freshness of each |
+| `GET /health/data/` | ✅ S3 | Freshness per source and per series |
+| `GET /forecasts/?commodity=&market=&horizon=` | ⏳ S4/S5 | Latest stored forecast + model metadata |
+| `GET /models/` | ⏳ S5 | Model versions and current production model |
+| `POST /assistant/query/` | ⏳ S6 | AI Market Analyst (rate-limited) |
+| `GET /health/` | ⏳ S5 | Liveness/readiness |
 
 ### 5.2 FastAPI internal API (finalised Sprint 4/5)
 

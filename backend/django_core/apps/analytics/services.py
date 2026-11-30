@@ -1,0 +1,222 @@
+"""Analytics service layer: database rows -> `zariya_common.analytics.series` functions -> plain dicts.
+
+The REST API, and later the AI assistant's tools, call these functions; notebooks call the same shared
+`series` functions on the same rows, so the numbers agree (tested in tests/test_analytics_api.py).
+
+Rules applied here:
+- invalid observations are never used; suspect ones are used and marked;
+- isolated spikes (likely data-entry errors, see `series.isolated_spikes`) are left out of every computed
+  statistic and marked in the daily history — values are never altered;
+- gaps are not filled; every aggregate reports how many observations it is based on;
+- wholesale and retail are separate series (price_type is part of the key), and one series has one source.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import date
+
+import pandas as pd
+
+from apps.prices.models import PriceObservation, QualityStatus
+from apps.sources.freshness import compute_freshness
+from apps.sources.freshness_service import consecutive_failed_runs
+from apps.sources.models import DataSource
+from zariya_common.analytics import series as A
+from zariya_common.utilities.timeutils import today_pkt
+
+ROW_FIELDS = ["price_date", "min_price_std", "max_price_std", "avg_price_std", "fqp_price_std", "quality_status",
+              "unit_std__code", "source__code", "raw_fetch__sha256", "fetched_at"]
+PRICE_COLS = ["min_price_std", "max_price_std", "avg_price_std", "fqp_price_std"]
+
+
+class AnalyticsError(ValueError):
+    """A request that cannot be answered as asked (unknown series, ambiguous source, ...). Maps to HTTP 400/404."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class SeriesKey:
+    commodity: str
+    market: str
+    price_type: str = "wholesale"
+    source: str | None = None
+
+    def label(self) -> dict:
+        return {"commodity": self.commodity, "market": self.market, "price_type": self.price_type}
+
+
+@dataclass
+class SeriesData:
+    key: SeriesKey
+    source: str
+    unit: str
+    rows: pd.DataFrame          # all usable rows (valid + suspect), sorted by date, with `price` and `isolated_spike`
+    series: pd.Series           # analysis series: representative price, isolated spikes left out
+
+    @property
+    def empty(self) -> bool:
+        return self.rows.empty
+
+
+def _num(x, digits: int = 2):
+    if x is None:
+        return None
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else round(f, digits)
+
+
+def load_series(key: SeriesKey, date_from: date | None = None, date_to: date | None = None) -> SeriesData:
+    """Load one series. Spike detection runs on the FULL history (so a date filter cannot change which values
+    count as spikes); the date filter is applied afterwards."""
+    qs = (PriceObservation.objects.filter(commodity__code=key.commodity, market__code=key.market,
+                                          price_type=key.price_type)
+          .exclude(quality_status=QualityStatus.INVALID))
+    if key.source:
+        qs = qs.filter(source__code=key.source)
+    sources = sorted(set(qs.values_list("source__code", flat=True).distinct()))
+    if not sources:
+        raise AnalyticsError(f"no data for {key.commodity} @ {key.market} ({key.price_type})"
+                             + (f" from {key.source}" if key.source else ""), status=404)
+    if len(sources) > 1:
+        raise AnalyticsError(f"several sources publish this series ({', '.join(sources)}); pass source=", status=400)
+    units = sorted(set(qs.values_list("unit_std__code", flat=True).distinct()))
+    if len(units) > 1:
+        raise AnalyticsError(f"series has several units ({', '.join(units)}); they are never mixed", status=400)
+
+    df = pd.DataFrame.from_records(qs.order_by("price_date").values(*ROW_FIELDS), columns=ROW_FIELDS)
+    for c in PRICE_COLS:
+        df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
+    df["price_date"] = pd.to_datetime(df["price_date"])
+    df["price"] = A.representative_price(df)
+    full = A.to_series(df, price_col="price")
+    spikes = A.isolated_spikes(full)
+    df["isolated_spike"] = df["price_date"].map(spikes).fillna(False).astype(bool)
+
+    if date_from:
+        df = df[df.price_date >= pd.Timestamp(date_from)]
+    if date_to:
+        df = df[df.price_date <= pd.Timestamp(date_to)]
+    df = df.reset_index(drop=True)
+    analysis = A.to_series(df[~df.isolated_spike], price_col="price") if len(df) else pd.Series(dtype="float64")
+    return SeriesData(key, sources[0], units[0], df, analysis)
+
+
+def _freshness(source_code: str, latest: date | None, today: date | None = None) -> dict:
+    src = DataSource.objects.get(code=source_code)
+    f = compute_freshness(latest_observation_date=latest, today=today or today_pkt(),
+                          delayed_after_days=src.delayed_after_days, stale_after_days=src.stale_after_days,
+                          consecutive_failures=consecutive_failed_runs(src),
+                          unavailable_after_failures=src.unavailable_after_failures)
+    return {"status": f.status, "age_days": f.age_days, "latest_observation_date": latest, "source": source_code}
+
+
+def _row_out(r: pd.Series) -> dict:
+    return {"date": r.price_date.date(), "price": _num(r.price), "min": _num(r.min_price_std), "max": _num(r.max_price_std),
+            "quality_status": r.quality_status, "isolated_spike": bool(r.isolated_spike)}
+
+
+# ---------------------------------------------------------------- latest / history
+
+def latest(key: SeriesKey, today: date | None = None) -> dict:
+    data = load_series(key)
+    r = data.rows.iloc[-1]
+    return {**key.label(), "source": data.source, "unit": data.unit, "observation": _row_out(r),
+            "raw_sha256": r.raw_fetch__sha256, "fetched_at": r.fetched_at,
+            "freshness": _freshness(data.source, r.price_date.date(), today)}
+
+
+def history(key: SeriesKey, freq: str = "D", date_from: date | None = None, date_to: date | None = None) -> dict:
+    data = load_series(key, date_from, date_to)
+    base = {**key.label(), "source": data.source, "unit": data.unit, "freq": freq}
+    if freq == "D":
+        return {**base, "points": [_row_out(r) for _, r in data.rows.iterrows()],
+                "note": "observed days only; missing days are absent, not filled"}
+    agg = A.resample(data.series, freq)
+    return {**base, "points": [{"period_end" if freq == "W" else "period_start": d.date(), "price": _num(v.value),
+                                "n_obs": int(v.n_obs)} for d, v in agg.iterrows()],
+            "note": "mean of observed days per period; isolated spikes excluded; empty periods have price null"}
+
+
+# ---------------------------------------------------------------- analytics
+
+def summary(key: SeriesKey, today: date | None = None) -> dict:
+    data = load_series(key)
+    s = data.series
+    last_year = s[s.index > s.index[-1] - pd.Timedelta(days=365)]
+    cov = A.coverage(s)
+    changes = {}
+    for days in (7, 30, 365):
+        c = A.change_over(s, days)
+        changes[f"{days}d"] = {k: (_num(v) if isinstance(v, float) else v) for k, v in c.items() if k != "days"}
+    return {
+        **key.label(), "source": data.source, "unit": data.unit,
+        "latest": {"date": s.index[-1].date(), "price": _num(s.iloc[-1])},
+        "freshness": _freshness(data.source, data.rows.price_date.iloc[-1].date(), today),
+        "changes": changes,
+        "moving_average": {"7d": _num(A.moving_average(s, 7).iloc[-1]), "30d": _num(A.moving_average(s, 30).iloc[-1])},
+        "last_365d": {"min": _num(last_year.min()), "min_date": last_year.idxmin().date(),
+                      "max": _num(last_year.max()), "max_date": last_year.idxmax().date(),
+                      "mean": _num(last_year.mean()), "n_obs": int(len(last_year))},
+        "coverage": {**cov.__dict__},
+        "isolated_spikes_excluded": int(data.rows.isolated_spike.sum()),
+    }
+
+
+def trends(key: SeriesKey, freq: str = "W", date_from: date | None = None, date_to: date | None = None,
+           ma_periods: int = 4) -> dict:
+    if freq not in ("W", "M"):
+        raise AnalyticsError("trends freq must be W or M")
+    data = load_series(key, date_from, date_to)
+    agg = A.resample(data.series, freq)
+    v = agg.value
+    ma = v.rolling(ma_periods, min_periods=1).mean()
+    chg = A.pct_change(v)
+    yoy = A.pct_change(v, 52 if freq == "W" else 12)
+    points = [{"period_end" if freq == "W" else "period_start": d.date(), "price": _num(v[d]), "n_obs": int(agg.n_obs[d]),
+               "pct_change": _num(chg[d]), "moving_average": _num(ma[d]) if pd.notna(v[d]) else None,
+               "yoy_pct": _num(yoy[d])} for d in agg.index]
+    return {**key.label(), "source": data.source, "unit": data.unit, "freq": freq, "moving_average_periods": ma_periods,
+            "points": points}
+
+
+def seasonality(key: SeriesKey) -> dict:
+    data = load_series(key)
+    prof = A.seasonal_profile(data.series)
+    return {**key.label(), "source": data.source, "unit": data.unit,
+            "method": "monthly mean / calendar-year mean x 100, averaged over full years (all 12 months observed)",
+            "months": [{"month": int(r.month), "index_mean": _num(r.index_mean, 1), "index_min": _num(r.index_min, 1),
+                        "index_max": _num(r.index_max, 1), "n_years": int(r.n_years)} for r in prof.itertuples()],
+            "note": None if len(prof) else "fewer than 3 full years of data - no seasonal profile"}
+
+
+def compare(keys: list[SeriesKey], freq: str = "W", date_from: date | None = None, date_to: date | None = None,
+            today: date | None = None) -> dict:
+    """Same-frequency aggregates for several series on one date axis, plus each one's latest value and freshness."""
+    if not 2 <= len(keys) <= 6:
+        raise AnalyticsError("compare needs 2 to 6 series")
+    if len({k.price_type for k in keys}) > 1:
+        raise AnalyticsError("compare series of one price type at a time (wholesale and retail are never mixed)")
+    members, frames = [], {}
+    for k in keys:
+        data = load_series(k, date_from, date_to)
+        if data.series.empty:
+            raise AnalyticsError(f"no data for {k.commodity} @ {k.market} in the requested period", status=404)
+        name = f"{k.commodity}@{k.market}"
+        frames[name] = A.resample(data.series, freq).value
+        members.append({"id": name, **k.label(), "source": data.source, "unit": data.unit,
+                        "latest": {"date": data.series.index[-1].date(), "price": _num(data.series.iloc[-1])},
+                        "freshness": _freshness(data.source, data.rows.price_date.iloc[-1].date(), today)})
+    if len({m["unit"] for m in members}) > 1:
+        raise AnalyticsError("series have different units and cannot be compared")
+    table = pd.DataFrame(frames)
+    period = "period_end" if freq == "W" else "period_start"
+    return {"freq": freq, "series": members,
+            "points": [{period: d.date(), **{c: _num(row[c]) for c in table.columns}} for d, row in table.iterrows()]}

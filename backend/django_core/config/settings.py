@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "apps.sources",
     "apps.prices",
     "apps.ingestion",
+    "apps.analytics",
+    "rest_framework",
 ]
 
 MIDDLEWARE = [
@@ -113,4 +115,17 @@ LOGGING = {
     "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+}
+
+
+# Public API is read-only market data (no personal data): anonymous GET allowed, JSON only.
+# Authentication/throttling for write and assistant endpoints come with Sprint 5/6.
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/minute"},
+    "COERCE_DECIMAL_TO_STRING": False,
 }

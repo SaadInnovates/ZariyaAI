@@ -44,6 +44,7 @@ OBS_FIELDS = {
     "fqp_price_std": "fqp_price_std", "quality_status": "quality_status", "quality_flags": "quality_flags",
     "revision": "revision", "fetched_at": "fetched_at", "raw_fetch__sha256": "raw_sha256",
 }
+CHUNK_SIZE = 5000
 PRICE_COLS = ["min_price", "max_price", "avg_price", "fqp_price",
               "min_price_std", "max_price_std", "avg_price_std", "fqp_price_std"]
 
@@ -53,8 +54,10 @@ def observations_frame(**filters) -> pd.DataFrame:
     django_setup()
     from apps.prices.models import PriceObservation
 
-    rows = PriceObservation.objects.filter(**filters).values(*OBS_FIELDS)
-    df = pd.DataFrame.from_records(rows, columns=list(OBS_FIELDS)).rename(columns=OBS_FIELDS)
+    # Streamed in chunks (server-side cursor): one long transfer over a slow link to the cloud DB was
+    # observed to be cut off by the server (2026-11-30); chunks keep each round trip short.
+    rows = PriceObservation.objects.filter(**filters).values(*OBS_FIELDS).iterator(chunk_size=CHUNK_SIZE)
+    df = pd.DataFrame.from_records(list(rows), columns=list(OBS_FIELDS)).rename(columns=OBS_FIELDS)
     for c in PRICE_COLS:
         df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
     df["price_date"] = pd.to_datetime(df["price_date"])
@@ -63,4 +66,5 @@ def observations_frame(**filters) -> pd.DataFrame:
 
 def frame(queryset, *fields: str) -> pd.DataFrame:
     """Any queryset -> DataFrame with the given field lookups as columns."""
-    return pd.DataFrame.from_records(queryset.values(*fields), columns=list(fields))
+    rows = queryset.values(*fields).iterator(chunk_size=CHUNK_SIZE)
+    return pd.DataFrame.from_records(list(rows), columns=list(fields))
