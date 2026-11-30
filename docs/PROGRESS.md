@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-11-27 (Day 2)** — Sprint 1 ✅ complete (full notebook run verified); Sprint 2 groundwork done in parallel; **awaiting your review + open decisions**.
+Last updated: **2026-11-30 (Day 5)** — Sprint 2 ✅ all items done with evidence (backfill complete, official notebooks 02/03/04/06 run, cloud scheduler live); **awaiting your review/approval to close Sprint 2**.
 
 ## Delivery tracker (18 + 3 days)
 
@@ -10,9 +10,9 @@ Last updated: **2026-11-27 (Day 2)** — Sprint 1 ✅ complete (full notebook ru
 |---|---|---|---|---|
 | 1 | Thu 26 Nov | S0 Initialisation | ✅ | Approved by owner 2026-11-27 |
 | 2 | Fri 27 Nov | S1 Source feasibility | ✅ | Full audit run verified; S2 groundwork (processing, Django core, compose) done in parallel |
-| 3 | Sat 28 Nov | S1 → S2 start | ⏳ | **Checkpoint: MVP source decided (ADR-0008)** |
-| 4 | Sun 29 Nov | S2 ETL | ⏳ | AMIS backfill phase A overnight |
-| 5 | Mon 30 Nov | S2 ETL + PySpark | ⏳ | |
+| 3 | Sat 28 Nov | S1 → S2 start | ✅ | **Checkpoint: MVP source decided (ADR-0008)** |
+| 4 | Sun 29 Nov | S2 ETL | ✅ | Backfill moved to the cloud (Supabase + GitHub Actions) |
+| 5 | Mon 30 Nov | S2 ETL + PySpark | ✅ | Backfill complete; official notebooks 02/03/04/06 run; Sprint 2 ready for review |
 | 6 | Tue 1 Dec | S2 done · S3 · S5 start | ⏳ | **Checkpoint: data in Postgres** |
 | 7 | Wed 2 Dec | S3 · S5 | ⏳ | |
 | 8 | Thu 3 Dec | S3 done · S4 · S5 | ⏳ | **Checkpoint: horizons decided** |
@@ -39,6 +39,8 @@ Last updated: **2026-11-27 (Day 2)** — Sprint 1 ✅ complete (full notebook ru
 | 29 Nov | Repo made public; history rewritten (git-filter-repo): real AMIS excerpts → synthetic fixtures, personal paths removed, author email → GitHub noreply; old repo **deleted and recreated** so orphaned commits are gone | old SHAs return 422; secrets re-added (11/11) |
 | 29 Nov 17:00 | Daily update on new repo | AMIS 9 pages / 9 new rows, PBS 23 unchanged; freshness: AMIS fresh (29 Nov) |
 | 29 Nov 17:02 | Backfill resumed on new repo (one-query resume, < 1 min) | loading 2022-04-12 backwards, ~6 s/page |
+| 29–30 Nov | GitHub's own `schedule`/`push` triggers never fired on the recreated repo → **Supabase `pg_cron` + `pg_net` dispatcher** (`deployment/supabase/scheduler.sql`, token in Vault) calls `workflow_dispatch` at 07:30 + 19:00 PKT | `apply_scheduler.py --test` → HTTP 204; 30 Nov 19:00 PKT cron run started the daily workflow, which succeeded |
+| 30 Nov | **Backfill complete**: daily 2019-01-01 → 2026-11-30, weekly (Wednesdays) 2008–2018 | 10,407 AMIS pages parsed, **0 failed**, 50,846 observations, 43 series (notebook 02) |
 
 ## Owner decisions recorded (2026-11-27)
 
@@ -103,14 +105,21 @@ no access restriction bypassed ✅ (Open-Meteo skipped because of its robots.txt
 | 4 | Bug found live & fixed: issue code > 40 chars left run #2 "running" | ✅ | migration `ingestion.0002`; run finalisation now saves status first; run #2 marked failed with explanation |
 | 5 | `freshness_report` (per source and per series) | ✅ | live output: all loaded series fresh |
 | 6 | Scheduler `run_scheduler` (APScheduler, cron from env, safety switch) | ✅ | 3 tests; `--list` shows AMIS 19:00 + 07:30 daily, PBS Fri/Sat 18:00 |
-| 7 | **AMIS backfill phase A** 2019-01-01 → 2026-11-26 (8,661 pages) | 🟡 running (restarted) | 1st run (23:14) crashed at 23:50 after 328 pages / 1,349 rows on an unhandled `ChunkedEncodingError` (AMIS dropped a connection mid-body) → fixed: client retries it, job treats any network error on a page as a failed page; 3 regression tests. Resumed 23:51 PKT; **stopped again at 23:57:50 when Windows went to sleep** (Event 42; Docker stopped too) after 417 pages. Fixes: owner approved `powercfg /change standby-timeout-ac 0` (2026-11-28 09:28); jobs now auto-close runs left 'running' by a dead process (test added). Resumed 2026-11-28 09:28 PKT, log `logs/backfill_A_20261128_092859.log` |
-| 8 | Notebooks 02, 03, 04 (generated from `notebooks/_build/build_de_notebooks.py`) | ✅ built, 🧪 smoke-run on partial data | runs `2026112718…Z` succeeded; **official runs after phase A** |
-| 9 | Notebook 06 PySpark experiment | 🟡 preliminary run ✅ (official after phase A) | run `20261128T053545Z`: Pandas ≡ PySpark (341 rows, 0 diffs); Pandas 0.23 s vs Spark 2.9 s + 38.7 s start-up, ~1.3 GB JVM; Parquet write blocked by Windows winutils (documented). Android JBR lacked `jdk.incubator.vector` → Temurin 21 ZIP (sha256-verified) via `SPARK_JAVA_HOME` (owner approved). See PYSPARK_ETL_DECISION.md |
+| 7 | **AMIS backfill phase A** 2019-01-01 → 2026-11-26 (8,661 pages) | ✅ completed in the cloud 2026-11-30 (see cloud log) | 1st run (23:14) crashed at 23:50 after 328 pages / 1,349 rows on an unhandled `ChunkedEncodingError` (AMIS dropped a connection mid-body) → fixed: client retries it, job treats any network error on a page as a failed page; 3 regression tests. Resumed 23:51 PKT; **stopped again at 23:57:50 when Windows went to sleep** (Event 42; Docker stopped too) after 417 pages. Fixes: owner approved `powercfg /change standby-timeout-ac 0` (2026-11-28 09:28); jobs now auto-close runs left 'running' by a dead process (test added). Resumed 2026-11-28 09:28 PKT, log `logs/backfill_A_20261128_092859.log` |
+| 8 | Notebooks 02, 03, 04 (generated from `notebooks/_build/build_de_notebooks.py`) | ✅ | official runs on the full cloud data: 02 `20261130T150003Z`, 03 `20261130T150047Z`, 04 `20261130T150131Z` (all success; 02 + 04 inventory/raw reads now storage-aware for Supabase Storage) |
+| 9 | Notebook 06 PySpark experiment | ✅ official run `20261130T164434Z` (1 full year: 1,110 pages → 5,384 rows; Pandas ≡ PySpark; Pandas 2.20 s vs Spark 4.89 s + 19.3 s start-up, ~1.56 GB JVM; **decision: keep Pandas**). Preliminary: | run `20261128T053545Z`: Pandas ≡ PySpark (341 rows, 0 diffs); Pandas 0.23 s vs Spark 2.9 s + 38.7 s start-up, ~1.3 GB JVM; Parquet write blocked by Windows winutils (documented). Android JBR lacked `jdk.incubator.vector` → Temurin 21 ZIP (sha256-verified) via `SPARK_JAVA_HOME` (owner approved). See PYSPARK_ETL_DECISION.md |
 | 10 | ADR-0004 accepted; ADR-0010 natural key & revisions | ✅ | docs/decisions |
-| 11 | Test suite | ✅ | 67 passed on PostgreSQL |
-| 12 | Official notebook runs (02, 03, 04, 06) + review | ⏳ | after phase A |
-| 13 | Backfill phase B — **weekly sample** 2008-01-01 → 2018-12-26 (`--step-days 7`, ~1,700 pages, ~2.5 h) per ADR-0011 | ⏳ | chained after phase A (+ retry of failed pages); then official notebooks run automatically (`scripts/run_official_notebooks.ps1`) |
+| 11 | Test suite | ✅ | 75 passed (`uv run pytest`, 2026-11-30); CI runs the suite on a PostgreSQL service |
+| 12 | Official notebook runs (02, 03, 04, 06) + review | ✅ | 02: 50,846 obs, 43 series, 0 failed pages. 03: 0 duplicates, 50,820 valid, 3 suspect, 1,650 large day-to-day jumps **flagged only** (review in Sprint 3), 231 out-of-catalog source names. 04: daily panel 131,003 rows (50,823 observed; gaps left empty, never filled). 06: see #9. First 06 attempt was killed by Windows for low memory (Docker Desktop + browser open); re-run with Spark driver memory 1 GB succeeded |
+| 13 | Backfill phase B — **weekly sample** 2008-01-01 → 2018-12-26 (`--step-days 7`) per ADR-0011 | ✅ | GitHub Actions job `weekly-2008-2018`; included in the 10,407 pages / 0 failed above |
 | 14 | `docs/OPERATIONS.md` (how to run/monitor/troubleshoot ingestion) | ✅ | linked from README + CLAUDE.md |
+| 15 | Cloud move (ADR-0011): Supabase Postgres + Storage raw zone (`S3RawStore`), GitHub Actions CI/backfill/daily, Supabase `pg_cron` dispatcher | ✅ | cloud migration log above; PC no longer needed for collection |
+
+**Acceptance criteria status:** AMIS history loaded idempotently with provenance (raw hash per row) ✅; daily
+incremental updates running automatically without the PC ✅; data-quality profile and cleaned panel produced from the
+real data ✅; PySpark experiment run with a correctness check and a documented decision ✅; tests green ✅.
+Known limitations (documented, not blockers): Spark Parquet writes on Windows need winutils; GitHub schedule triggers
+replaced by the Supabase dispatcher. **Sprint 2 complete pending your review.**
 
 
 ## Open decisions for you
@@ -178,4 +187,7 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-11-27 | S1 | **Full run** `01_source_audit` 20261127T093418Z (owner) | success; coverage table §4; 2012 empty grid |
 | 2026-11-27 | S2-prep | `uv run pytest` after processing + Django core (SQLite) | 53 passed |
 | 2026-11-27 | S2-prep | Docker Desktop started; `docker compose up -d db`; migrate; seed ×2; `uv run pytest` on PostgreSQL 17.12 | healthy; idempotent seed; 53 passed |
+| 2026-11-30 | S2 | Official notebooks 02/03/04 (`20261130T15…Z`) on cloud data | success; figures in Sprint 2 #12 |
+| 2026-11-30 | S2 | Notebook 06 `20261130T164434Z` (driver 1 GB) | success, 93 s; equivalent outputs; PYSPARK_ETL_DECISION.md §5 |
+| 2026-11-30 | S2 | `uv run pytest` | 75 passed |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |

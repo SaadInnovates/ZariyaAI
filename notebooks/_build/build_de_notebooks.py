@@ -100,13 +100,10 @@ runs.drop(columns=["parameters", "error_summary"])
     ("md", "## 2. Raw zone inventory (immutable source copies)"),
     ("code", """
 raw = frame(RawFetch.objects.all(), "source__code", "status", "byte_size", "fetched_at", "file_path")
-disk = {}
-for src in raw.source__code.unique():
-    files = list((settings.raw_dir / src).rglob("*.gz")) + [p for p in (settings.raw_dir / src).rglob("*") if p.suffix in (".html", ".xlsx", ".json")]
-    disk[src] = sum(p.stat().st_size for p in files) / 1e6
-inventory = raw.groupby(["source__code", "status"]).agg(payloads=("byte_size", "size"), uncompressed_mb=("byte_size", lambda s: round(s.sum() / 1e6, 1)),
+raw["storage"] = raw.file_path.map(lambda p: "object storage (s3)" if str(p).startswith("s3://") else "local disk")
+inventory = raw.groupby(["source__code", "storage", "status"]).agg(payloads=("byte_size", "size"),
+                                                     uncompressed_mb=("byte_size", lambda s: round(s.sum() / 1e6, 1)),
                                                      first_fetch=("fetched_at", "min"), last_fetch=("fetched_at", "max")).reset_index()
-inventory["stored_mb_on_disk_for_source"] = inventory.source__code.map(lambda s: round(disk.get(s, 0), 1))
 inventory.to_csv(ctx.path("raw_inventory.csv"), index=False); inventory
 """),
     ("md", "## 3. AMIS backfill coverage: which (market, date) pages were collected"),
@@ -363,7 +360,7 @@ Pandas pipeline consumes), plus the catalog lookup tables as CSV. The Pandas pip
 is written next to it, so notebook 06 can compare row-for-row.
 """),
     ("code", """
-from pipelines.ingestion.raw_store import RawStore
+from pipelines.ingestion.raw_store import get_raw_store
 from pipelines.ingestion.sources import amis
 from pipelines.processing.transform import amis_city_view_to_interim
 from pipelines.processing.standardize import standardize
@@ -372,7 +369,7 @@ from pipelines.processing.dedup import deduplicate
 from apps.catalog.services import build_catalog
 from apps.catalog.models import MarketAlias, CommodityAlias, UnitAlias, Unit
 
-store = RawStore()
+store = get_raw_store()          # local data/raw or Supabase Storage, per RAW_STORE_BACKEND
 since = (today_pkt() - timedelta(days=SPARK_SAMPLE_DAYS)).isoformat()
 alias_by_entity = {int(a.external_id): a.alias for a in MarketAlias.objects.filter(source__code="amis")}
 pages = RawFetch.objects.filter(source__code="amis", status="parsed", request_meta__requested_date__gte=since)

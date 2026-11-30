@@ -146,6 +146,19 @@ basmati super for all three cities; sugar and rice IRRI for Faisalabad and Multa
 if the backfill shows enough seasonal continuity). Lahore wheat, Lahore rice IRRI and recent Lahore sugar are
 history-only/unavailable. Chicken: PBS retail display only.
 
+### 4b. Coverage after the full backfill (notebooks 02/03, runs `20261130T150003Z` / `20261130T150047Z`)
+
+- **Loaded:** 10,407 AMIS city-view pages (0 failed) → **50,846 observations, 43 series**. Every calendar day
+  2019-01-01 → 2026-11-30; **weekly samples (Wednesdays) for 2008–2018** (ADR-0011), so coverage ratios measured
+  from 2008 (~0.29–0.44 of calendar days) understate the daily coverage since 2019.
+- **Empty pages:** 1,082 pages had no target prices — mostly **Sundays (661)** and **Eid** periods; 291 dates are empty
+  for all three cities. **2012 is empty** in the archive (confirms the probe finding). Gaps are kept as gaps.
+- **Series limits:** Lahore wheat only 258 points (2015–2020) → history only; Lahore sugar ends **2022-07-20**; no
+  Lahore rice IRRI; Multan basmati ends 2026-08-08 and Multan wheat 2026-08-02 (likely seasonal — re-check in Sprint 3).
+- **Quality (notebook 03):** 0 duplicates on the natural key; 50,820 valid, 3 suspect; 1,650 large day-to-day jumps
+  flagged (not removed) — many coincide with gaps (weekly→daily switch in 2019, Sundays, Eid); reviewed in Sprint 3.
+  231 source names unmapped = AMIS/PBS items outside the 11-commodity catalog (expected).
+
 ## 5. MVP source decision
 
 **Proposed in ADR-0008** — AMIS = primary wholesale source; PBS SPI = supplementary retail source including

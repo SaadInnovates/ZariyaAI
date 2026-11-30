@@ -1,7 +1,7 @@
 # PySpark ETL Decision
 
-Status: **Experiment executed 2026-11-28 (preliminary run on a small sample); official run on the backfilled
-year pending.** Production ETL = Pandas (ADR-0003). Preliminary conclusion: **production Spark is not justified.**
+Status: **Official experiment executed 2026-11-30 (run `20261130T164434Z`, one full backfilled year).**
+Production ETL = Pandas (ADR-0003). Conclusion: **production Spark is not justified.**
 
 ## 1. Jupyter, Pandas and Spark are complementary
 
@@ -126,9 +126,42 @@ active-only for the official run.
 ~39 s start-up and ~1.3 GB JVM footprint. Even a full year (~1,100 pages) stays far below the adoption thresholds
 in §4 (memory > 50% of VPS RAM, runtime > the schedule window).
 
-### Official run
-⏳ After backfill phase A: notebook 04 (365 days × 3 markets ≈ 1,100 pages), then 06. Its results replace the tables above.
+### Official run — 2026-11-30, run `20261130T164434Z`
 
-### Decision (preliminary, confirm after the official run)
-**Keep Pandas for production ETL. Do not adopt Spark.** DE-16 (local PySpark experiment) is satisfied except for the
-Windows Parquet write, which is a documented environment blocker with remediation, not a pipeline issue.
+Input: one full year of AMIS city-view pages (2025-11-30 → 2026-11-30, Lahore/Faisalabad/Multan) prepared by notebook 04
+run `20261130T150131Z`: **1,110 pages → 67,764 interim rows** (62,325 of them commodities outside our catalog, dropped by
+both engines via the same active-only alias table) → **5,384 output rows**. Machine: 12 logical cores, 8 GB RAM, Windows 11,
+Spark 4.3.0 `local[*]`, Temurin 21. **Driver memory 1 GB** (lowered from 2 GB because only ~2.6 GB RAM was free; an
+earlier attempt the same evening was killed by Windows for low memory while Docker Desktop and a browser were open).
+Git commit `8e33346`.
+
+| Check | Result |
+|---|---|
+| Output rows Pandas / PySpark | 5,384 / 5,384 |
+| Keys only in one engine | 0 / 0 |
+| Max absolute difference (min/max/FQP/avg PKR/kg) | 0.0 |
+| Quality-status mismatches | 0 |
+| Window: 7-row rolling mean | identical (max diff 0.0) |
+| Window: lag-1 % change (rounded to 2 dp) | max diff **0.01 percentage points** — rounding of exact halves (Spark `round` = half-up, pandas = half-to-even); not a logic difference |
+| Pandas output = notebook 04 reference | yes |
+| **Equivalent** | **yes** |
+| Parquet write from Spark | **failed** again: Windows `winutils` / `HADOOP_HOME` (see §3) |
+
+| Engine | Start-up | Median pipeline (5 runs) | Min–max | Extra memory |
+|---|---|---|---|---|
+| Pandas | 0 s | **2.20 s** | 2.18–2.34 s | ~34 MB |
+| PySpark `local[*]` | 19.3 s | 4.89 s | 4.41–12.03 s | ~1,560 MB (JVM) |
+
+(Pandas end-to-end in notebook 04, including reading the 1,110 raw pages: 6.38 s.)
+
+**Interpretation (this data, this machine):** identical results. Pandas is ~2.2× faster per run (the gap narrowed from
+~12× on the small sample, as expected: Spark's fixed overhead matters less as data grows) and avoids Spark's ~19 s
+start-up and ~1.5 GB JVM footprint — which on this 8 GB machine was enough to get a run killed. A full year is ~5k
+clean rows; even all 19 years (~51k observations) is tiny for a single process. None of the §4 adoption criteria is
+close to being met.
+
+### Decision (final, 2026-11-30)
+**Keep Pandas for production ETL. Do not adopt Spark.** Revisit only if a §4 criterion is measured (e.g. national
+coverage with many more markets/commodities); consider DuckDB/Polars first. DE-16 (local PySpark experiment) is
+**done**; the Windows Parquet write remains a documented environment limitation with remediation in §3 — it does not
+affect the comparison (done in memory) or the production pipeline.
