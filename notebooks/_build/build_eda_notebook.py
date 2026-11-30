@@ -60,6 +60,9 @@ print("built by notebook 04 run:", nb04.get("run_id"), "| finished", nb04.get("f
 print("observation dates:", obs.price_date.min().date(), "->", obs.price_date.max().date(),
       "| distinct raw pages behind the rows:", obs.raw_sha256.nunique())
 SERIES = sorted(obs.groupby(["commodity", "market"]).groups)
+seed = json.loads((REPO_ROOT / "packages" / "zariya_common" / "config" / "catalog_seed.json").read_text(encoding="utf-8"))
+CATEGORY = {c["code"]: c["category"] for c in seed["commodities"]}
+print(len(SERIES), "series,", obs.commodity.nunique(), "commodities:", obs.groupby(obs.commodity.map(CATEGORY)).commodity.nunique().to_dict())
 def series_of(c, m):
     return A.to_series(obs[(obs.commodity == c) & (obs.market == m)], price_col="price")
 END = obs.price_date.max()
@@ -145,13 +148,25 @@ print(gaps[gaps > 0].value_counts().sort_index().head(12).to_string())
     ("md", "## 5. Trends — weekly prices 2008-2026 (log scale)"),
     ("code", """
 commodities = sorted(clean.commodity.unique())
-fig, axes = plt.subplots(len(commodities), 1, figsize=(12, 2.6 * len(commodities)), sharex=True)
-for ax, c in zip(np.atleast_1d(axes), commodities):
-    for m in sorted(clean[clean.commodity == c].market.unique()):
-        w = A.resample(clean_series(c, m), "W").value
-        ax.plot(w.index, w, lw=0.8, label=m.replace("_amis", ""))
-    ax.set_yscale("log"); ax.set_title(c, loc="left", fontsize=10); ax.set_ylabel("PKR/kg"); ax.legend(fontsize=7, ncol=3)
-fig.tight_layout(); fig.savefig(FIG / "weekly_prices_log.png", dpi=110); plt.close(fig)
+UNIT_LABEL = {"pkr_per_kg": "PKR/kg", "pkr_per_dozen": "PKR/dozen", "pkr_per_100pcs": "PKR/100 pcs"}
+unit_of = clean.groupby("commodity").unit_std.first().to_dict()
+by_category = {}
+for c in commodities:
+    by_category.setdefault(CATEGORY.get(c, "other"), []).append(c)
+for cat, items in sorted(by_category.items()):          # one figure per category, 3 columns of small panels
+    ncol = 3; nrow = -(-len(items) // ncol)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(15, 2.6 * nrow), sharex=True, squeeze=False)
+    for ax, c in zip(axes.flat, items):
+        for m in sorted(clean[clean.commodity == c].market.unique()):
+            w = A.resample(clean_series(c, m), "W").value
+            ax.plot(w.index, w, lw=0.7, label=m.replace("_amis", ""))
+        ax.set_yscale("log"); ax.set_title(c, loc="left", fontsize=9)
+        ax.set_ylabel(UNIT_LABEL.get(unit_of.get(c), unit_of.get(c)), fontsize=8); ax.legend(fontsize=6, ncol=3)
+    for ax in list(axes.flat)[len(items):]:
+        ax.set_visible(False)
+    fig.suptitle(f"Weekly prices (log scale) - {cat}", x=0.01, ha="left")
+    fig.tight_layout(); fig.savefig(FIG / f"weekly_prices_log_{cat}.png", dpi=100); plt.close(fig)
+print("figures:", ", ".join(f"weekly_prices_log_{k}.png" for k in sorted(by_category)))
 yearly = clean.assign(year=clean.price_date.dt.year).groupby(["commodity", "year"]).price.mean().unstack("year").round(1)
 growth = {c: (yearly.loc[c, 2025] / yearly.loc[c, 2019]) ** (1 / 6) - 1 for c in yearly.index
           if pd.notna(yearly.loc[c].get(2019)) and pd.notna(yearly.loc[c].get(2025))}
@@ -170,7 +185,7 @@ prof = pd.concat(prof, ignore_index=True) if prof else pd.DataFrame()
 prof.to_csv(ctx.path("seasonal_profile.csv"), index=False)
 heat = prof.groupby(["commodity", "month"]).index_mean.mean().unstack("month").round(0)
 strength = (prof.groupby(["commodity", "market"]).index_mean.agg(lambda x: x.max() - x.min())).round(1).rename("peak_to_trough_index_points")
-fig, ax = plt.subplots(figsize=(10, 3.5))
+fig, ax = plt.subplots(figsize=(10, 1.2 + 0.32 * len(heat)))
 im = ax.imshow(heat.to_numpy(), cmap="RdBu_r", vmin=60, vmax=140, aspect="auto")
 ax.set_yticks(range(len(heat)), heat.index); ax.set_xticks(range(12), ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"])
 for (i, k), v in np.ndenumerate(heat.to_numpy()):
