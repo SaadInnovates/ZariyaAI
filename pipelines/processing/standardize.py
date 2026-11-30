@@ -35,8 +35,10 @@ def standardize(interim: pd.DataFrame, catalog: Catalog) -> tuple[pd.DataFrame, 
     unmapped = df[bad].assign(reason=reasons[bad].str.rstrip(";")).reset_index(drop=True)
     ok = df[~bad].copy()
 
-    factors = ok.unit_code.map(catalog.to_per_kg_factor)
-    ok["unit_std_code"] = [("pkr_per_kg" if f is not None else u) for f, u in zip(factors, ok.unit_code)]
+    # pandas turns a None factor (count unit) into NaN, so test with notna - `is not None` would label
+    # per-dozen / per-100-pieces prices as PKR/kg (bug found 2026-11-30 when banana was added).
+    factors = ok.unit_code.map(catalog.to_per_kg_factor).astype("float64")
+    ok["unit_std_code"] = [("pkr_per_kg" if pd.notna(f) else u) for f, u in zip(factors, ok.unit_code)]
     for col in PRICE_COLUMNS:
         vals = pd.to_numeric(ok[col], errors="coerce")
         ok[f"{col}_std"] = (vals * factors.astype(float)).round(4).where(factors.notna(), vals)

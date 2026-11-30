@@ -1,0 +1,47 @@
+name: Ingest - AMIS reprocess (new catalog commodities)
+
+# Loads commodities that were added to the catalog AFTER the history was downloaded, by re-parsing the AMIS
+# pages already stored in the raw zone (Supabase Storage) - no requests to AMIS. Resumable: if the 330-minute
+# budget runs out, run the workflow again and it continues where it stopped. Started manually (Run workflow).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: amis-ingest
+  cancel-in-progress: false
+
+env:
+  ZARIYA_ENV: production
+  DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+  POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+  POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+  POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+  POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+  POSTGRES_SSLMODE: require
+  RAW_STORE_BACKEND: s3
+  RAW_S3_ENDPOINT: ${{ secrets.RAW_S3_ENDPOINT }}
+  RAW_S3_REGION: ${{ secrets.RAW_S3_REGION }}
+  RAW_S3_BUCKET: ${{ secrets.RAW_S3_BUCKET }}
+  RAW_S3_ACCESS_KEY_ID: ${{ secrets.RAW_S3_ACCESS_KEY_ID }}
+  RAW_S3_SECRET_ACCESS_KEY: ${{ secrets.RAW_S3_SECRET_ACCESS_KEY }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  reprocess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: Apply migrations
+        run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
+      - name: Load catalog seed (adds new commodities; idempotent)
+        run: uv run --no-sync python backend/django_core/manage.py load_catalog_seed
+      - name: Reprocess stored AMIS pages for commodities without data
+        run: >
+          uv run --no-sync python backend/django_core/manage.py reprocess_amis --without-data
+          --max-minutes 330 --workers 8

@@ -176,3 +176,29 @@ def test_skip_if_running_is_a_clean_noop(seeded, monkeypatch, capsys):
     monkeypatch.setattr(cmd, "run_amis", busy)
     call_command("ingest_amis", "--mode", "incremental", "--skip-if-running")   # must not raise
     assert "Skipped" in capsys.readouterr().out
+
+
+def test_reprocess_loads_new_commodities_from_raw_zone_and_resumes(seeded, tmp_path):
+    from apps.ingestion.jobs import run_amis_reprocess
+
+    store = RawStore(tmp_path)
+    dates = daterange_newest_first(date(2026, 11, 25), date(2026, 11, 26))
+    run_amis(dates=dates, mode="backfill", market_codes=["lahore_amis"], fetcher=FakeFetcher(), store=store, today=TODAY)
+    before = {(o.commodity.code, o.price_date): (o.fqp_price_std, o.unit_std.code) for o in PriceObservation.objects.all()}
+    assert ("spinach", date(2026, 11, 26)) in before and ("banana", date(2026, 11, 26)) in before
+    assert before[("banana", date(2026, 11, 26))][1] == "pkr_per_dozen"          # count unit kept, never per kg
+    # simulate "commodity added to the catalog after the history was downloaded"
+    PriceObservation.objects.filter(commodity__code__in=["spinach", "banana"]).delete()
+    others = PriceObservation.objects.count()
+
+    run = run_amis_reprocess(commodity_codes=["spinach", "banana"], store=store, today=TODAY, workers=2)
+    assert run.status == "success" and run.mode == "reprocess" and run.parameters["pages"] == 2
+    after = {(o.commodity.code, o.price_date): (o.fqp_price_std, o.unit_std.code) for o in PriceObservation.objects.all()}
+    assert after == before                                                      # same rows, same values
+    assert PriceObservation.objects.exclude(commodity__code__in=["spinach", "banana"]).count() == others
+    assert not IngestionIssue.objects.filter(run=run, code="unmapped_commodity").exists()
+
+    again = run_amis_reprocess(commodity_codes=["banana", "spinach"], store=store, today=TODAY)
+    assert again.parameters["pages_to_process"] == 0                            # resumed after the checkpoint
+    with pytest.raises(ValueError):
+        run_amis_reprocess(commodity_codes=["not_a_commodity"], store=store, today=TODAY)

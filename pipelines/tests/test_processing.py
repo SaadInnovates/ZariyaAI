@@ -62,6 +62,20 @@ def test_count_units_keep_their_unit(catalog):
     assert std.loc[0, "unit_std_code"] == "pkr_per_dozen" and std.loc[0, "avg_price_std"] == 110.0
 
 
+
+def test_count_units_keep_their_unit_when_mixed_with_mass_units(catalog):
+    # Regression (2026-11-30): with a mass-unit row in the same frame, pandas turned the missing factor into NaN
+    # and the per-dozen price was labelled PKR/kg.
+    df = pd.DataFrame([
+        {"source": "amis", "commodity_raw": "Banana(DOZEN)", "market_raw": "Lahore", "unit_raw": "Rs/dozen",
+         "min_price": 130.0, "max_price": 145.0, "avg_price": None, "fqp_price": 138.0},
+        {"source": "amis", "commodity_raw": "Onion", "market_raw": "Lahore", "unit_raw": "Rs/100Kg",
+         "min_price": 9400.0, "max_price": 10200.0, "avg_price": None, "fqp_price": 9800.0}])
+    std, _ = standardize(df, catalog)
+    by = std.set_index("commodity_code")
+    assert by.loc["banana", "unit_std_code"] == "pkr_per_dozen" and by.loc["banana", "fqp_price_std"] == 138.0
+    assert by.loc["onion", "unit_std_code"] == "pkr_per_kg" and by.loc["onion", "fqp_price_std"] == 98.0
+
 def _row(**kw):
     base = {"price_date": D, "commodity_code": "tomato", "market_code": "lahore_amis",
             "min_price": 80.0, "max_price": 90.0, "avg_price": None, "fqp_price": 85.0}

@@ -31,7 +31,7 @@ from bs4 import BeautifulSoup
 from django.db import connection, transaction
 from django.utils import timezone
 
-from apps.catalog.models import MarketAlias
+from apps.catalog.models import Commodity, MarketAlias
 from apps.catalog.services import build_catalog
 from apps.ingestion.models import IngestionIssue, IngestionRun
 from apps.prices.services import upsert_observations
@@ -90,11 +90,16 @@ def _issue(run: IngestionRun, code: str, message: str, raw_fetch: RawFetch | Non
                                   raw_values={k: str(v) for k, v in raw_values.items()})
 
 
-def _process_rows(run: IngestionRun, interim: pd.DataFrame, rf: RawFetch, catalog, today: date, t: Totals) -> None:
-    """standardise -> validate -> dedup -> upsert, recording issues and totals."""
+def _process_rows(run: IngestionRun, interim: pd.DataFrame, rf: RawFetch, catalog, today: date, t: Totals,
+                  only_commodities: set[str] | None = None) -> None:
+    """standardise -> validate -> dedup -> upsert, recording issues and totals.
+    `only_commodities` restricts loading to those codes (reprocessing); other names are then not reported as unmapped."""
     std, unmapped = standardize(interim, catalog)
-    for _, u in unmapped.iterrows():
-        t.unmapped[(u.reason, u.commodity_raw if "commodity" in u.reason else u.market_raw)] += 1
+    if only_commodities is not None:
+        std = std[std.commodity_code.isin(only_commodities)]
+    else:
+        for _, u in unmapped.iterrows():
+            t.unmapped[(u.reason, u.commodity_raw if "commodity" in u.reason else u.market_raw)] += 1
     if std.empty:
         return
     checked = validate(std, today=today)
@@ -259,6 +264,94 @@ def run_amis(*, dates: list[date], mode: str, market_codes: Iterable[str] | None
             raise
         status = IngestionRun.Status.PARTIAL if t.pages_failed else IngestionRun.Status.SUCCESS
         return _finish(run, t, status)
+
+
+def run_amis_reprocess(*, commodity_codes: Iterable[str], store=None, today: date | None = None,
+                       max_minutes: float | None = None, workers: int = 8, progress_every: int = 200) -> IngestionRun:
+    """Load `commodity_codes` from AMIS pages ALREADY in the raw zone - no request to AMIS.
+
+    Used when commodities are added to the catalog after the history was downloaded. Pages are processed in
+    RawFetch id order; the last finished id is checkpointed in the run's parameters every `progress_every` pages,
+    so a re-run with the same commodity set resumes after it. Loading is idempotent (natural key), so overlap
+    after a crash is harmless. Payloads are downloaded from storage by `workers` threads; database writes stay
+    in this thread.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    codes = sorted(set(commodity_codes))
+    if not codes:
+        raise ValueError("no commodity codes given")
+    today = today or today_pkt()
+    store = store or get_raw_store()
+    source = DataSource.objects.get(code=amis.SOURCE_CODE)
+    alias_by_entity = {entity: alias for _, alias, entity in amis_markets()}
+    catalog = build_catalog()
+    known = set(Commodity.objects.filter(code__in=codes, is_active=True).values_list("code", flat=True))
+    if unknown := set(codes) - known:
+        raise ValueError(f"not active in the catalog: {sorted(unknown)} - run load_catalog_seed first")
+    with job_lock("ingest_amis"):
+        close_stale_runs("ingest_amis")
+        previous = [r.parameters.get("last_raw_fetch_id", 0) for r in
+                    IngestionRun.objects.filter(job_name="ingest_amis_reprocess", parameters__commodities=codes)]
+        start_after = max(previous, default=0)
+        pages = list(RawFetch.objects.filter(source=source, status=RawFetch.Status.PARSED, id__gt=start_after)
+                     .order_by("id").only("id", "sha256", "request_meta", "fetched_at"))
+        run = IngestionRun.objects.create(job_name="ingest_amis_reprocess", source=source, mode=IngestionRun.Mode.REPROCESS,
+                                          parameters={"commodities": codes, "start_after_raw_fetch_id": start_after,
+                                                      "pages_to_process": len(pages), "last_raw_fetch_id": start_after})
+        t = Totals()
+        started = time.monotonic()
+        only = set(codes)
+
+        def load(rf: RawFetch) -> tuple[RawFetch, bytes | Exception]:
+            try:
+                return rf, store.read_by_hash(amis.SOURCE_CODE, rf.sha256)
+            except Exception as exc:  # recorded per page below
+                return rf, exc
+
+        try:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for rf, content in pool.map(load, pages):
+                    if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        return _finish(run, t, IngestionRun.Status.PARTIAL,
+                                       f"time budget of {max_minutes:g} min reached after raw fetch id "
+                                       f"{run.parameters['last_raw_fetch_id']} - re-run to continue")
+                    t.pages += 1
+                    meta = rf.request_meta or {}
+                    alias = alias_by_entity.get(meta.get("entity_id"))
+                    if isinstance(content, Exception) or alias is None or not meta.get("requested_date"):
+                        t.pages_failed += 1
+                        _issue(run, "reprocess_failed", f"raw fetch {rf.id}: "
+                               f"{content if isinstance(content, Exception) else 'unknown market or date in request_meta'}", rf)
+                    else:
+                        d = date.fromisoformat(meta["requested_date"])
+                        try:
+                            _, grid = amis.parse_price_grid(content.decode("utf-8"), expected_date=d)
+                        except amis.AmisParseError as exc:
+                            t.pages_failed += 1
+                            _issue(run, type(exc).__name__, f"raw fetch {rf.id} {d}: {exc}", rf)
+                        else:
+                            if grid.empty:
+                                t.pages_empty += 1
+                            interim, unpublished = amis_city_view_to_interim(
+                                grid, price_date=d, market_raw=alias, raw_sha256=rf.sha256, fetched_at=rf.fetched_at)
+                            t.unpublished += unpublished
+                            t.rows_fetched += len(interim)
+                            with transaction.atomic():
+                                _process_rows(run, interim, rf, catalog, today, t, only_commodities=only)
+                    run.parameters["last_raw_fetch_id"] = rf.id
+                    if t.pages % progress_every == 0:
+                        run.save(update_fields=["parameters"])
+                        rate = (time.monotonic() - started) / t.pages
+                        log.info("reprocess %d/%d pages | inserted %d | ETA ~%.0f min", t.pages, len(pages), t.inserted,
+                                 rate * (len(pages) - t.pages) / 60)
+        except KeyboardInterrupt:
+            return _finish(run, t, IngestionRun.Status.PARTIAL, "interrupted by user (re-run to resume)")
+        except Exception as exc:
+            _finish(run, t, IngestionRun.Status.FAILED, f"{type(exc).__name__}: {exc}")
+            raise
+        return _finish(run, t, IngestionRun.Status.PARTIAL if t.pages_failed else IngestionRun.Status.SUCCESS)
 
 
 def daterange_newest_first(start: date, end: date, step_days: int = 1) -> list[date]:

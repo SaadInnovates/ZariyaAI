@@ -121,6 +121,13 @@ class RawStore:
         metadata = json.loads(meta_path.read_text(encoding="utf-8"))
         return RawRecord(source, digest, base / entry["data"], meta_path, False, metadata)
 
+    def read_by_hash(self, source: str, digest: str) -> bytes:
+        """Content of a stored payload by its hash (hash verified)."""
+        record = self.find_by_hash(source, digest)
+        if record is None:
+            raise RawStoreError(f"no raw payload {source}/{digest}")
+        return self.read_bytes(record)
+
     def read_bytes(self, record: RawRecord) -> bytes:
         raw = record.data_path.read_bytes()
         content = gzip.decompress(raw) if record.metadata.get("compression") == "gzip" else raw
@@ -254,6 +261,10 @@ class S3RawStore:
             return None
         metadata = json.loads(self.client.get_object(Bucket=self.bucket, Key=meta_key)["Body"].read())
         return self._record(source, digest, metadata, False)
+
+    def read_by_hash(self, source: str, digest: str) -> bytes:
+        """Content of a stored payload by its hash (one GET; hash verified)."""
+        return self.read_bytes(RawRecord(source, digest, None, None, False, {}))
 
     def read_bytes(self, record: RawRecord) -> bytes:
         data_key, _ = self._keys(record.source, record.sha256)

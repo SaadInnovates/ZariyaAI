@@ -10,6 +10,7 @@ class IngestionRun(models.Model):
         BACKFILL = "backfill"
         INCREMENTAL = "incremental"
         MANUAL = "manual"
+        REPROCESS = "reprocess"
 
     class Status(models.TextChoices):
         RUNNING = "running"
