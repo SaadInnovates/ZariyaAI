@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ all items done with evidence on branch `sprint-3`; **awaiting your review**. 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
+Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ **approved by owner 2026-12-02** (ADR-0012 §8 revised: all 3 cities in scope). Next: Sprint 4 (forecasting). 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
 
 ## Delivery tracker (18 + 3 days)
 
@@ -139,7 +139,14 @@ replaced by the Supabase dispatcher. **Sprint 2 complete — approved by owner 2
 
 **Acceptance criteria:** coverage/missingness per series quantified ✅ (`series_coverage.csv`, `weekday_profile.csv`);
 horizon choice justified by data ✅ (ADR-0012); analytics endpoints match notebook computations on the same data
-✅ (exact on 5 real series; 2-decimal rounding only). **Sprint 3 ready for your review.**
+✅ (exact on 5 real series; 2-decimal rounding only). **Sprint 3 complete — approved by owner 2026-12-02.**
+
+**Owner review 2026-12-02:** ADR-0012 decisions A–E and G approved as proposed. **F changed:** forecast every
+commodity in all three cities (21 series). Claude's implementation (owner: "choose what is best"): all series with
+history are used in training/evaluation; a forecast is *served* only when the series passes the freshness/history gate
+(16 today), otherwise "forecast unavailable: no AMIS price since <date>"; series switch on automatically when
+publishing resumes. Not done: forecasting from stale data or another city's prices. Tests at review: `uv run pytest` →
+103 passed. Remaining Tier A reprocess (#10) runs in parallel and does not block Sprint 4.
 
 ## Open decisions for you
 
@@ -149,9 +156,7 @@ horizon choice justified by data ✅ (ADR-0012); analytics endpoints match noteb
 2. **AMIS reuse terms:** the site says "All rights reserved" and publishes no reuse terms. Recommended: you email
    AMIS / Directorate of Agriculture (E&M) Punjab before any public or commercial launch. Collection for the MVP
    continues politely with attribution unless you say otherwise.
-3. **AMIS backfill runs (Sprint 2):** ~29 h of polite requests in total; phase A (2019→today) ≈ 12 h overnight.
-   Is it OK to leave your PC on overnight for this?
-4. **Chicken:** no Punjab source with history was found; MVP shows PBS weekly retail chicken prices but **no chicken
+3. **Chicken:** no Punjab source with history was found; MVP shows PBS weekly retail chicken prices but **no chicken
    forecast**. OK?
 
 ## Environment baseline (observed 2026-11-26/27)
@@ -212,5 +217,6 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-11-30 | S3 | Notebook 05 `20261130T172611Z` | success, 10 s; ADR-0012 evidence |
 | 2026-11-30 | S3 | `uv run pytest` | 101 passed |
 | 2026-11-30 | S3 | `scripts/check_analytics_parity.py` (cloud DB vs notebook 05) | ALL MATCH (5 series) |
+| 2026-12-02 | S3 | Owner review of Sprint 3; `uv run pytest` | approved (ADR-0012 §8 revised); 103 passed |
 | 2026-12-02 | S3 | Read-only cloud DB query: `IngestionRun` mode `reprocess` + per-commodity row counts | run #18 partial (2,025 pages, 56,728 inserted); 34 Tier A commodities cover 2025-01-22 → 2026-12-02 only |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |

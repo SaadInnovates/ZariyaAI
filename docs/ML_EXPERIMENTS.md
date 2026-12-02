@@ -11,7 +11,7 @@ Sprint 4 notebooks are executed and reviewed.
 | Frequency / target | **weekly (W-WED) mean of FQP, PKR/kg**; empty weeks stay missing |
 | Horizons | **1, 2, 4 weeks** served; 8 and 12 evaluated only |
 | Training window | 2019-01 → (≈ 410 weeks/series); 2008–2018 Wednesday sample only as an ablation |
-| Eligible series | 16 (ADR-0012 §8); not forecast: basmati Multan, wheat Multan, sugar Lahore, wheat Lahore |
+| Series in scope | 21 = 7 commodities × 3 cities (ADR-0012 §8, owner 2026-12-02); all with history used in training/evaluation. **Serving gate** passes 16 today; gated off (shown as "forecast unavailable" with the last date): basmati Multan, wheat Multan, sugar Lahore, wheat Lahore, IRRI Lahore (no data) |
 | Excluded values | 56 isolated spikes (0.11 %) — kept in the DB, left out of targets |
 | Naive weekly MAPE (2023+, median over series) | 4.0 % (h1), 7.3 % (h2), 13.8 % (h4), 24.9 % (h8), 35.6 % (h12) |
 | Seasonal-naive (52 w) MAPE | ≈ 46 % at every horizon → weak yardstick because of the trend |

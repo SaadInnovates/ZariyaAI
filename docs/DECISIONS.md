@@ -17,7 +17,7 @@ evidence in the sprint noted), **Superseded**.
 | [0009](decisions/ADR-0009-administration-ui.md) | Django Admin for management + read-only React admin overview | Accepted | 2026-11-27 |
 | [0010](decisions/ADR-0010-natural-key-and-revisions.md) | Observation natural key, idempotent loading, revision history | Accepted | 2026-11-27 |
 | [0011](decisions/ADR-0011-split-deployment-and-hosted-collection.md) | Split deployment (static frontend + app host + managed DB); GitHub Actions data collection; weekly sampling of 2008–2018 | Accepted direction (providers in Sprint 7) | 2026-11-28 |
-| [0012](decisions/ADR-0012-forecast-frequency-and-horizons.md) | Weekly (W-WED) forecasts of AMIS FQP, horizons 1/2/4 weeks, 16 eligible series, naive-scaled promotion gate, isolated spikes excluded | Accepted (owner review end of Sprint 3) | 2026-11-30 |
+| [0012](decisions/ADR-0012-forecast-frequency-and-horizons.md) | Weekly (W-WED) forecasts of AMIS FQP, horizons 1/2/4 weeks, all 3 cities in scope (21 series; forecasts served only where data is current — 16 today), naive-scaled promotion gate, isolated spikes excluded | Accepted (owner approved 2026-12-02, §8 revised) | 2026-11-30 / 2026-12-02 |
 
 Planned ADRs: production model selection & promotion thresholds (Sprint 4), auth model
 (Sprint 5), reverse proxy & VPS choice (Sprint 7).

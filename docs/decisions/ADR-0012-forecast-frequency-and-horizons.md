@@ -1,6 +1,7 @@
 # ADR-0012 — Forecast frequency, horizons, target and eligible series
 
-- **Status:** Accepted (proposed by Claude from notebook 05; owner review at the end of Sprint 3) · **Date:** 2026-11-30
+- **Status:** Accepted — owner approved 2026-12-02 with one change to §8 (all three cities in scope, forecasts
+  served only where the data is current) · **Date:** 2026-11-30, revised 2026-12-02
 - **Evidence:** `notebooks/data_engineering/05_feature_engineering_and_eda.ipynb`, run folder
   `artifacts/notebook_runs/05_feature_engineering_and_eda/<run>/` (files named below), input = notebook-04 panel
   `data/processed/amis_wholesale_daily.parquet` (run `20261130T150131Z`, 50,823 observed values, 2008-01-02 → 2026-11-30).
@@ -52,17 +53,30 @@ definition. What the data shows (notebook 05):
    ADR-0006.)
 7. **Isolated spikes** are excluded from training targets and from all analytics statistics; their raw values stay
    in the database unchanged and are marked in the daily history (`isolated_spike: true`).
-8. **Eligible series (16)** — rule fixed before modelling (`forecast_eligibility.csv`): last observation ≤ 14 days old,
-   ≥ 300 weeks with data, ≥ 80 % of the last 104 weeks observed:
-   onion, tomato, potato × Faisalabad / Lahore / Multan; basmati super × Faisalabad / Lahore; IRRI rice × Faisalabad /
-   Multan; sugar × Faisalabad / Multan; wheat × Faisalabad.
-   **Not forecast:** basmati Multan and wheat Multan (no data since 8 Aug / 2 Aug 2026 — re-check when publishing
-   resumes), sugar Lahore (ends 2022-07-20), wheat Lahore (73 weeks, ends 2020). They stay available as history.
-   Potato series have long seasonal gaps (up to ~200 days) — eligible, but Sprint 4 must report their fold coverage.
+8. **Series in scope: every forecast commodity × all three cities (Lahore, Faisalabad, Multan)** — owner decision
+   2026-12-02. Onion, tomato, potato, basmati super, IRRI rice, sugar, wheat × 3 cities = **21 series**.
+   - **Training / evaluation:** every in-scope series with history is used (global models learn from all of them);
+     metrics are reported per series, so stale series are visible in the results.
+   - **Serving gate** (fixed before modelling, `forecast_eligibility.csv`, re-evaluated before every retraining *and*
+     at serving time): a forecast is shown only if the series' last observation is ≤ 14 days old, it has ≥ 300 weeks
+     with data and ≥ 80 % of the last 104 weeks observed. Otherwise the API/UI returns no forecast with the reason
+     "forecast unavailable: no AMIS price since <date>" (or "no AMIS data for this market"). A series that resumes
+     publishing switches on automatically once it passes the gate — no code change.
+   - **Status on 2026-11-30 data:** 16 pass (onion, tomato, potato × 3 cities; basmati Faisalabad / Lahore; IRRI
+     Faisalabad / Multan; sugar Faisalabad / Multan; wheat Faisalabad). Gated off: basmati Multan (last 2026-08-08),
+     wheat Multan (last 2026-08-02), sugar Lahore (last 2022-07-20), wheat Lahore (73 weeks, last 2020-05-09),
+     IRRI Lahore (AMIS publishes no data). All stay available as history.
+   - Never forecast a gated-off series from stale data or by borrowing another city's prices: staples' weekly changes
+     correlate only 0.03–0.55 across cities, so such a forecast would not be evidence-based.
+   - Potato series have long seasonal gaps (up to ~200 days) — eligible, but Sprint 4 must report their fold coverage.
+   - The 34 Tier A commodities (added 2026-11-30) are evaluated against the same gate after their reprocess finishes;
+     until then they have ~2 years of history and do not pass the 300-week rule.
 
 ## Consequences
 - Sprint 4 builds weekly feature tables (lags in weeks, rolling stats on shifted data, week-of-year, series and
-  commodity identifiers for global models) on ~410 × 16 series-weeks — enough for XGBoost and a small global GRU/LSTM
+  commodity identifiers for global models) on ~410 × 16–21 series-weeks — enough for XGBoost and a small global GRU/LSTM
   on CPU, too little for large deep models (P2 models likely skipped, documented).
 - The UI shows forecasts as "week ending <Wednesday>" values, next to the latest *daily* observation and its date.
-- The eligibility rule runs again before every retraining; a series that stops publishing drops out automatically.
+- The serving gate runs before every retraining and at serving time; a series that stops publishing drops out
+  automatically and comes back when publishing resumes. The forecast API needs an explicit "unavailable + reason"
+  response (Sprint 4) and the UI a matching state (Sprint 5).
