@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-11-30 (Day 5)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ all items done with evidence on branch `sprint-3`; **awaiting your review**.
+Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ all items done with evidence on branch `sprint-3`; **awaiting your review**. 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
 
 ## Delivery tracker (18 + 3 days)
 
@@ -135,6 +135,7 @@ replaced by the Supabase dispatcher. **Sprint 2 complete — approved by owner 2
 | 7 | Parity on the real data: API service layer (cloud DB) vs notebook 05 outputs | ✅ | 5 series (tomato Lahore, onion Faisalabad, potato Multan, basmati Lahore, wheat Faisalabad), 843–943 weeks each: weekly means **identical** (max diff 0.0), weekly history endpoint within its 2-decimal rounding (≤ 0.005), seasonal index identical, isolated-spike sets identical, same row counts as the panel; `scripts/check_analytics_parity.py` → `artifacts/metrics/analytics_parity.json` |
 | 8 | Robustness: notebook DB loader streams rows in chunks | ✅ | cloud DB transfers were being cut off on a slow link (2026-11-30 evening: "SSL connection has been closed unexpectedly") |
 | 9 | Docs: ADR-0012, ML_EXPERIMENTS §0 data facts + gate, ARCHITECTURE §5.1, DECISIONS index | ✅ | — |
+| 10 | 34 Tier A AMIS commodities (18 vegetables, 4 fruits, 9 pulses, 2 grains, jaggery) loaded from the raw zone by `reprocess_amis --without-data` (GitHub Actions `reprocess-amis.yml`, manual; no AMIS requests) | 🟡 partial | Run **#18** (30 Nov 22:47 → 1 Dec 04:17 PKT): status `partial`, "time budget of 330 min reached after raw fetch id 2032"; 2,025 pages, 121,592 rows parsed, **56,728 inserted**, 0 rejected. Pages go in RawFetch id order (newest dates were downloaded first), so all 34 commodities now have data for **2025-01-22 → 2026-12-02** only (daily updates add new days). Remaining ≈ 8,400 pages (2019–2024 daily + 2008–2018 weekly) ≈ 4–5 more runs at ~6 pages/min. **To do:** re-run the workflow until a run ends `success` (re-runs resume run #18's commodity set after id 2032); start each run after the 07:30 PKT daily update so it ends before the 19:00 one (both hold the `ingest_amis` lock). Checked 2026-12-02 by read-only DB query: 45 catalog commodities, 107,953 observations; `potato_store` (an original catalog item, not Tier A) still has no data |
 
 **Acceptance criteria:** coverage/missingness per series quantified ✅ (`series_coverage.csv`, `weekday_profile.csv`);
 horizon choice justified by data ✅ (ADR-0012); analytics endpoints match notebook computations on the same data
@@ -211,4 +212,5 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-11-30 | S3 | Notebook 05 `20261130T172611Z` | success, 10 s; ADR-0012 evidence |
 | 2026-11-30 | S3 | `uv run pytest` | 101 passed |
 | 2026-11-30 | S3 | `scripts/check_analytics_parity.py` (cloud DB vs notebook 05) | ALL MATCH (5 series) |
+| 2026-12-02 | S3 | Read-only cloud DB query: `IngestionRun` mode `reprocess` + per-commodity row counts | run #18 partial (2,025 pages, 56,728 inserted); 34 Tier A commodities cover 2025-01-22 → 2026-12-02 only |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |
