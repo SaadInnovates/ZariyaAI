@@ -9,7 +9,7 @@ def test_jobs_built_from_env(monkeypatch):
     monkeypatch.setenv("SCHEDULE_INGESTION_CRON", "15 20 * * *")
     s = sched.build_scheduler()
     jobs = {j.id: j for j in s.get_jobs()}
-    assert set(jobs) == {"amis_incremental_evening", "amis_incremental_morning", "pbs_weekly"}
+    assert set(jobs) == {"amis_incremental_evening", "amis_incremental_morning", "pbs_weekly", "weather_daily"}
     assert "hour='20'" in str(jobs["amis_incremental_evening"].trigger)
     assert jobs["pbs_weekly"].max_instances == 1
 

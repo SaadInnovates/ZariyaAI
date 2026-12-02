@@ -12,7 +12,7 @@ verified from the owner's full run of `01_source_audit.ipynb` (run `20261127T093
 | S2 | **PBS** weekly SPI | **Retail** (consumer) Min / Avg / Max per city | Weekly (file for week ended 12-11-2026 was the latest on 27-11) | Only the latest week + latest month linked | Excel downloads | ✅ **Usable with limits — supplementary retail series; the only Punjab chicken source found** |
 | S3 | Qeemat Punjab (DG Industries) | — | — | — | Mobile app only; web page has no price data | ❌ **Not usable** (web) |
 | S4 | **KP FMIS** | Average wholesale **and** retail per KP district | Daily | Since **2025-06-05** | Public JSON endpoint behind the page's table | 🟡 **Usable, out of MVP scope** (KP expansion, P1/P2) |
-| S5 | **Open-Meteo** archive | Weather | Daily | 2008 returned | REST API, no key (free tier) | 🟡 **Usable for P1 only after a robots.txt decision** (see S5) |
+| S5 | **Open-Meteo** archive | Weather | Daily | 2008 returned | REST API, no key (free tier) | ✅ **Used for weather features** under a documented exemption (ADR-0013, owner 2026-12-02): non-commercial, CC BY 4.0 attribution |
 
 ## 2. Audit checklist (applied to every source)
 
@@ -111,8 +111,14 @@ header spoofing; keep raw copies; attribute the source in the UI and API.
   (attribution required); commercial use needs a paid plan.
 - **robots.txt:** `archive-api.open-meteo.com` and `api.open-meteo.com` both serve `User-agent: * / Disallow: /`
   (the main site allows all). The notebook therefore **skips** Open-Meteo.
-- **A11 Decision:** **P1, pending owner decision** on a documented per-source exemption ("official API used
-  within its published terms") vs. not using it.
+- **A11 Decision (2026-12-02, owner): use it** under a documented per-source exemption — the API's own terms offer it
+  for programmatic non-commercial use, and Zariya is a non-commercial semester project (ADR-0013). Conditions:
+  attribution "Weather data by Open-Meteo.com (CC BY 4.0)"; non-commercial only (paid plan or removal if that
+  changes); ≤ ~60 requests for the 2008→today backfill and 3 per daily update; robots check disabled for this source
+  only (`open_meteo.weather_http_client()`).
+- **Live check 2026-12-02:** Lahore, 18 Nov → 2 Dec 2026: HTTP 200, JSON, `daily.time` + one list per variable,
+  units °C / mm, timezone Asia/Karachi; values present through the current day (today's is incomplete, so ingestion
+  stores up to yesterday and re-checks the last 14 days daily).
 
 ## 4. Coverage profile (from `01_source_audit.ipynb`, full run by owner — VERIFIED)
 

@@ -1,0 +1,49 @@
+name: Ingest - weather backfill (Open-Meteo, one-off)
+
+# Loads daily weather 2008-01-01 -> yesterday for every city with coordinates (ADR-0013):
+# 19 requests per city (one per year), >= 5 s apart - a few minutes in total. Started manually (Run workflow).
+# Safe to re-run: loading is idempotent. Data credit: "Weather data by Open-Meteo.com (CC BY 4.0)".
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: weather-ingest
+  cancel-in-progress: false
+
+env:
+  ZARIYA_ENV: production
+  DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+  POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+  POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+  POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+  POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+  POSTGRES_SSLMODE: require
+  RAW_STORE_BACKEND: s3
+  RAW_S3_ENDPOINT: ${{ secrets.RAW_S3_ENDPOINT }}
+  RAW_S3_REGION: ${{ secrets.RAW_S3_REGION }}
+  RAW_S3_BUCKET: ${{ secrets.RAW_S3_BUCKET }}
+  RAW_S3_ACCESS_KEY_ID: ${{ secrets.RAW_S3_ACCESS_KEY_ID }}
+  RAW_S3_SECRET_ACCESS_KEY: ${{ secrets.RAW_S3_SECRET_ACCESS_KEY }}
+  INGESTION_MIN_SECONDS_BETWEEN_REQUESTS: "5"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: Apply migrations
+        run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
+      - name: Load catalog seed (city coordinates, activates open_meteo; idempotent)
+        run: uv run --no-sync python backend/django_core/manage.py load_catalog_seed
+      - name: Weather backfill 2008-01-01 -> yesterday
+        run: uv run --no-sync python backend/django_core/manage.py ingest_weather --mode backfill
+      - name: Freshness
+        if: ${{ always() }}
+        run: uv run --no-sync python backend/django_core/manage.py freshness_report

@@ -35,8 +35,10 @@ Sprint 4 notebooks are executed and reviewed.
 3. Scalers/encoders fit on the training window only, per fold.
 4. Features use only information available at forecast time: lags ≥ horizon-appropriate, rolling stats computed
    on shifted data, calendar features (known in advance), holidays from a fixed calendar.
-5. Weather (P1): only observed past weather (lagged), never actual future weather, unless we explicitly evaluate
-   with *forecast* weather that would have been available.
+5. Weather (ADR-0013, owner approved 2026-12-02): only observed past weather (lagged), never actual future weather,
+   unless we explicitly evaluate with *forecast* weather that would have been available. Sprint 4 runs it as an
+   **ablation**: each model with vs without weather features (rainfall / temperature anomalies over the previous
+   4/8/12 weeks per city) on the same walk-forward folds; kept only if the error improves.
 6. Every model is compared with the naive and seasonal-naive baselines on identical folds.
 7. Tests assert that no feature row uses a timestamp later than its forecast origin.
 

@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.prices",
     "apps.ingestion",
     "apps.analytics",
+    "apps.weather",
     "rest_framework",
 ]
 

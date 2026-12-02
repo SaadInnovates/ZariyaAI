@@ -39,6 +39,7 @@ Conventions: timestamps `timestamptz` in UTC; `price_date` is a calendar date in
 | Field | Type | Notes |
 |---|---|---|
 | City.code, name_en, name_ur, province, district | | `lahore`, `faisalabad`, `multan` initially |
+| City.latitude / longitude | numeric(9,6), nullable | Approximate city centre; used to request weather (ADR-0013) |
 | Market.code, name, city FK, market_type, lat/lon (nullable) | | A mandi; `market_type` e.g. wholesale/retail |
 | MarketAlias.alias, source FK, market FK | | As published |
 
@@ -95,6 +96,24 @@ Conventions: timestamps `timestamptz` in UTC; `price_date` is a calendar date in
 
 ### PriceObservationRevision (P1)
 Previous values + `changed_at` + `raw_fetch` that introduced the change.
+
+## 3b. Weather (ADR-0013) — model input, never a price
+
+### WeatherDaily (`weather_weatherdaily`)
+| Field | Type | Notes |
+|---|---|---|
+| source | FK DataSource | `open_meteo` |
+| city | FK City | Coordinates from City.latitude/longitude |
+| weather_date | date | Calendar date, Asia/Karachi; only up to yesterday (today is incomplete) |
+| temp_max_c / temp_min_c / temp_mean_c | numeric(5,1), nullable | °C as published; null stays null |
+| precipitation_mm | numeric(6,1), nullable | Daily sum, mm |
+| raw_fetch | FK RawFetch | Payload that supplied the current values (provenance) |
+| fetched_at | timestamptz | UTC |
+| revision | int | Increments when the source revises a value (older payload stays in the raw zone) |
+| natural key | unique | (source, city, weather_date) |
+
+Rejected (logged as IngestionIssue, not stored): temperature outside −30…60 °C, min > max, mean outside min–max
+(±0.1), precipitation outside 0…1000 mm. Credit: "Weather data by Open-Meteo.com (CC BY 4.0)".
 
 ## 4. Operations
 

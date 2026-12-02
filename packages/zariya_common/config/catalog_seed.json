@@ -126,9 +126,9 @@
     {"source": "amis", "alias": "Pomegranate(Kandhari)", "commodity": "pomegranate_kandhari"}
   ],
   "cities": [
-    {"code": "lahore", "name_en": "Lahore", "name_ur": "لاہور", "province": "Punjab"},
-    {"code": "faisalabad", "name_en": "Faisalabad", "name_ur": "فیصل آباد", "province": "Punjab"},
-    {"code": "multan", "name_en": "Multan", "name_ur": "ملتان", "province": "Punjab"}
+    {"code": "lahore", "name_en": "Lahore", "name_ur": "لاہور", "province": "Punjab", "latitude": 31.5497, "longitude": 74.3436},
+    {"code": "faisalabad", "name_en": "Faisalabad", "name_ur": "فیصل آباد", "province": "Punjab", "latitude": 31.4504, "longitude": 73.135},
+    {"code": "multan", "name_en": "Multan", "name_ur": "ملتان", "province": "Punjab", "latitude": 30.1575, "longitude": 71.5249}
   ],
   "markets": [
     {"code": "lahore_amis", "name": "Lahore (AMIS city market)", "city": "lahore", "market_type": "wholesale"},
@@ -150,6 +150,6 @@
     {"code": "amis", "name": "Agriculture Marketing Information Service (AMIS), Punjab", "base_url": "http://www.amis.pk", "access_method": "html_form", "default_price_type": "wholesale", "expected_interval_days": 1, "delayed_after_days": 2, "stale_after_days": 4, "unavailable_after_failures": 3, "terms_notes": "No robots.txt (404); no terms page; footer 'Copyright (c) 2006-2026 AMIS ... All rights reserved.' Checked 2026-11-27. HTTP only.", "is_active": true},
     {"code": "pbs", "name": "Pakistan Bureau of Statistics - Sensitive Price Indicator", "base_url": "https://www.pbs.gov.pk/price-statistics/", "access_method": "file_download", "default_price_type": "retail", "expected_interval_days": 7, "delayed_after_days": 14, "stale_after_days": 21, "unavailable_after_failures": 3, "terms_notes": "robots.txt allows all (checked 2026-11-27). Only the latest weekly file is linked.", "is_active": true},
     {"code": "kp_fmis", "name": "KP Food Management Information System", "base_url": "https://fmis.kp.gov.pk/kp_essential_commodities_price", "access_method": "api", "default_price_type": "wholesale", "expected_interval_days": 1, "delayed_after_days": 2, "stale_after_days": 4, "unavailable_after_failures": 3, "terms_notes": "robots.txt 404 (no rules); out of MVP scope.", "is_active": false},
-    {"code": "open_meteo", "name": "Open-Meteo Historical Weather API", "base_url": "https://archive-api.open-meteo.com/v1/archive", "access_method": "api", "default_price_type": null, "expected_interval_days": 1, "delayed_after_days": 7, "stale_after_days": 14, "unavailable_after_failures": 3, "terms_notes": "Free tier non-commercial only, CC BY 4.0. API host robots.txt 'Disallow: /' - not used until owner decision.", "is_active": false}
+    {"code": "open_meteo", "name": "Open-Meteo Historical Weather API", "base_url": "https://archive-api.open-meteo.com/v1/archive", "access_method": "api", "default_price_type": null, "expected_interval_days": 1, "delayed_after_days": 7, "stale_after_days": 14, "unavailable_after_failures": 3, "terms_notes": "Free API for NON-COMMERCIAL use only (< 10,000 calls/day), data CC BY 4.0 - attribution required: 'Weather data by Open-Meteo.com (CC BY 4.0)'. API hosts' robots.txt says 'Disallow: /' while the terms offer the API for programmatic use; used under a documented per-source exemption for this non-commercial semester project (ADR-0013, owner approved 2026-12-02). Commercial use needs a paid plan.", "is_active": true}
   ]
 }

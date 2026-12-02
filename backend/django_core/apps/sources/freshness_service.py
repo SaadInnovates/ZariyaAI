@@ -23,9 +23,18 @@ def consecutive_failed_runs(source: DataSource, limit: int = 10) -> int:
     return n
 
 
-def source_freshness(source: DataSource, today: date | None = None) -> Freshness:
+def latest_observation_date(source: DataSource) -> date | None:
+    """Latest valid price date, or for a weather source (no prices) the latest weather day."""
     latest = PriceObservation.objects.filter(source=source).exclude(quality_status=QualityStatus.INVALID) \
         .aggregate(m=Max("price_date"))["m"]
+    if latest is None:
+        from apps.weather.models import WeatherDaily  # local import: weather depends on sources
+        latest = WeatherDaily.objects.filter(source=source).aggregate(m=Max("weather_date"))["m"]
+    return latest
+
+
+def source_freshness(source: DataSource, today: date | None = None) -> Freshness:
+    latest = latest_observation_date(source)
     return compute_freshness(latest_observation_date=latest, today=today or today_pkt(),
                              delayed_after_days=source.delayed_after_days, stale_after_days=source.stale_after_days,
                              consecutive_failures=consecutive_failed_runs(source),

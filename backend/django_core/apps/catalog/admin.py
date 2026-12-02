@@ -30,7 +30,7 @@ class CommodityAliasAdmin(admin.ModelAdmin):
 
 @admin.register(City)
 class CityAdmin(admin.ModelAdmin):
-    list_display = ("code", "name_en", "name_ur", "province")
+    list_display = ("code", "name_en", "name_ur", "province", "latitude", "longitude")
     search_fields = ("code", "name_en")
 
 

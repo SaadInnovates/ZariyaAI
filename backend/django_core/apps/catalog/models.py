@@ -75,6 +75,9 @@ class City(TimeStamped):
     name_en = models.CharField(max_length=100)
     name_ur = models.CharField(max_length=100, blank=True)
     province = models.CharField(max_length=60)
+    # City-centre point used for weather data (ADR-0013); approximate, not a mandi location.
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
 
     class Meta:
         ordering = ["name_en"]

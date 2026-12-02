@@ -121,3 +121,11 @@ repository has been verified when it is added.
 
 Zariya never fabricates prices, dates or metrics; never labels an old observation as today's price; never
 mixes wholesale and retail series; and never bypasses a source's access restrictions. See `CLAUDE.md`.
+The one documented exception is Open-Meteo, used within its published API terms (ADR-0013).
+
+## Data credits
+
+- Wholesale prices: Agriculture Marketing Information Service (AMIS), Directorate of Agriculture (E&M) Punjab — amis.pk
+- Retail prices: Pakistan Bureau of Statistics, Sensitive Price Indicator — pbs.gov.pk
+- **Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)** — used for non-commercial purposes only
+  (this is a non-commercial semester project).

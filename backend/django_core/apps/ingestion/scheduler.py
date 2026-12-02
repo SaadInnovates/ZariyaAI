@@ -28,6 +28,8 @@ JOBS: dict[str, tuple[str, str, str, dict]] = {
     "amis_incremental_morning": ("SCHEDULE_INGESTION_MORNING_CRON", "30 7 * * *", "ingest_amis", {"mode": "incremental", "days": 3}),
     # PBS publishes the weekly SPI on Fridays (file Last-Modified Fri morning UTC); run Friday + Saturday evenings
     "pbs_weekly": ("SCHEDULE_PBS_CRON", "0 18 * * fri,sat", "ingest_pbs", {}),
+    # Open-Meteo weather (ADR-0013): re-check the last 14 days once a day
+    "weather_daily": ("SCHEDULE_WEATHER_CRON", "15 19 * * *", "ingest_weather", {"mode": "incremental", "days": 14}),
 }
 
 

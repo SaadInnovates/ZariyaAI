@@ -46,6 +46,25 @@ jobs:
         if: ${{ always() }}
         run: uv run --no-sync python backend/django_core/manage.py freshness_report
 
+  weather:
+    # Open-Meteo daily weather (ADR-0013): re-checks the last 14 days (recent values can be revised); ~3 requests.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule != '0 13 * * 5,6' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: weather-ingest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: Apply migrations (idempotent)
+        run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
+      - name: Weather incremental (last 14 days)
+        run: uv run --no-sync python backend/django_core/manage.py ingest_weather --mode incremental --days 14 --skip-if-running
+
   pbs:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 13 * * 5,6' }}
     runs-on: ubuntu-latest

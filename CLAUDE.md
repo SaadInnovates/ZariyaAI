@@ -66,7 +66,9 @@ Never overwrite user-completed notebooks or user-supplied results without permis
 - Pipeline operations (ingest, backfill, freshness, scheduler): see `docs/OPERATIONS.md`. DB: `docker compose up -d db`;
   `POSTGRES_HOST=127.0.0.1` (not `localhost` — IPv6 hang on Windows).
 - Sources (ADR-0008): AMIS = primary wholesale (HTTP only, ≥ 5 s between requests, date form POST); PBS SPI =
-  weekly retail incl. chicken. Never lower the politeness delay.
+  weekly retail incl. chicken. Never lower the politeness delay. Weather (ADR-0013): Open-Meteo daily archive under a
+  documented robots.txt exemption for this source only (`open_meteo.weather_http_client()`); non-commercial use,
+  credit "Weather data by Open-Meteo.com (CC BY 4.0)"; weather is a model input, never mixed into price tables.
 - LLM (ADR-0007): free open-weight models via Groq/OpenRouter; no LangSmith key yet (tracing disabled).
 - Cloud (ADR-0011, 2026-11-28): DB = Supabase Postgres (Session pooler, `POSTGRES_SSLMODE=require`); raw zone =
   Supabase Storage (`RAW_STORE_BACKEND=s3`); ingestion + CI = GitHub Actions (private repo SaadInnovates/ZariyaAI).

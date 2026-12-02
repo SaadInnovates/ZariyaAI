@@ -49,6 +49,8 @@ Data lives in the Docker volume `zariya_pgdata`; stopping the container does not
 | History download (resumable) | `M ingest_amis --mode backfill --start 2008-01-01 --end 2018-12-31` |
 | Only some markets | add `--markets lahore_amis,multan_amis` |
 | Re-download pages already loaded | add `--refetch` (rarely needed) |
+| Weather, last 14 days (Open-Meteo, ADR-0013) | `M ingest_weather --mode incremental` |
+| Weather history 2008 → yesterday (~57 requests, a few minutes; safe to repeat) | `M ingest_weather --mode backfill` |
 | Reload catalog seed (safe to repeat) | `M load_catalog_seed` |
 | Show schedule | `M run_scheduler --list` |
 

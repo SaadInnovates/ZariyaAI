@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ **approved by owner 2026-12-02** (ADR-0012 §8 revised: all 3 cities in scope). Next: Sprint 4 (forecasting). 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
+Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ **approved by owner 2026-12-02** (ADR-0012 §8 revised: all 3 cities in scope). **Sprint 4 started** (branch `sprint-4`): weather ingestion (ADR-0013) built and tested; cloud load ⏳ pending. 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
 
 ## Delivery tracker (18 + 3 days)
 
@@ -14,7 +14,7 @@ Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-1
 | 4 | Sun 29 Nov | S2 ETL | ✅ | Backfill moved to the cloud (Supabase + GitHub Actions) |
 | 5 | Mon 30 Nov | S2 ETL + PySpark | ✅ | Backfill complete; official notebooks 02/03/04/06 run; Sprint 2 approved; **Sprint 3 work done same evening (ahead of plan)** |
 | 6 | Tue 1 Dec | S2 done · S3 · S5 start | ⏳ | **Checkpoint: data in Postgres** |
-| 7 | Wed 2 Dec | S3 · S5 | ⏳ | |
+| 7 | Wed 2 Dec | S3 · S5 | 🟡 | Sprint 3 approved; Sprint 4 started early with weather ingestion (ADR-0013) |
 | 8 | Thu 3 Dec | S3 done · S4 · S5 | ⏳ | **Checkpoint: horizons decided** |
 | 9 | Fri 4 Dec | S4 · S5 | ⏳ | |
 | 10 | Sat 5 Dec | S4 · S5 · S6 prep | ⏳ | |
@@ -148,15 +148,23 @@ history are used in training/evaluation; a forecast is *served* only when the se
 publishing resumes. Not done: forecasting from stale data or another city's prices. Tests at review: `uv run pytest` →
 103 passed. Remaining Tier A reprocess (#10) runs in parallel and does not block Sprint 4.
 
+## Sprint 4 checklist — Forecasting experiments (started 2026-12-02, branch `sprint-4`)
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | **Owner decision: use Open-Meteo weather** (non-commercial semester project, CC BY 4.0 credit) | ✅ | ADR-0013 (2026-12-02); DATA_SOURCES S5; README "Data credits" |
+| 2 | Live API check (Lahore, 18 Nov → 2 Dec) | ✅ | HTTP 200 JSON, units °C/mm, Asia/Karachi; today's value incomplete → store up to yesterday |
+| 3 | Weather ingestion: `City.latitude/longitude` (seeded), app `apps.weather` (`WeatherDaily`), parser `open_meteo.parse_daily`, job `run_weather` (yearly requests, raw zone + RawFetch provenance, plausibility rules, idempotent upsert with revisions), command `ingest_weather`, freshness from weather days | ✅ code + tests | 18 new tests (synthetic payloads); full suite **121 passed** (2026-12-02); `makemigrations --check` clean |
+| 4 | Automation: `ingest-weather-backfill.yml` (manual, once: migrate + seed + 2008 → yesterday), `weather` job in `ingest-daily.yml` (last 14 days), local scheduler job `weather_daily` | ✅ code | YAML validated; not run yet |
+| 5 | **Weather history loaded into the cloud DB** | ⏳ pending | Needs the branch on GitHub, then Actions → "Ingest - weather backfill (Open-Meteo, one-off)" → Run workflow |
+| 6 | Forecasting notebooks, `pipelines/forecasting`, baselines, models, FastAPI endpoint | ⏳ | Sprint plan §Sprint 4; weather as an ablation (ML_EXPERIMENTS §1.5) |
+
 ## Open decisions for you
 
-1. **Open-Meteo (P1 weather):** its API hosts' robots.txt says `Disallow: /`, while its terms offer the free API for
-   non-commercial programmatic use. Allow a documented per-source exemption ("official API within its terms"), or
-   skip weather features? (Not needed before Sprint 4.)
-2. **AMIS reuse terms:** the site says "All rights reserved" and publishes no reuse terms. Recommended: you email
+1. **AMIS reuse terms:** the site says "All rights reserved" and publishes no reuse terms. Recommended: you email
    AMIS / Directorate of Agriculture (E&M) Punjab before any public or commercial launch. Collection for the MVP
    continues politely with attribution unless you say otherwise.
-3. **Chicken:** no Punjab source with history was found; MVP shows PBS weekly retail chicken prices but **no chicken
+2. **Chicken:** no Punjab source with history was found; MVP shows PBS weekly retail chicken prices but **no chicken
    forecast**. OK?
 
 ## Environment baseline (observed 2026-11-26/27)
@@ -218,5 +226,7 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-11-30 | S3 | `uv run pytest` | 101 passed |
 | 2026-11-30 | S3 | `scripts/check_analytics_parity.py` (cloud DB vs notebook 05) | ALL MATCH (5 series) |
 | 2026-12-02 | S3 | Owner review of Sprint 3; `uv run pytest` | approved (ADR-0012 §8 revised); 103 passed |
+| 2026-12-02 | S4 | Owner decision on weather; live Open-Meteo request (Lahore, 15 days) | use it (ADR-0013); HTTP 200, format as documented |
+| 2026-12-02 | S4 | `uv run pytest` after weather ingestion | 121 passed |
 | 2026-12-02 | S3 | Read-only cloud DB query: `IngestionRun` mode `reprocess` + per-commodity row counts | run #18 partial (2,025 pages, 56,728 inserted); 34 Tier A commodities cover 2025-01-22 → 2026-12-02 only |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |
