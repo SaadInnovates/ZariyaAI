@@ -31,3 +31,10 @@ at ~29 h of polite requests. The owner chose a split deployment ("option 3") for
 ## Alternatives considered
 - Single VPS with Docker Compose (original plan): simplest operations; no VPS available.
 - Azure for Students / Oracle Always Free VM: still possible fallbacks for the app host.
+
+## Revision 2026-12-02 (owner)
+Data collection stays on GitHub Actions + the Supabase `pg_cron` dispatcher **for development**. In the deployed
+application (Sprint 7) **all background jobs — data collection (AMIS, PBS, weather) as well as forecasting/retraining —
+run on the app server** as a scheduler process (`run_scheduler`, ADR-0004). At cut-over: disable the Supabase cron jobs
+(`zariya-ingest-morning`, `zariya-ingest-evening`) so each job runs in one place only, and choose an app host that does
+not sleep (or keep an external trigger) so scheduled jobs are not missed.

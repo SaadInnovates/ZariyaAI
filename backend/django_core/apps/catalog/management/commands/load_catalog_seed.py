@@ -29,8 +29,28 @@ class Command(BaseCommand):
         counts: dict[str, list[int]] = {}
 
         def up(model, lookup, defaults, label):
-            _, created = model.objects.update_or_create(**lookup, defaults=defaults)
-            counts.setdefault(label, [0, 0])[0 if created else 1] += 1
+            """Create, or update ONLY the fields that changed. Deliberately not update_or_create(): that takes
+            SELECT ... FOR UPDATE on every row, which conflicts with the FK locks of a concurrently running ingestion
+            job and deadlocked on 2026-12-02 (seed step of reprocess-amis vs the weather backfill). An unchanged row is
+            now not touched at all; a changed row gets a plain UPDATE (FOR NO KEY UPDATE), which FK checks don't block."""
+            obj = model.objects.filter(**lookup).first()
+            c = counts.setdefault(label, [0, 0, 0])
+            if obj is None:
+                model.objects.create(**lookup, **defaults)
+                c[0] += 1
+                return
+            changed = []
+            for name, value in defaults.items():
+                field = model._meta.get_field(name)
+                if getattr(obj, field.attname if field.is_relation else name) != (
+                        value.pk if field.is_relation and value is not None else field.to_python(value)):
+                    setattr(obj, name, value)
+                    changed.append(name)
+            if changed:
+                obj.save(update_fields=[*changed, *(["updated_at"] if hasattr(obj, "updated_at") else [])])
+                c[1] += 1
+            else:
+                c[2] += 1
 
         for s in data["sources"]:
             up(DataSource, {"code": s["code"]}, {k: v for k, v in s.items() if k != "code"}, "sources")
@@ -58,5 +78,5 @@ class Command(BaseCommand):
             up(MarketAlias, {"source": src[a["source"]], "alias": a["alias"]},
                {"market": mk[a["market"]], "external_id": a.get("external_id", "")}, "market_aliases")
 
-        for label, (created, updated) in counts.items():
-            self.stdout.write(f"{label:18} created={created} updated={updated}")
+        for label, (created, updated, unchanged) in counts.items():
+            self.stdout.write(f"{label:18} created={created} updated={updated} unchanged={unchanged}")

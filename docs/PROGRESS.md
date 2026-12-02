@@ -156,8 +156,13 @@ publishing resumes. Not done: forecasting from stale data or another city's pric
 | 2 | Live API check (Lahore, 18 Nov → 2 Dec) | ✅ | HTTP 200 JSON, units °C/mm, Asia/Karachi; today's value incomplete → store up to yesterday |
 | 3 | Weather ingestion: `City.latitude/longitude` (seeded), app `apps.weather` (`WeatherDaily`), parser `open_meteo.parse_daily`, job `run_weather` (yearly requests, raw zone + RawFetch provenance, plausibility rules, idempotent upsert with revisions), command `ingest_weather`, freshness from weather days | ✅ code + tests | 18 new tests (synthetic payloads); full suite **121 passed** (2026-12-02); `makemigrations --check` clean |
 | 4 | Automation: `ingest-weather-backfill.yml` (manual, once: migrate + seed + 2008 → yesterday), `weather` job in `ingest-daily.yml` (last 14 days), local scheduler job `weather_daily` | ✅ code | YAML validated; not run yet |
-| 5 | **Weather history loaded into the cloud DB** | ⏳ pending | Needs the branch on GitHub, then Actions → "Ingest - weather backfill (Open-Meteo, one-off)" → Run workflow |
+| 5 | **Weather history loaded into the cloud DB** | ✅ | Run **#33** `ingest_weather_backfill` (GitHub Actions, dispatched via Supabase 2026-12-02 20:34 PKT): success in 6 min, 57 requests / 0 failed, **20,730 rows inserted**, 0 rejected, 0 issues; 57 raw payloads registered (all parsed). Lahore, Faisalabad, Multan: **6,910 days each, 2008-01-01 → 2026-12-01**, no missing values; mean temperature 23.8 / 24.7 / 25.7 °C, max 46.5 / 46.9 / 48.9 °C. Daily `weather` job in `ingest-daily.yml` keeps it current |
+| 5b | **34 Tier A reprocess automated**: Supabase job `zariya-reprocess-chain` (`deployment/supabase/reprocess_chain.sql`) re-dispatches `reprocess-amis.yml` every time a run stops at its time budget; removes itself after a `success` run or 3 failures in a row | 🟡 running | Installed by owner 2026-12-02 20:35 PKT; first dispatch HTTP 204. **First run failed** (GitHub run 46916600320) in its `load_catalog_seed` step: PostgreSQL *deadlock* with the weather backfill running at the same time (`update_or_create` takes `SELECT … FOR UPDATE` on every seed row vs the ingestion's FK locks on `catalog_city` / `sources_datasource`). Fix: the seed loader now writes only changed fields and leaves unchanged rows untouched (regression test; suite **122 passed**). Chain fixed to also stop after 3 dispatches that never create a run (re-applied by owner). Check: `uv run python deployment/supabase/apply_reprocess_chain.py --status` |
 | 6 | Forecasting notebooks, `pipelines/forecasting`, baselines, models, FastAPI endpoint | ⏳ | Sprint plan §Sprint 4; weather as an ablation (ML_EXPERIMENTS §1.5) |
+
+**Owner decision 2026-12-02 — where background jobs run:** for now (development) data collection stays on GitHub
+Actions + the Supabase dispatcher; in the deployed app (Sprint 7) **all** background jobs, including data collection,
+run on the app server (`run_scheduler`). Recorded in ADR-0011 (revision 2026-12-02).
 
 ## Open decisions for you
 
@@ -228,5 +233,6 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 2026-12-02 | S3 | Owner review of Sprint 3; `uv run pytest` | approved (ADR-0012 §8 revised); 103 passed |
 | 2026-12-02 | S4 | Owner decision on weather; live Open-Meteo request (Lahore, 15 days) | use it (ADR-0013); HTTP 200, format as documented |
 | 2026-12-02 | S4 | `uv run pytest` after weather ingestion | 121 passed |
+| 2026-12-02 | S4 | Weather backfill run #33 (cloud) + read-only DB check | success; 3 × 6,910 days 2008-01-01 → 2026-12-01; 0 rejected |
 | 2026-12-02 | S3 | Read-only cloud DB query: `IngestionRun` mode `reprocess` + per-commodity row counts | run #18 partial (2,025 pages, 56,728 inserted); 34 Tier A commodities cover 2025-01-22 → 2026-12-02 only |
 | 2026-11-27 | S1 | Smoke run `01_source_audit_SMOKE` (2 probe + 2 recent dates) in `artifacts/notebook_runs/01_source_audit_SMOKE/20261126T201401Z/` | success, 140 s, 28 requests, 0 AMIS page errors |

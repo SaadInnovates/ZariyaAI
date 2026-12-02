@@ -20,6 +20,24 @@ def test_seed_is_idempotent():
     assert Market.objects.get(code="lahore_amis").city.code == "lahore"
 
 
+@pytest.mark.django_db
+def test_seed_rerun_writes_nothing_and_only_changed_fields(capsys):
+    """Re-running must not write unchanged rows (no row locks -> no deadlock with a running ingestion job)."""
+    from apps.catalog.models import City
+    call_command("load_catalog_seed")
+    capsys.readouterr()
+    lahore = City.objects.get(code="lahore")
+    stamp = lahore.updated_at
+    call_command("load_catalog_seed")
+    out = capsys.readouterr().out
+    assert all("updated=0" in line for line in out.splitlines() if line.strip()), out
+    assert City.objects.get(code="lahore").updated_at == stamp          # untouched (incl. Decimal lat/lon from floats)
+    City.objects.filter(code="lahore").update(name_ur="x")              # simulate drift from the seed
+    call_command("load_catalog_seed")
+    assert "cities             created=0 updated=1 unchanged=2" in capsys.readouterr().out
+    assert City.objects.get(code="lahore").name_ur == "لاہور"
+
+
 @pytest.mark.parametrize("latest,failures,expected", [
     (date(2026, 11, 26), 0, "fresh"),      # 1 day old
     (date(2026, 11, 25), 0, "delayed"),    # 2 days
