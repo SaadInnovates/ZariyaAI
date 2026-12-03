@@ -7,15 +7,19 @@ runs pack their outputs into one archive in the private bucket (prefix `exports/
     uv run python scripts/cloud_results.py download <tag>    # on the PC: download + unpack into the repo
     uv run python scripts/cloud_results.py list              # show available archives
 
-Packed paths: artifacts/notebook_runs, artifacts/figures, data/processed (the notebook-04 panel).
+Other archives (same private bucket, different prefix):
+    ... upload <id> --prefix exports/ml --paths data/ml_snapshots/<id>      # ML dataset snapshot (ml-dataset.yml)
+    ... download <run id> --prefix exports/ml_runs                          # results of a Colab ML notebook run
+
+Default packed paths: artifacts/notebook_runs, artifacts/figures, data/processed (the notebook-04 panel).
 Needs RAW_S3_* settings (.env locally, secrets in Actions).
 """
 
 from __future__ import annotations
 
+import argparse
 import io
 import os
-import sys
 import tarfile
 from pathlib import Path
 
@@ -36,21 +40,21 @@ def client():
                         aws_secret_access_key=os.environ["RAW_S3_SECRET_ACCESS_KEY"]), os.environ.get("RAW_S3_BUCKET", "zariya-raw")
 
 
-def upload(tag: str) -> None:
+def upload(tag: str, prefix: str = PREFIX, paths: list[str] | None = None) -> None:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for p in PATHS:
+        for p in paths or PATHS:
             if (ROOT / p).exists():
                 tar.add(ROOT / p, arcname=p)
     s3, bucket = client()
-    key = f"{PREFIX}/{tag}.tar.gz"
+    key = f"{prefix}/{tag}.tar.gz"
     s3.put_object(Bucket=bucket, Key=key, Body=buf.getvalue())
     print(f"uploaded {len(buf.getvalue()) / 1e6:.1f} MB to {bucket}/{key}")
 
 
-def download(tag: str) -> None:
+def download(tag: str, prefix: str = PREFIX) -> None:
     s3, bucket = client()
-    key = f"{PREFIX}/{tag}.tar.gz"
+    key = f"{prefix}/{tag}.tar.gz"
     data = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         tar.extractall(ROOT, filter="data")          # 'data' filter: no absolute paths / links outside ROOT
@@ -59,19 +63,24 @@ def download(tag: str) -> None:
     print(f"downloaded {len(data) / 1e6:.1f} MB from {bucket}/{key}; run folders:", *runs, sep="\n  ")
 
 
-def list_() -> None:
+def list_(prefix: str = PREFIX) -> None:
     s3, bucket = client()
-    for o in s3.list_objects_v2(Bucket=bucket, Prefix=PREFIX + "/").get("Contents", []):
+    for o in s3.list_objects_v2(Bucket=bucket, Prefix=prefix + "/").get("Contents", []):
         print(o["LastModified"], f"{o['Size'] / 1e6:.1f} MB", o["Key"])
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "upload" and len(sys.argv) == 3:
-        upload(sys.argv[2])
-    elif cmd == "download" and len(sys.argv) == 3:
-        download(sys.argv[2])
-    elif cmd == "list":
-        list_()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["upload", "download", "list"])
+    ap.add_argument("tag", nargs="?")
+    ap.add_argument("--prefix", default=PREFIX, help=f"bucket prefix (default {PREFIX})")
+    ap.add_argument("--paths", nargs="+", help="repo-relative paths to pack (upload only)")
+    a = ap.parse_args()
+    if a.command in ("upload", "download") and not a.tag:
+        ap.error(f"{a.command} needs a tag")
+    if a.command == "upload":
+        upload(a.tag, a.prefix, a.paths)
+    elif a.command == "download":
+        download(a.tag, a.prefix)
     else:
-        sys.exit(__doc__)
+        list_(a.prefix)

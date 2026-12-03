@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.analytics import ops
 from apps.analytics import services as S
 from apps.catalog.models import City, Commodity, Market
 from apps.sources.freshness_service import series_freshness, source_freshness
@@ -155,3 +156,43 @@ class DataHealthView(APIView):
             sources.append({"source": s.code, "status": f.status, "age_days": f.age_days,
                             "latest_observation_date": f.latest_observation_date})
         return Response({"sources": sources, "series": series_freshness()})
+
+
+# ------------------------------------------------------------------ operations / dashboard (Sprint 5)
+
+class HealthView(APIView):
+    """Liveness + readiness. Always HTTP 200 with per-component status, so a down ML service is visible, not fatal."""
+
+    def get(self, request):
+        return Response(ops.health())
+
+
+class IngestionRunsView(APIView):
+    def get(self, request):
+        class P(serializers.Serializer):
+            job = serializers.CharField(required=False, max_length=80)
+            limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
+
+        d = _params(P, request).validated_data
+        return Response({"runs": ops.ingestion_runs(d.get("job"), d["limit"])})
+
+
+class WeatherSummaryView(AnalyticsView):
+    def get(self, request):
+        class P(serializers.Serializer):
+            city = serializers.SlugField()
+
+        return Response(ops.weather_summary(_params(P, request).validated_data["city"]))
+
+
+class CatalogOverviewView(APIView):
+    def get(self, request):
+        return Response(ops.catalog_overview())
+
+
+class DashboardView(AnalyticsView):
+    def get(self, request):
+        class P(serializers.Serializer):
+            city = serializers.SlugField(default="lahore")
+
+        return Response(ops.dashboard(_params(P, request).validated_data["city"]))

@@ -138,12 +138,23 @@ such series) with `{"detail": "..."}`. Prices are PKR/kg (`unit` field), rounded
 | `GET /analytics/seasonality/?…` | ✅ S3 | Monthly seasonal index (100 = yearly average), full years only, with `n_years` |
 | `GET /analytics/compare/?commodity=&markets=a,b` or `?market=&commodities=a,b` | ✅ S3 | 2–6 series of one price type and unit on one date axis + latest/freshness of each |
 | `GET /health/data/` | ✅ S3 | Freshness per source and per series |
-| `GET /forecasts/?commodity=&market=&horizon=` | ⏳ S4/S5 | Latest stored forecast + model metadata |
-| `GET /models/` | ⏳ S5 | Model versions and current production model |
+| `GET /forecasts/?commodity=&market=` | ✅ S5 | Stored forecast (points h = 1/2/4, model, `based_on_last_observation_date`, warnings incl. `stale_forecast`) + 26 weeks of weekly actuals; `status` = served / unavailable (gate reason) / failed / no_forecast |
+| `GET /forecasts/overview/` | ✅ S5 | Status of all 21 in-scope series, production model, last forecast run |
+| `GET /models/` | ✅ S5 | Model versions (production first), mirrored from the file registry |
+| `GET /dashboard/?city=` | ✅ S5 | Per commodity in the city's AMIS market: latest, 7-day change, freshness, forecast (cached 5 min) |
+| `GET /health/` | ✅ S5 | DB, ML service (2 s timeout; down = `unavailable`, still HTTP 200), last ingestion runs, last forecast run |
+| `GET /ingestion/runs/?job=&limit=` | ✅ S5 | Recent ingestion runs with counts and error summary |
+| `GET /weather/summary/?city=` | ✅ S5 | Last 30 days + 12 weeks vs normal (earlier years), with the Open-Meteo credit |
+| `GET /catalog/overview/` | ✅ S5 | Counts for the read-only admin overview |
 | `POST /assistant/query/` | ⏳ S6 | AI Market Analyst (rate-limited) |
-| `GET /health/` | ⏳ S5 | Liveness/readiness |
 
-### 5.2 FastAPI internal API (finalised Sprint 4/5)
+### 5.2 FastAPI internal API (implemented 2026-12-03: `backend/fastapi_ml/app`)
+
+Contract = `packages/zariya_common/schemas/forecast.py` (shared by Django's client and the service). Every failure
+is an `ErrorResponse {code, detail, last_observation_date}`: `no_production_model` 503, `series_not_served` 409
+(serving-gate reason), `unknown_series` 404, `bad_horizon` / `bad_request` 422, `data_unavailable` 503,
+`unauthorized` 401 (header `X-Internal-Token`), `model_error` 500. The forecast origin is the last complete W-WED
+week; points are weekly-mean prices for origin + h weeks.
 
 | Endpoint | Purpose |
 |---|---|

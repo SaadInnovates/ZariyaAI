@@ -1,0 +1,49 @@
+/* Zariya design tokens - from DESIGN-BRIEF.md (light, cool, muted blue; 8px; flat; light borders).
+   Every colour is a variable so a dark theme can be added later by overriding this one block. */
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/noto-nastaliq-urdu/400.css";
+
+@theme {
+  --color-primary: #1d5fae;
+  --color-primary-strong: #174c8b;
+  --color-primary-soft: #e8f0fa;
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-border: #e3e7ec;
+  --color-text: #18212b;
+  --color-muted: #5b6673;
+  --color-forecast: #b7791f;
+  --color-forecast-text: #8a5a12;
+  --color-forecast-soft: #fbf3e6;
+  --color-fresh: #1f7a4d;
+  --color-fresh-soft: #e7f4ed;
+  --color-delayed: #9a6700;
+  --color-delayed-soft: #fbf1dc;
+  --color-stale: #b42318;
+  --color-stale-soft: #fdecea;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", serif;
+
+  --radius-card: 8px;
+}
+
+@layer base {
+  html { background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+  body { margin: 0; font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  /* prices line up in columns */
+  .num { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
+}
+
+/* Urdu names: Nastaliq needs vertical room (DESIGN-BRIEF: line-height ~1.9) */
+.urdu { font-family: var(--font-urdu); line-height: 1.9; }
+
+/* Subtle motion only (150-200 ms); none at all when the user asks for reduced motion */
+.fade-in { animation: fade-in 180ms ease-out; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,500 @@
+"""Generates the Sprint 4 ML notebooks in notebooks/machine_learning/ (outputs empty). Re-run after editing:
+    uv run python notebooks/_build/build_ml_notebooks.py
+
+They run on Google Colab (owner decision 2026-12-03) and locally. Data comes from the dataset snapshot in the PRIVATE
+bucket (workflow ml-dataset.yml); results go back to the same bucket (exports/ml_runs/<snapshot id>/<notebook>).
+All modelling code lives in pipelines/forecasting — the notebooks only call it and show the results.
+
+    01_dataset_and_baselines            snapshot, gate, coverage, folds, naive / seasonal naive / MA4
+    02_arima_baseline                   per-series SARIMA(1,1,1) + Fourier seasonality, walk-forward
+    03_xgboost_global                   global XGBoost: plain, + weather anomalies, + 2008-2018 history (ablation)
+    04_gru_lstm_global                  small global GRU and LSTM (GPU runtime recommended)
+    05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
+"""
+from pathlib import Path
+
+import nbformat
+from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
+
+OUT = Path(__file__).resolve().parents[1] / "machine_learning"
+META = {"kernelspec": {"name": "python3", "display_name": "Python 3 (ipykernel)", "language": "python"},
+        "language_info": {"name": "python"}, "colab": {"provenance": []}}
+REPO_URL = "https://github.com/SaadInnovates/ZariyaAI.git"
+PIP = '"pandas>=3.1.1", "pyarrow>=26", "python-dotenv>=1.2", "boto3>=1.35", "xgboost>=3", "statsmodels>=0.14", "scikit-learn>=1.5"'
+
+
+def colab_badge(name: str) -> str:
+    return (f"[Open in Colab](https://colab.research.google.com/github/SaadInnovates/ZariyaAI/blob/main/"
+            f"notebooks/machine_learning/{name}.ipynb) — or run locally: "
+            f"`uv run --group ml jupyter lab notebooks/machine_learning/{name}.ipynb`")
+
+
+SETUP = f'''
+# ---- Settings for this run --------------------------------------------------------------------------
+BRANCH = "main"          # git branch with the code (use "sprint-4" until it is merged into main)
+SNAPSHOT = "latest"      # dataset snapshot id from ml-dataset.yml, or "latest"
+QUICK = False            # True = small smoke run (few folds, tiny models) to test the notebook end to end
+# ------------------------------------------------------------------------------------------------------
+import os, subprocess, sys
+if "google.colab" in sys.modules:
+    REPO = "/content/ZariyaAI"
+    if not os.path.isdir(REPO):
+        subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", BRANCH, "{REPO_URL}", REPO], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", {PIP}], check=True)
+    os.chdir(REPO)
+    sys.path[:0] = [REPO, f"{{REPO}}/packages"]
+QUICK = QUICK or os.environ.get("ZARIYA_ML_QUICK") == "1"
+
+from zariya_common.utilities import colab
+print(colab.ensure_runtime())          # restarts Colab once if an old pandas was already loaded
+print("bucket keys found:", colab.load_secrets())
+'''
+
+
+def common_start(notebook: str, extra_packages: str = "") -> str:
+    return f'''
+import json, time
+import numpy as np
+import pandas as pd
+import matplotlib
+import matplotlib.pyplot as plt
+
+from pipelines.forecasting import config as C
+from pipelines.forecasting import experiment as X
+from pipelines.forecasting.data import read_snapshot
+from pipelines.forecasting.features import build_frame
+from pipelines.forecasting.splits import walk_forward
+from zariya_common.config.settings import get_settings
+from zariya_common.utilities.notebook_runs import environment_info, start_run, write_summary
+from zariya_common.utilities.timeutils import PKT
+
+pd.set_option("display.width", 200); pd.set_option("display.max_columns", 30); pd.set_option("display.max_rows", 100)
+settings = get_settings()
+ctx = start_run("{notebook}")
+print("Run id:", ctx.run_id, "| started", ctx.started_at.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT"), "| QUICK =", QUICK)
+print(json.dumps(environment_info(("pandas", "numpy", "pyarrow"{extra_packages})), indent=2))
+
+snap = read_snapshot(colab.fetch_snapshot(SNAPSHOT))
+OUTDIR = X.results_dir(settings.artifacts_dir, snap.id, "{notebook}")
+wide, wweather = snap.wide, snap.wweather
+print("snapshot", snap.id, "| as of", snap.manifest["as_of"], "| code", snap.manifest.get("code_commit"))
+print(f"weekly panel: {{wide.shape[1]}} in-scope series x {{len(wide)}} weeks ({{wide.index[0].date()}} -> {{wide.index[-1].date()}})")
+folds = walk_forward(wide.index)
+if QUICK:
+    folds = folds[-3:]
+print(f"walk-forward: {{len(folds)}} folds, refit every {{C.REFIT_EVERY_WEEKS}} weeks, origins {{folds[0].start.date()}} -> {{folds[-1].test_origins[-1].date()}}")
+'''
+
+
+def finish(notebook: str, summary_expr: str) -> str:
+    return f'''
+summary = {summary_expr}
+summary.update({{"snapshot_id": snap.id, "quick": QUICK, "results_dir": str(OUTDIR)}})
+write_summary(ctx, summary)
+print(json.dumps(summary, indent=2, default=str))
+colab.upload_results(snap.id, "{notebook}", [OUTDIR, ctx.run_dir])
+'''
+
+
+def header(title: str, name: str, purpose: str, inputs: str, outputs: str, runtime: str) -> str:
+    return f"""
+# {title}
+
+{colab_badge(name)}
+
+| | |
+|---|---|
+| **Purpose** | {purpose} |
+| **Inputs** | {inputs} |
+| **Outputs** | {outputs} |
+| **Runtime** | {runtime} |
+
+**Colab, first time:** add the bucket keys as Colab Secrets (key icon in the left bar; switch *Notebook access* on):
+`RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`, `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` (same values as
+in `.env`). Then *Runtime → Run all*. If the first cell restarts the runtime (new pandas), run all again.
+
+Rules: walk-forward only (every model is fitted on targets known at the fold start — no leakage), every model is
+compared with the naive baseline on the same pairs, weeks without AMIS prices stay missing (ADR-0012).
+"""
+
+
+NB = {}
+
+# ================================================================================================ 01
+NB["01_dataset_and_baselines"] = [
+    ("md", header("01 — Dataset, folds and baselines", "01_dataset_and_baselines",
+                  "Check the snapshot, the serving gate and the coverage of the 21 series; define the walk-forward folds; "
+                  "score the three baselines every model must beat",
+                  "dataset snapshot `data/ml_snapshots/<id>/` (weekly panel, weather, gate status, manifest with sha256)",
+                  "`artifacts/ml/<snapshot>/01_dataset_and_baselines/`: `predictions.parquet` (baselines), "
+                  "`metrics_baselines.csv`, `coverage.csv`, `gate.csv`, `folds.csv`; run summary",
+                  "< 1 minute")),
+    ("code", SETUP),
+    ("code", common_start("01_dataset_and_baselines")),
+    ("md", "## 1. Snapshot provenance\nCounts and hashes only — no prices are printed."),
+    ("code", '''
+m = snap.manifest
+print(json.dumps({k: m.get(k) for k in ("snapshot_id", "as_of", "code_commit", "weekly", "weather", "rules")}, indent=2))
+print("files verified (sha256):", ", ".join(m["files_sha256"]))
+'''),
+    ("md", "## 2. Serving gate (ADR-0012 §8) as of the snapshot date\nOnly series that pass are forecast in the app; "
+           "all 21 are used for training and evaluation."),
+    ("code", '''
+gate = snap.gate[["series", "passes", "last_obs_date", "weeks_with_obs", "recent_share", "reason"]]
+gate.to_csv(OUTDIR / "gate.csv", index=False)
+print(f"{int(gate.passes.sum())} of {len(gate)} series pass the serving gate")
+gate
+'''),
+    ("md", "## 3. Coverage per series (training window 2019+ and evaluation window)"),
+    ("code", '''
+rows = []
+for sid in wide.columns:
+    s = wide[sid]
+    train, evalw = s.loc[C.TRAIN_FROM:C.FIRST_ORIGIN], s.loc[C.FIRST_ORIGIN:]
+    obs = s.dropna()
+    gaps = s.isna().astype(int).groupby(s.notna().cumsum()).sum()
+    rows.append({"series": sid, "group": C.group_of(C.split_series_id(sid)[0]),
+                 "first_week": obs.index.min().date() if len(obs) else None, "last_week": obs.index.max().date() if len(obs) else None,
+                 "weeks_observed": int(s.notna().sum()), "train_share_2019_2022": round(float(train.notna().mean()), 3),
+                 "eval_share_2023_on": round(float(evalw.notna().mean()), 3), "longest_gap_weeks": int(gaps.max())})
+coverage = pd.DataFrame(rows)
+coverage.to_csv(OUTDIR / "coverage.csv", index=False)
+coverage
+'''),
+    ("md", "## 4. Walk-forward folds\nA fold = refit date + the next 4 weekly origins. A model in a fold only sees targets "
+           "that were known at the refit date (`splits.train_mask`)."),
+    ("code", '''
+pd.DataFrame([{"fold": f.number, "refit_date": f.start.date(), "first_origin": f.test_origins[0].date(),
+               "last_origin": f.test_origins[-1].date()} for f in folds]).to_csv(OUTDIR / "folds.csv", index=False)
+frame = build_frame(wide, wweather=wweather)
+from pipelines.forecasting.splits import train_mask
+for f in folds:                                                        # leakage self-check
+    for h in C.EVALUATED_HORIZONS:
+        tm = (frame.horizon == h) & train_mask(frame.origin, h, f)
+        assert (frame.loc[tm, "target_week"] <= f.start).all()
+print("leakage check passed: no training target after its fold's refit date")
+test_origins = {o for f in folds for o in f.test_origins}
+scorable = frame[frame.origin.isin(test_origins) & frame.y_true.notna()]
+scorable.groupby(["horizon", "group"]).size().unstack().rename_axis(None, axis=1)
+'''),
+    ("md", "## 5. Baselines\n- **naive**: last observed weekly price (the anchor)\n- **seasonal naive**: the price 52 weeks "
+           "before the target week\n- **MA4**: mean of the last 4 weeks\n\nMASE uses the naive forecast as the scale, so "
+           "naive = 1.00 by definition; the promotion gate needs MASE < 1 at h = 1, 2 and 4."),
+    ("code", '''
+from pipelines.forecasting.baselines import baseline_predictions
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+base = baseline_predictions(frame, wide)
+X.store_predictions(frame, {c: base[c] for c in base.columns}, OUTDIR / "predictions.parquet")
+pairs = pairs_table(frame, folds, {c: base[c] for c in base.columns})
+metrics = metrics_table(pairs, ["seasonal_naive", "ma4"])
+metrics.to_csv(OUTDIR / "metrics_baselines.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("code", '''
+metrics[metrics.group == "all"].pivot_table(index="horizon", columns="model", values=["mae", "smape"]).round(2)
+'''),
+    ("md", "## 6. Run summary and upload"),
+    ("code", finish("01_dataset_and_baselines", '''{
+    "series_in_scope": int(wide.shape[1]), "series_passing_gate": int(snap.gate.passes.sum()),
+    "weeks": [str(wide.index[0].date()), str(wide.index[-1].date())], "folds": len(folds),
+    "scorable_pairs": {str(h): int((scorable.horizon == h).sum()) for h in C.EVALUATED_HORIZONS},
+    "naive_mae_by_horizon": {str(int(r.horizon)): round(float(r.mae), 3) for r in metrics[(metrics.group == "all") & (metrics.model == "naive")].itertuples()},
+}''')),
+]
+
+# ================================================================================================ 02
+NB["02_arima_baseline"] = [
+    ("md", header("02 — ARIMA (per series)", "02_arima_baseline",
+                  "Classical statistical model per series: SARIMAX(1,1,1) on log price with 2 Fourier pairs for yearly "
+                  "seasonality, refitted every 4 weeks, re-filtered (not refitted) for the origins in between",
+                  "dataset snapshot", "`artifacts/ml/<snapshot>/02_arima_baseline/predictions.parquet`, `metrics.csv`, "
+                  "`coverage.csv`", "about 5–15 minutes on Colab CPU (QUICK: < 1 minute)")),
+    ("code", SETUP),
+    ("code", common_start("02_arima_baseline", ', "statsmodels"')),
+    ("md", "## 1. Walk-forward ARIMA"),
+    ("code", '''
+from pipelines.forecasting.models.arima import attach, walk_forward_arima
+
+t0 = time.time()
+cols = wide.columns[:3] if QUICK else wide.columns
+arima_long = walk_forward_arima(wide[cols], folds)
+print(f"{len(arima_long):,} predictions in {time.time() - t0:.0f} s")
+frame = build_frame(wide, wweather=wweather)
+pred = attach(frame, arima_long, "arima")
+X.store_predictions(frame, {"arima": pred}, OUTDIR / "predictions.parquet")
+cov = arima_long.groupby("series").origin.nunique().reindex(wide.columns).fillna(0).astype(int).rename("origins_predicted")
+cov.to_csv(OUTDIR / "coverage.csv"); cov.to_frame().T
+'''),
+    ("md", "## 2. Scores against the naive baseline (same pairs)"),
+    ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, "arima": pred})
+metrics = metrics_table(pairs, ["arima"])
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("md", "## 3. Run summary and upload"),
+    ("code", finish("02_arima_baseline", '''{
+    "model": "arima", "order": [1, 1, 1], "fourier_k": 2, "series_with_predictions": int((cov > 0).sum()),
+    "mase_all_by_horizon": X.gate_metrics(metrics, "arima", C.EVALUATED_HORIZONS),
+    "seconds": round(time.time() - t0),
+}''')),
+]
+
+# ================================================================================================ 03
+NB["03_xgboost_global"] = [
+    ("md", header("03 — Global XGBoost (direct, one model per horizon)", "03_xgboost_global",
+                  "One XGBoost model per horizon over all series, predicting log(price[t+h] / anchor). Three variants: "
+                  "`xgb` (price features, 2019+), `xgb_weather` (+ weather anomalies vs a climatology fitted before "
+                  "2023 — ADR-0013), `xgb_from2008` (+ the 2008–2018 Wednesday sample: ADR-0012 §4 ablation)",
+                  "dataset snapshot", "`artifacts/ml/<snapshot>/03_xgboost_global/predictions.parquet`, `metrics.csv`, "
+                  "`feature_importance.csv`", "about 10–25 minutes on Colab CPU (QUICK: ~1 minute)")),
+    ("code", SETUP),
+    ("code", common_start("03_xgboost_global", ', "xgboost"')),
+    ("md", "## 1. Walk-forward for the three variants"),
+    ("code", '''
+from pipelines.forecasting.evaluate import walk_forward_predict
+from pipelines.forecasting.features import feature_columns
+from pipelines.forecasting.models.xgb import XGBDirect
+
+frame = build_frame(wide, wweather=wweather)
+params = {"n_estimators": 40} if QUICK else {}
+preds, seconds = {}, {}
+for name, v in X.XGB_VARIANTS.items():
+    if v["weather"] and wweather is None:
+        print("skip", name, "(snapshot has no weather)"); continue
+    t0 = time.time()
+    preds[name] = walk_forward_predict(frame, folds, lambda h: XGBDirect(h, **params), feature_columns(v["weather"]),
+                                       train_from=v["train_from"])
+    seconds[name] = round(time.time() - t0)
+    print(f"{name}: {int(preds[name].notna().sum()):,} predictions in {seconds[name]} s")
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet");
+'''),
+    ("md", "## 2. Scores (all variants and the naive baseline on identical pairs)"),
+    ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds})
+metrics = metrics_table(pairs, list(preds))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("md", "## 3. What the model uses (gain importance, h = 1 model fitted on all data before the last fold)\n"
+           "Importance shows what the model relies on, not cause and effect."),
+    ("code", '''
+from pipelines.forecasting.splits import train_mask
+
+best_var = "xgb_weather" if "xgb_weather" in preds else "xgb"
+feats = feature_columns(X.XGB_VARIANTS[best_var]["weather"])
+rows = frame[(frame.horizon == 1) & train_mask(frame.origin, 1, folds[-1]) & frame.target.notna()]
+imp = XGBDirect(1, **params).fit(rows[feats], rows.target.to_numpy()).importance()
+imp.rename("importance").to_csv(OUTDIR / "feature_importance.csv")
+imp.head(15).iloc[::-1].plot.barh(figsize=(6, 4), title=f"{best_var}, h=1: top features"); plt.tight_layout(); plt.show()
+'''),
+    ("md", "## 4. Run summary and upload"),
+    ("code", finish("03_xgboost_global", '''{
+    "variants": list(preds), "seconds": seconds,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in preds},
+    "top_features_h1": imp.head(10).round(4).to_dict(),
+}''')),
+]
+
+# ================================================================================================ 04
+NB["04_gru_lstm_global"] = [
+    ("md", header("04 — Global GRU and LSTM", "04_gru_lstm_global",
+                  "Small recurrent networks over all series: input = the last 52 weeks of log(price / anchor) with an "
+                  "observed-mask channel (gaps are never filled with invented prices), plus commodity and city one-hot; "
+                  "output = log ratio at every horizon. Early stopping on the last 10 % of training origins",
+                  "dataset snapshot", "`artifacts/ml/<snapshot>/04_gru_lstm_global/predictions.parquet`, `metrics.csv`, "
+                  "`training_log.csv`",
+                  "GPU runtime recommended (*Runtime → Change runtime type → T4 GPU*): about 10–20 minutes; CPU: much "
+                  "longer (refits every 3rd fold there)")),
+    ("code", SETUP),
+    ("code", common_start("04_gru_lstm_global", ', "torch"')),
+    ("md", "## 1. Walk-forward GRU and LSTM\nSeeded; GPU kernels are not bit-for-bit deterministic, so a re-run can "
+           "differ slightly in the last digits."),
+    ("code", '''
+import torch
+from pipelines.forecasting.models.rnn import walk_forward_rnn
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+refit_every = 1 if device == "cuda" else 3
+epochs = 3 if QUICK else 60
+print("device:", device, "| refit every", refit_every, "fold(s) | max epochs", epochs)
+frame = build_frame(wide, wweather=wweather)
+from pipelines.forecasting.models.arima import attach
+preds, logs, seconds = {}, [], {}
+for kind in ("gru", "lstm"):
+    t0 = time.time()
+    long, log = walk_forward_rnn(wide, folds, kind=kind, epochs=epochs, refit_every=refit_every, device=device)
+    preds[kind] = attach(frame, long, kind)
+    logs += [{"model": kind, **r} for r in log]
+    seconds[kind] = round(time.time() - t0)
+    print(f"{kind}: {len(long):,} predictions, {len(log)} fits in {seconds[kind]} s")
+pd.DataFrame(logs).to_csv(OUTDIR / "training_log.csv", index=False)
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet");
+pd.DataFrame(logs).tail()
+'''),
+    ("md", "## 2. Scores against the naive baseline (same pairs)"),
+    ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds})
+metrics = metrics_table(pairs, list(preds))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("md", "## 3. Run summary and upload"),
+    ("code", finish("04_gru_lstm_global", '''{
+    "device": device, "refit_every": refit_every, "max_epochs": epochs, "seconds": seconds,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in preds},
+}''')),
+]
+
+# ================================================================================================ 05
+NB["05_model_comparison_and_selection"] = [
+    ("md", header("05 — Model comparison, selection and promotion", "05_model_comparison_and_selection",
+                  "Score every model on the SAME pairs (rows where all models and the naive forecast exist), per "
+                  "horizon, group and series; pick the best model that passes the promotion gate (MASE < 1 vs naive at "
+                  "h = 1, 2, 4 — ADR-0012 §6); refit it on all data; write it to the model registry and promote it. "
+                  "If no model passes, nothing is promoted and the app keeps showing 'no model promoted yet'",
+                  "dataset snapshot + the results of notebooks 01–04 for the same snapshot (downloaded from the bucket)",
+                  "`artifacts/ml/<snapshot>/05_model_comparison_and_selection/` (`metrics_all.csv`, `metrics_by_series.csv`, "
+                  "`ranking.csv`); `artifacts/models/<model>/<snapshot>/` + `artifacts/models/production.json`",
+                  "about 2–10 minutes (final fit of one model)")),
+    ("code", SETUP),
+    ("code", common_start("05_model_comparison_and_selection", ', "xgboost", "statsmodels"')),
+    ("md", "## 1. Collect the predictions of notebooks 01–04"),
+    ("code", '''
+STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global"]
+frame = build_frame(wide, wweather=wweather)
+preds, found = {}, {}
+for nb in STEPS:
+    path = settings.artifacts_dir / "ml" / snap.id / nb / "predictions.parquet"
+    if not path.exists():
+        try:
+            colab.download_results(snap.id, nb)
+        except Exception as e:                    # not run yet for this snapshot
+            print(f"{nb}: no results for snapshot {snap.id} ({type(e).__name__})")
+    if path.exists():
+        got = X.align(frame, pd.read_parquet(path))
+        preds.update(got); found[nb] = list(got)
+print(json.dumps(found, indent=2))
+assert "naive" in preds, "run notebook 01 for this snapshot first"
+candidates = [m for m in preds if m not in X.BASELINES]
+print("candidates:", candidates)
+'''),
+    ("md", "## 2. Same-pairs comparison\nEvery number below is computed on exactly the same (series, origin, horizon) "
+           "rows for all models. Rows a model could not predict (e.g. ARIMA on short series) are dropped for everyone."),
+    ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, preds)
+metrics = metrics_table(pairs, candidates)          # baselines other than naive are scored separately below:
+metrics.to_csv(OUTDIR / "metrics_all.csv", index=False)   # seasonal naive has gaps and would shrink the common pairs
+print("pairs used per horizon:", metrics[(metrics.group == "all") & (metrics.model == "naive")].set_index("horizon").n.to_dict())
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("code", '''
+fig, ax = plt.subplots(figsize=(8, 4))
+mm = metrics[(metrics.group == "all")].pivot_table(index="horizon", columns="model", values="mase")
+mm.plot(marker="o", ax=ax); ax.axhline(1, color="grey", lw=1, ls="--"); ax.set_ylabel("MASE (naive = 1)")
+ax.set_title("Walk-forward MASE by horizon (lower is better)"); plt.tight_layout(); plt.show()
+base_metrics = metrics_table(pairs, [b for b in X.BASELINES if b != "naive" and b in preds])
+print("Baselines on their own pairs (reference):")
+base_metrics[base_metrics.group == "all"].pivot_table(index="horizon", columns="model", values="mase").round(3)
+'''),
+    ("md", "## 3. Per series (served horizons): where does each model beat naive?"),
+    ("code", '''
+from pipelines.forecasting.metrics import summarise
+
+served = pairs[pairs.horizon.isin(C.SERVED_HORIZONS)]
+by_series = summarise(served, candidates, by=("series",))
+by_series.to_csv(OUTDIR / "metrics_by_series.csv", index=False)
+by_series.pivot_table(index="series", columns="model", values="mase").round(2)
+'''),
+    ("md", "## 4. Ranking and the promotion gate"),
+    ("code", '''
+from pipelines.forecasting import registry
+
+MODEL_ROOT = settings.artifacts_dir / "models"
+current = registry.production_pointer(MODEL_ROOT)
+prod_metrics = registry.load_metadata(MODEL_ROOT, current["name"], current["version"])["metrics_by_horizon"] if current else None
+print("current production model:", current and f"{current['name']} {current['version']}")
+ranking = X.rank_candidates(metrics, candidates, prod_metrics)
+ranking.to_csv(OUTDIR / "ranking.csv", index=False)
+ranking
+'''),
+    ("md", "## 5. Final fit, registry and promotion\nThe chosen model is refitted on every target known at the last "
+           "complete week of the snapshot, saved under `artifacts/models/<model>/<snapshot id>/` with its metadata "
+           "(data snapshot + sha256, code commit, walk-forward metrics), then `registry.promote` applies the gate "
+           "again and writes `production.json`. A QUICK run never promotes."),
+    ("code", '''
+from pipelines.forecasting.inference import load_forecaster
+
+winner = ranking[ranking.passes_gate].head(1)
+promoted, gate_result = None, None
+if winner.empty:
+    print("No model passed the gate — nothing is promoted. Reasons:"); print(ranking[["model", "reasons"]].to_string(index=False))
+else:
+    name = winner.model.iloc[0]
+    version = snap.id + ("-quick" if QUICK else "")
+    t0 = time.time()
+    d = registry.model_dir(MODEL_ROOT, name, version)
+    extra = X.fit_final(name, wide, wweather, d)
+    meta = {"name": name, "version": version, "family": X.family_of(name), "horizons": list(C.SERVED_HORIZONS),
+            "data_snapshot_id": snap.id, "data_snapshot_sha256": snap.manifest["files_sha256"]["weekly.parquet"],
+            "trained_until": str(wide.index[-1].date()), "code_commit": environment_info()["git_commit"],
+            "metrics_by_horizon": X.gate_metrics(metrics, name), "metrics_scope": "all in-scope series, same pairs as all candidates",
+            "evaluation": {"folds": len(folds), "first_origin": C.FIRST_ORIGIN, "refit_every_weeks": C.REFIT_EVERY_WEEKS,
+                           "candidates": candidates, "notebook_run": ctx.run_id},
+            **extra}
+    registry.save_metadata(MODEL_ROOT, meta)
+    print(f"saved {name} {version} in {time.time() - t0:.0f} s ->", d)
+    if QUICK:
+        print("QUICK run: saved for testing, NOT promoted")
+    else:
+        gate_result = registry.promote(MODEL_ROOT, name, version, by=f"notebook 05 run {ctx.run_id}")
+        print("promotion gate passed:", gate_result.passed, gate_result.reasons)
+        promoted = name if gate_result.passed else None
+'''),
+    ("md", "## 6. Smoke test: load the production model exactly as the ML service does"),
+    ("code", '''
+fc = load_forecaster(MODEL_ROOT)
+if fc is None or promoted is None:
+    print("no newly promoted model to test")
+else:
+    ok = snap.gate[snap.gate.passes].series.tolist()
+    sample = {}
+    for sid in ok[:5]:
+        out = fc.forecast(wide, sid, list(C.SERVED_HORIZONS), wweather)
+        sample[sid] = {h: round(v / wide[sid].dropna().iloc[-1], 3) for h, v in out.items()}
+    print("forecast / last observed price, h = 1, 2, 4 (ratios only):"); print(json.dumps(sample, indent=2))
+'''),
+    ("md", "## 7. Run summary and upload\nThe model files go to the private bucket as "
+           "`exports/ml_runs/<snapshot>/models.tar.gz`; download them on the PC with the command printed below."),
+    ("code", finish("05_model_comparison_and_selection", '''{
+    "candidates": candidates, "ranking": ranking.drop(columns=["reasons"]).round(4).to_dict("records"),
+    "gate_reasons": dict(zip(ranking.model, ranking.reasons)),
+    "promoted": promoted, "version": (snap.id if promoted else None),
+    "pairs_per_horizon": metrics[(metrics.group == "all") & (metrics.model == "naive")].set_index("horizon").n.astype(int).to_dict(),
+}''') + '''
+if promoted:
+    colab.upload_results(snap.id, "models", [MODEL_ROOT])
+    print("\\nOn the PC (repo folder):\\n  uv run python scripts/cloud_results.py download models --prefix exports/ml_runs/" + snap.id)
+'''),
+]
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, cells in NB.items():
+        nb_cells = [new_markdown_cell(src.strip()) if kind == "md" else new_code_cell(src.strip()) for kind, src in cells]
+        nbformat.write(new_notebook(cells=nb_cells, metadata=META), OUT / f"{name}.ipynb")
+        print("wrote", f"{name}.ipynb", len(nb_cells), "cells")
+
+
+if __name__ == "__main__":
+    main()

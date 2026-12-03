@@ -33,6 +33,27 @@ jobs:
         with:
           enable-cache: true
       - name: Install (no notebook/spark extras)
-        run: uv sync --no-default-groups --group dev
+        run: uv sync --no-default-groups --group dev --group api --group ml
       - name: Tests
         run: uv run --no-sync pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Tests (Vitest, mocked API - no real data)
+        run: npm test
+      - name: Type-check and build
+        run: npm run build

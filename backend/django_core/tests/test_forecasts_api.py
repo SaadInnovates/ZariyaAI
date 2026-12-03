@@ -1,0 +1,230 @@
+"""Forecast store + Sprint 5 endpoints: regeneration with a mocked ML service (ok / gate refusal / model error /
+service down / no model), stored-forecast reads, registry sync (rule 8), health, runs, weather, dashboard, and
+anonymous users cannot mutate anything (APP-07). SYNTHETIC data only."""
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import numpy as np
+import pandas as pd
+import pytest
+from django.core.cache import cache
+from django.core.management import call_command
+from rest_framework.test import APIClient
+
+from apps.catalog.models import City
+from apps.forecasts import services as F
+from apps.forecasts.ml_client import ForecastResult, MLServiceUnavailable
+from apps.forecasts.models import ForecastRun, ModelVersion, SeriesForecastStatus
+from apps.ingestion.models import IngestionRun
+from apps.sources.models import DataSource, RawFetch
+from apps.weather.models import WeatherDaily
+from pipelines.forecasting import registry
+from tests.test_analytics_api import data  # noqa: F401  (synthetic tomato @ Lahore/Multan + onion @ Lahore)
+from zariya_common.schemas.forecast import ErrorResponse, ForecastResponse
+
+
+@pytest.fixture
+def client():
+    cache.clear()
+    return APIClient()
+
+
+def ok_response(commodity, market, based_on=date(2026, 11, 30), origin=date(2026, 11, 25)):
+    return ForecastResponse.model_validate({
+        "series": {"commodity": commodity, "market": market},
+        "model": {"name": "xgb_global", "version": "v1", "family": "xgboost", "trained_until": "2026-11-18"},
+        "origin_week": origin.isoformat(), "based_on_last_observation_date": based_on.isoformat(),
+        "generated_at": "2026-12-01T15:00:00Z",
+        "points": [{"horizon": h, "target_week": (pd.Timestamp(origin) + pd.Timedelta(weeks=h)).date().isoformat(),
+                    "yhat": 100.0 + h} for h in (1, 2, 4)],
+        "warnings": []})
+
+
+class FakeML:
+    """tomato@lahore served; tomato@multan model error; everything else refused by the serving gate."""
+
+    def __init__(self, down=False, no_model=False, based_on=date(2026, 11, 30)):
+        self.down, self.no_model, self.based_on, self.calls = down, no_model, based_on, 0
+
+    def forecast(self, commodity, market, horizons=(1, 2, 4)):
+        self.calls += 1
+        if self.down:
+            raise MLServiceUnavailable("ML service unreachable at http://x: ConnectionError")
+        if self.no_model:
+            return ForecastResult(error=ErrorResponse(code="no_production_model", detail="no model"))
+        if (commodity, market) == ("tomato", "lahore_amis"):
+            return ForecastResult(ok=ok_response(commodity, market, self.based_on))
+        if (commodity, market) == ("tomato", "multan_amis"):
+            return ForecastResult(error=ErrorResponse(code="model_error", detail="ValueError: boom"))
+        return ForecastResult(error=ErrorResponse(code="series_not_served", detail="no AMIS data for this market"))
+
+    def health(self, timeout=2.0):
+        return None if self.down else {"status": "ok", "model_loaded": True, "database": "ok",
+                                       "model": {"name": "xgb_global", "version": "v1", "family": "xgboost"}}
+
+
+# ------------------------------------------------------------------------------------------- regeneration
+def test_before_any_run_the_page_says_so(client, data):  # noqa: F811
+    r = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "no_forecast" and body["forecast"] is None
+    assert body["reason"] == "no forecast has been generated yet" and body["last_observation_date"] == "2026-11-30"
+
+
+def test_regenerate_stores_served_unavailable_and_failed(client, data):  # noqa: F811
+    run = F.regenerate_forecasts(FakeML())
+    assert run.status == "partial" and (run.n_served, run.n_failed, run.n_unavailable) == (1, 1, 19)
+    assert "tomato|multan_amis: model_error" in run.error_summary
+
+    body = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()
+    assert body["status"] == "served" and body["unit"] == "pkr_per_kg"
+    fc = body["forecast"]
+    assert [p["horizon"] for p in fc["points"]] == [1, 2, 4] and fc["points"][0]["yhat"] == 101.0
+    assert fc["points"][0]["target_week"] == "2026-12-02" and fc["based_on_last_observation_date"] == "2026-11-30"
+    assert fc["model"]["name"] == "xgb_global" and fc["warnings"] == []
+
+    sugar = client.get("/api/v1/forecasts/", {"commodity": "sugar", "market": "lahore_amis"}).json()
+    assert sugar["status"] == "unavailable" and sugar["reason"] == "no AMIS data for this market" and sugar["forecast"] is None
+
+    multan = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "multan_amis"}).json()
+    assert multan["status"] == "failed" and multan["forecast"] is None       # never had a good forecast
+
+    ov = client.get("/api/v1/forecasts/overview/").json()
+    assert len(ov["series"]) == 21 and ov["last_run"]["status"] == "partial"
+
+
+def test_stale_forecast_is_flagged(client, data):  # noqa: F811
+    F.regenerate_forecasts(FakeML(based_on=date(2026, 11, 23)))           # newer prices (11-30) exist
+    fc = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
+    assert "stale_forecast" in fc["warnings"]
+
+
+def test_ml_down_keeps_the_last_good_forecast(client, data):  # noqa: F811
+    F.regenerate_forecasts(FakeML())
+    ml = FakeML(down=True)
+    run = F.regenerate_forecasts(ml)
+    assert run.status == "failed" and "unreachable" in run.error_summary and ml.calls == 1   # stops at the first failure
+    body = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()
+    assert body["status"] == "served" and body["forecast"]["points"]
+
+
+def test_no_production_model(client, data):  # noqa: F811
+    run = F.regenerate_forecasts(FakeML(no_model=True))
+    assert run.status == "failed" and run.error_summary.startswith("no production model")
+    body = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()
+    assert body["status"] == "no_forecast" and "no production model" in body["reason"]
+
+
+def test_command_records_a_failed_run_instead_of_crashing(data, settings, capsys):  # noqa: F811
+    settings.ML_SERVICE_URL = "http://127.0.0.1:9"          # nothing listens on the discard port
+    settings.ML_TIMEOUT_SECONDS = 0.5
+    call_command("regenerate_forecasts")
+    assert "status=failed" in capsys.readouterr().out
+    assert ForecastRun.objects.get().status == "failed"
+
+
+def test_out_of_scope_series_is_404(client, data):  # noqa: F811
+    r = client.get("/api/v1/forecasts/", {"commodity": "garlic", "market": "lahore_amis"})
+    assert r.status_code == 404 and "forecasting scope" in r.json()["detail"]
+
+
+# ------------------------------------------------------------------------------------------- registry (rule 8)
+def _meta(version, mase=0.9):
+    m = {str(h): {"mase": mase, "mae": 5.0} for h in (1, 2, 4)}
+    return {"name": "xgb_global", "version": version, "family": "xgboost", "horizons": [1, 2, 4], "features": [],
+            "data_snapshot_sha256": "0" * 64, "data_snapshot_id": "2026-12-03_abcd1234", "train_from": "2019-01-02",
+            "trained_until": "2026-11-18", "metrics_by_horizon": m, "code_commit": "abc"}
+
+
+@pytest.mark.django_db
+def test_sync_follows_the_pointer_only(tmp_path, client):
+    registry.save_metadata(tmp_path, _meta("v1"))
+    registry.save_metadata(tmp_path, _meta("v2", mase=1.2))                 # fails the gate
+    out = F.sync_model_registry(tmp_path)
+    assert out["production"] is None and set(ModelVersion.objects.values_list("stage", flat=True)) == {"candidate"}
+    assert registry.promote(tmp_path, "xgb_global", "v1", by="test").passed
+    F.sync_model_registry(tmp_path)
+    assert ModelVersion.objects.get(version="v1").stage == "production"
+    assert not registry.promote(tmp_path, "xgb_global", "v2", by="test").passed
+    F.sync_model_registry(tmp_path)
+    assert ModelVersion.objects.get(version="v2").stage == "candidate"      # never silently promoted
+    models = client.get("/api/v1/models/").json()["models"]
+    assert models[0]["version"] == "v1" and models[0]["stage"] == "production"
+    registry.promote(tmp_path, "xgb_global", "v2", by="test", force_reason="owner override for the test")
+    F.sync_model_registry(tmp_path)
+    assert dict(ModelVersion.objects.values_list("version", "stage")) == {"v1": "archived", "v2": "production"}
+
+
+# ------------------------------------------------------------------------------------------- ops endpoints
+def test_health_reports_ml_down_without_failing(client, data, monkeypatch):  # noqa: F811
+    from apps.analytics import ops
+
+    monkeypatch.setattr(ops, "MLClient", lambda: FakeML(down=True))
+    body = client.get("/api/v1/health/").json()
+    assert body["database"] == "ok" and body["ml_service"]["status"] == "unavailable" and body["status"] == "degraded"
+    monkeypatch.setattr(ops, "MLClient", lambda: FakeML())
+    assert client.get("/api/v1/health/").json()["ml_service"]["model_loaded"] is True
+
+
+def test_ingestion_runs(client, data):  # noqa: F811
+    src = DataSource.objects.get(code="amis")
+    for i in range(3):
+        IngestionRun.objects.create(job_name="ingest_amis", source=src, mode="incremental", status="success", rows_fetched=i)
+    IngestionRun.objects.create(job_name="ingest_pbs", source=DataSource.objects.get(code="pbs"), mode="incremental",
+                                status="failed", error_summary="HTTP 503")
+    runs = client.get("/api/v1/ingestion/runs/", {"limit": 2}).json()["runs"]
+    assert len(runs) == 2 and runs[0]["job_name"] == "ingest_pbs" and runs[0]["error_summary"] == "HTTP 503"
+    only = client.get("/api/v1/ingestion/runs/", {"job": "ingest_amis"}).json()["runs"]
+    assert {r["job_name"] for r in only} == {"ingest_amis"} and len(only) == 3
+    assert client.get("/api/v1/ingestion/runs/", {"limit": 0}).status_code == 400
+
+
+def test_weather_summary(client, data):  # noqa: F811
+    src = DataSource.objects.get(code="open_meteo")
+    city = City.objects.get(code="lahore")
+    rf = RawFetch.objects.create(source=src, sha256="b" * 64, file_path="raw/w", request_url="http://example.org",
+                                 fetched_at=datetime(2026, 12, 1, tzinfo=timezone.utc), adapter_version="t", status="parsed")
+    days = pd.date_range("2022-01-01", "2026-11-30", freq="D")
+    doy = days.day_of_year.to_numpy()
+    WeatherDaily.objects.bulk_create([WeatherDaily(
+        source=src, city=city, weather_date=d.date(), temp_max_c=Decimal(str(round(t + 6, 1))),
+        temp_min_c=Decimal(str(round(t - 6, 1))), temp_mean_c=Decimal(str(round(t, 1))),
+        precipitation_mm=Decimal("2.0") if k % 7 == 0 else Decimal("0.0"), raw_fetch=rf, fetched_at=rf.fetched_at)
+        for k, (d, t) in enumerate(zip(days, 25 + 10 * np.sin(2 * np.pi * doy / 365)))])
+    body = client.get("/api/v1/weather/summary/", {"city": "lahore"}).json()
+    assert body["credit"] == "Weather data by Open-Meteo.com (CC BY 4.0)" and body["latest_date"] == "2026-11-30"
+    assert len(body["weekly"]) == 12 and all(w["temp_normal_c"] is not None for w in body["weekly"])
+    assert abs(body["weekly"][-1]["temp_anomaly_c"]) < 1.5                  # same seasonal curve every year
+    empty = client.get("/api/v1/weather/summary/", {"city": "multan"}).json()
+    assert empty["daily"] == [] and empty["latest_date"] is None
+    assert client.get("/api/v1/weather/summary/", {"city": "karachi"}).status_code == 404
+
+
+def test_catalog_overview(client, data):  # noqa: F811
+    body = client.get("/api/v1/catalog/overview/").json()
+    assert body["cities"] == 3 and body["price_observations"]["wholesale"] > 1000 and body["admin_url"] == "/admin/"
+    assert {s["code"] for s in body["sources"]} >= {"amis", "open_meteo"}
+
+
+def test_dashboard(client, data):  # noqa: F811
+    F.regenerate_forecasts(FakeML())
+    body = client.get("/api/v1/dashboard/", {"city": "lahore"}).json()
+    items = {i["commodity"]: i for i in body["items"]}
+    assert len(items) == 7 and body["market"] == "lahore_amis"
+    t = items["tomato"]
+    assert t["latest"]["date"] == "2026-11-30" and t["freshness"]["source"] == "amis"
+    assert t["change_7d"]["from_date"] is not None and t["forecast"]["status"] == "served"
+    assert items["sugar"]["latest"] is None and items["sugar"]["forecast"]["status"] == "unavailable"
+    assert client.get("/api/v1/dashboard/", {"city": "karachi"}).status_code == 400
+
+
+# ------------------------------------------------------------------------------------------- APP-07
+@pytest.mark.parametrize("url", ["/api/v1/forecasts/", "/api/v1/models/", "/api/v1/health/", "/api/v1/dashboard/",
+                                 "/api/v1/ingestion/runs/", "/api/v1/commodities/", "/api/v1/prices/latest/"])
+@pytest.mark.django_db
+def test_anonymous_cannot_mutate(client, url):
+    for method in (client.post, client.put, client.patch, client.delete):
+        assert method(url, {}).status_code == 405
+    assert not SeriesForecastStatus.objects.exists()

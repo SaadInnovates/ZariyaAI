@@ -1,0 +1,125 @@
+"""Serve the production model: load it from the file registry and forecast ONE series from its weekly history.
+
+Model files per family (written by the Colab notebook 05 with the `save` helpers of each model module):
+    xgboost      xgb_h{h}.json per served horizon; metadata["features"] lists the input columns
+    arima        arima_spec.json (order, Fourier terms, estimated parameters per series)
+    gru | lstm   state_dict.pt + rnn_config.json (torch is imported only for these families)
+
+The forecast origin is the last row of the `wide` frame the caller passes (the service cuts it at the last COMPLETE
+week). Every model works on log(y / anchor), where anchor = last observed weekly value (age <= 4 weeks).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from pipelines.forecasting import config as C
+from pipelines.forecasting import registry
+from pipelines.forecasting.data import anchor as anchor_of
+
+
+class InferenceError(Exception):
+    def __init__(self, code: str, detail: str, last_observation_date=None):
+        super().__init__(detail)
+        self.code, self.detail, self.last_observation_date = code, detail, last_observation_date
+
+
+@dataclass
+class Forecaster:
+    metadata: dict[str, Any]
+    impl: Any
+
+    @property
+    def horizons(self) -> list[int]:
+        return [int(h) for h in self.metadata["horizons"]]
+
+    @property
+    def uses_weather(self) -> bool:
+        return any(f.startswith("wx_") for f in self.metadata.get("features", []))
+
+    def anchor_info(self, wide: pd.DataFrame, series: str) -> tuple[float, int]:
+        value, age = anchor_of(wide[[series]])
+        a, g = value[series].iloc[-1], age[series].iloc[-1]
+        if np.isnan(a) or np.isnan(g) or g > C.MAX_ANCHOR_AGE_WEEKS:
+            raise InferenceError("series_not_served", f"no observed weekly price in the last {C.MAX_ANCHOR_AGE_WEEKS + 1} weeks")
+        return float(a), int(g)
+
+    def forecast(self, wide: pd.DataFrame, series: str, horizons: list[int],
+                 wweather: pd.DataFrame | None = None) -> dict[int, float]:
+        bad = sorted(set(horizons) - set(self.horizons))
+        if bad:
+            raise InferenceError("bad_horizon", f"model {self.metadata['name']} serves horizons {self.horizons}, not {bad}")
+        if series not in wide:
+            raise InferenceError("unknown_series", f"no weekly history for {series}")
+        self.anchor_info(wide, series)
+        family = self.metadata["family"]
+        if family == "xgboost":
+            return self._xgb(wide, series, horizons, wweather)
+        if family == "arima":
+            from pipelines.forecasting.models.arima import forecast_series
+
+            out = forecast_series(wide[series], self.impl, series, horizons)
+            if out is None:
+                raise InferenceError("series_not_served", f"the ARIMA model has no parameters for {series}")
+            return out
+        return self._rnn(wide, series, horizons)
+
+    def _xgb(self, wide, series, horizons, wweather):
+        from pipelines.forecasting.features import build_frame
+
+        if self.uses_weather and wweather is None:
+            raise InferenceError("data_unavailable", "this model needs weather data, none was given")
+        frame = build_frame(wide[[series]], horizons=tuple(horizons), wweather=wweather if self.uses_weather else None,
+                            climatology_until=self.metadata.get("climatology_until", C.FIRST_ORIGIN))
+        last = frame[frame.origin == wide.index[-1]].set_index("horizon")
+        out = {}
+        for h in horizons:
+            row = last.loc[[h], self.metadata["features"]]
+            out[h] = float(last.loc[h, "anchor"] * np.exp(self.impl[h].predict(row)[0]))
+        return out
+
+    def _rnn(self, wide, series, horizons):
+        from pipelines.forecasting.models.rnn import build_sequences, predict_last
+
+        model, cfg = self.impl
+        seq = build_sequences(wide[[series]], horizons=tuple(cfg["horizons"]), window=cfg["window"])
+        rows = np.flatnonzero(pd.DatetimeIndex(seq.keys.origin) == wide.index[-1])
+        if len(rows) == 0:
+            raise InferenceError("series_not_served", f"fewer than {cfg['window']} weeks of history for {series}")
+        p = predict_last(model, seq, rows[-1:])[0]
+        a = float(seq.keys.anchor.iloc[rows[-1]])
+        return {h: a * float(np.exp(p[cfg["horizons"].index(h)])) for h in horizons}
+
+
+def load_forecaster(root: Path) -> Forecaster | None:
+    """The production model named by `<root>/production.json`, or None when nothing has been promoted yet."""
+    pointer = registry.production_pointer(root)
+    if not pointer:
+        return None
+    meta = registry.load_metadata(root, pointer["name"], pointer["version"])
+    d = registry.model_dir(root, pointer["name"], pointer["version"])
+    family = meta["family"]
+    if family == "xgboost":
+        from pipelines.forecasting.models import xgb
+
+        impl = xgb.load(d, [int(h) for h in meta["horizons"]], meta["features"])
+    elif family == "arima":
+        impl = json.loads((d / "arima_spec.json").read_text(encoding="utf-8"))
+    elif family in ("gru", "lstm"):
+        from pipelines.forecasting.models import rnn
+
+        impl = rnn.load(d)
+    else:
+        raise InferenceError("model_error", f"unknown model family {family!r}")
+    return Forecaster(meta, impl)
+
+
+def complete_weeks(wide: pd.DataFrame, as_of) -> pd.DataFrame:
+    """Cut the weekly panel at the last week (W-WED) that has fully ended on `as_of`; a running week is partial."""
+    return wide.loc[:pd.Timestamp(as_of)]

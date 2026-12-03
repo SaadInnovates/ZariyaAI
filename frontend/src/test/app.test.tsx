@@ -1,0 +1,111 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { NAV } from '../app/nav'
+import { formatDate, formatPct } from '../lib/format'
+import * as F from './fixtures'
+import { api, http, HttpResponse, server } from './server'
+import { renderApp } from './render'
+
+describe('format', () => {
+  it('shows dates unambiguously and changes with an arrow, not colour alone', () => {
+    expect(formatDate('2026-12-02')).toBe('2 Dec 2026')
+    expect(formatPct(3.43)).toEqual({ text: '▲ +3.4%', dir: 'up' })
+    expect(formatPct(-2)).toEqual({ text: '▼ -2.0%', dir: 'down' })
+    expect(formatPct(null).text).toBe('—')
+  })
+})
+
+describe('Dashboard (defining screen)', () => {
+  it('shows the price with its source, date and freshness, and says why there is no forecast', async () => {
+    renderApp('/dashboard')
+    const hero = await screen.findByRole('article')
+    expect(within(hero).getByText('Rs 105.5')).toBeInTheDocument()
+    expect(within(hero).getByText('AMIS')).toBeInTheDocument()
+    expect(within(hero).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
+    expect(within(hero).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
+    expect(within(hero).getByText(/No forecasting model has passed the evaluation gate yet/)).toBeInTheDocument()
+    expect(within(hero).getByText('ٹماٹر')).toHaveAttribute('lang', 'ur')
+  })
+
+  it('never presents an old price as today\'s', async () => {
+    renderApp('/dashboard?commodity=onion')
+    const hero = await screen.findByRole('article')
+    expect(within(hero).getByText(/Stale · 13 days old/)).toBeInTheDocument()
+    expect(within(hero).getByText(/from 20 Nov 2026, not today/)).toBeInTheDocument()
+  })
+
+  it('shows a served forecast as a forecast, with the date of the prices it used', async () => {
+    server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
+    renderApp('/dashboard')
+    const strip = await screen.findByRole('list', { name: /Forecast of the weekly average price/ })
+    expect(within(strip).getByText('Rs 111.1')).toBeInTheDocument()
+    expect(within(strip).getByText('In 4 weeks')).toBeInTheDocument()
+    expect(screen.getByText(/Forecast \(not an observed price\)/)).toBeInTheDocument()
+  })
+
+  it('lists a commodity without data honestly and lets the user pick another', async () => {
+    renderApp('/dashboard')
+    await screen.findByRole('article')
+    expect(screen.getByText('No AMIS data')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Sugar/ }))
+    expect(await screen.findByText(/AMIS publishes no sugar price for Lahore/)).toBeInTheDocument()
+  })
+
+  it('shows an error with a retry instead of stale numbers when the API fails', async () => {
+    server.use(http.get(api('/dashboard/'), () => HttpResponse.json({ detail: 'database unavailable' }, { status: 503 })))
+    renderApp('/dashboard')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('database unavailable')
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByText('Rs 105.5')).not.toBeInTheDocument()
+  })
+})
+
+describe('Forecasting', () => {
+  it('explains that no model is promoted yet', async () => {
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    // first lazy page load in the run also compiles the chart library: allow more than the 1 s default
+    expect((await screen.findAllByText(/No forecasting model has passed the evaluation gate yet/, {}, { timeout: 15000 })).length).toBeGreaterThan(0)
+    expect(screen.getByText(/No model is in production yet/)).toBeInTheDocument()
+  })
+
+  it('shows forecast points and the model accuracy when served', async () => {
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json(F.seriesForecast(true))))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    expect(await screen.findByText('Rs 114.4')).toBeInTheDocument()
+    expect(screen.getByText('0.81')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Show as table' })[0])
+    expect(screen.getByRole('table', { name: 'Actual and forecast' })).toBeInTheDocument()
+  })
+})
+
+describe('Data health', () => {
+  it('reports a down ML service without breaking the page', async () => {
+    server.use(http.get(api('/health/'), () => HttpResponse.json(F.health(true))))
+    renderApp('/data-health')
+    expect(await screen.findByText(/ML service unavailable — pages show the last stored forecasts/)).toBeInTheDocument()
+    expect(screen.getByText('No runs recorded yet')).toBeInTheDocument()
+    expect(screen.getByText('No weather data yet')).toBeInTheDocument()
+  })
+})
+
+describe('Navigation and placeholders', () => {
+  it('has all main pages in the navigation', async () => {
+    renderApp('/')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    for (const n of NAV) expect(within(nav).getByRole('link', { name: n.label })).toHaveAttribute('href', n.to)
+    expect(screen.getByText(/Weather data by Open-Meteo.com \(CC BY 4.0\)/)).toBeInTheDocument()
+  })
+
+  it('assistant page is an honest placeholder (no fake chat)', async () => {
+    renderApp('/assistant')
+    expect(await screen.findByText('Coming in the next sprint')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('unknown paths show a not-found message', async () => {
+    renderApp('/nope')
+    await waitFor(() => expect(screen.getByText('This page does not exist')).toBeInTheDocument())
+  })
+})

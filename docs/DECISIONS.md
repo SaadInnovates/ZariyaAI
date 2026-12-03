@@ -19,6 +19,7 @@ evidence in the sprint noted), **Superseded**.
 | [0011](decisions/ADR-0011-split-deployment-and-hosted-collection.md) | Split deployment (static frontend + app host + managed DB); GitHub Actions data collection; weekly sampling of 2008–2018 | Accepted direction (providers in Sprint 7) | 2026-11-28 |
 | [0012](decisions/ADR-0012-forecast-frequency-and-horizons.md) | Weekly (W-WED) forecasts of AMIS FQP, horizons 1/2/4 weeks, all 3 cities in scope (21 series; forecasts served only where data is current — 16 today), naive-scaled promotion gate, isolated spikes excluded | Accepted (owner approved 2026-12-02, §8 revised) | 2026-11-30 / 2026-12-02 |
 | [0013](decisions/ADR-0013-open-meteo-weather.md) | Open-Meteo weather under a documented per-source robots.txt exemption (non-commercial semester project, CC BY 4.0 attribution); weather as a Sprint 4 ablation | Accepted (owner 2026-12-02) | 2026-12-02 |
+| [0014](decisions/ADR-0014-model-training-on-colab.md) | Train/select models on Google Colab: verified dataset snapshot in, results + registry out via the private bucket; same-pairs selection; promotion only via the gate | Accepted (owner 2026-12-03) | 2026-12-03 |
 
 Planned ADRs: production model selection & promotion thresholds (Sprint 4), auth model
 (Sprint 5), reverse proxy & VPS choice (Sprint 7).

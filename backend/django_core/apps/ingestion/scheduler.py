@@ -30,6 +30,8 @@ JOBS: dict[str, tuple[str, str, str, dict]] = {
     "pbs_weekly": ("SCHEDULE_PBS_CRON", "0 18 * * fri,sat", "ingest_pbs", {}),
     # Open-Meteo weather (ADR-0013): re-check the last 14 days once a day
     "weather_daily": ("SCHEDULE_WEATHER_CRON", "15 19 * * *", "ingest_weather", {"mode": "incremental", "days": 14}),
+    # Forecasts (ARCHITECTURE §5.3): after the evening AMIS + weather runs; needs the ML service running
+    "forecasts_daily": ("SCHEDULE_FORECASTS_CRON", "0 20 * * *", "regenerate_forecasts", {"skip_if_running": True}),
 }
 
 

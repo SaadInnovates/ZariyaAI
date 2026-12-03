@@ -1,0 +1,76 @@
+// TEST FIXTURES ONLY — synthetic API answers used by the Vitest suite through MSW. Never imported by the app.
+import type { Dashboard, ForecastBlock, ForecastOverview, Health, SeriesForecast } from '../api/types'
+
+export const commodities = [
+  { code: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', category: 'vegetable', default_unit: 'pkr_per_kg' },
+  { code: 'onion', name_en: 'Onion', name_ur: 'پیاز', category: 'vegetable', default_unit: 'pkr_per_kg' },
+  { code: 'sugar', name_en: 'Sugar', name_ur: 'چینی', category: 'staple', default_unit: 'pkr_per_kg' },
+]
+export const cities = [
+  { code: 'lahore', name_en: 'Lahore', name_ur: 'لاہور', province: 'Punjab' },
+  { code: 'multan', name_en: 'Multan', name_ur: 'ملتان', province: 'Punjab' },
+  { code: 'faisalabad', name_en: 'Faisalabad', name_ur: 'فیصل آباد', province: 'Punjab' },
+]
+
+export const forecastBlock: ForecastBlock = {
+  generated_at: '2026-12-02T15:00:00Z',
+  model: { name: 'test_model', version: 'v1', family: 'xgboost', trained_until: '2026-11-18', metrics_by_horizon: { '1': { mase: 0.81, mae: 4.2 } } },
+  origin_week: '2026-12-02', based_on_last_observation_date: '2026-12-02',
+  points: [
+    { horizon: 1, target_week: '2026-12-09', yhat: 111.1 },
+    { horizon: 2, target_week: '2026-12-16', yhat: 112.2 },
+    { horizon: 4, target_week: '2026-12-30', yhat: 114.4 },
+  ],
+  warnings: [],
+}
+
+export function dashboard(withForecast: boolean): Dashboard {
+  return {
+    city: 'lahore', city_name_en: 'Lahore', city_name_ur: 'لاہور', market: 'lahore_amis', generated_at: '2026-12-03T05:00:00Z',
+    items: [
+      {
+        commodity: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', market: 'lahore_amis', unit: 'pkr_per_kg',
+        latest: { date: '2026-12-02', price: 105.5 }, change_7d: { from_date: '2026-11-25', abs_change: 3.5, pct_change: 3.43 },
+        freshness: { status: 'fresh', age_days: 1, latest_observation_date: '2026-12-02', source: 'amis' },
+        forecast: withForecast ? { status: 'served', reason: '', forecast: forecastBlock }
+          : { status: 'no_forecast', reason: 'the last forecast run failed: no production model: nothing has passed the promotion gate yet', forecast: null },
+      },
+      {
+        commodity: 'onion', name_en: 'Onion', name_ur: 'پیاز', market: 'lahore_amis', unit: 'pkr_per_kg',
+        latest: { date: '2026-11-20', price: 80 }, change_7d: { from_date: null, abs_change: null, pct_change: null },
+        freshness: { status: 'stale', age_days: 13, latest_observation_date: '2026-11-20', source: 'amis' },
+        forecast: { status: 'unavailable', reason: 'no AMIS price since 2026-11-20', forecast: null },
+      },
+      {
+        commodity: 'sugar', name_en: 'Sugar', name_ur: 'چینی', market: 'lahore_amis', unit: 'pkr_per_kg',
+        latest: null, change_7d: null, freshness: null,
+        forecast: { status: 'unavailable', reason: 'no AMIS data for this market', forecast: null },
+      },
+    ],
+  }
+}
+
+export function seriesForecast(served: boolean): SeriesForecast {
+  return {
+    commodity: 'tomato', market: 'lahore_amis', unit: 'pkr_per_kg', source: 'amis',
+    status: served ? 'served' : 'no_forecast',
+    reason: served ? '' : 'the last forecast run failed: no production model: nothing has passed the promotion gate yet',
+    last_observation_date: '2026-12-02', forecast: served ? forecastBlock : null,
+    actual: [{ week_end: '2026-11-25', price: 102, n_obs: 6 }, { week_end: '2026-12-02', price: 105, n_obs: 6 }],
+    actual_note: 'weekly mean (W-WED) of observed days; isolated spikes excluded',
+  }
+}
+
+export const overview: ForecastOverview = {
+  production_model: null,
+  last_run: { id: 1, started_at: '2026-12-02T15:00:00Z', finished_at: '2026-12-02T15:00:05Z', status: 'failed', model: null, n_served: 0, n_unavailable: 0, n_failed: 0, error_summary: 'no production model' },
+  series: [{ commodity: 'tomato', market: 'lahore_amis', status: 'no_forecast', reason: 'no production model', last_observation_date: null, forecast: null }],
+}
+
+export function health(mlDown: boolean): Health {
+  return {
+    status: 'degraded', checked_at: '2026-12-03T05:00:00Z', database: 'ok',
+    ml_service: mlDown ? { status: 'unavailable', model_loaded: null, model: null } : { status: 'degraded', model_loaded: false, model: null },
+    ingestion_last_runs: {}, forecast_last_run: null,
+  }
+}

@@ -75,6 +75,8 @@ Never overwrite user-completed notebooks or user-supplied results without permis
   Tests never touch the cloud DB (`config.settings_test` → SQLite; CI uses a Postgres service). Final deployment = split
   (static frontend + app host + managed DB), providers chosen in Sprint 7.
 - Admin (ADR-0009): Django Admin for edits, read-only React admin overview.
+- UI (Sprint 5): follow `DESIGN-BRIEF.md` (phone-first, every number with source + date + freshness, forecasts
+  visibly apart from observed prices). Frontend: `cd frontend; npm run dev | npm test | npm run build`.
 
 ## Repository map
 

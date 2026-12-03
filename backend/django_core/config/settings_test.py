@@ -14,3 +14,7 @@ if os.environ.get("TEST_DATABASE", "sqlite") != "postgres":
 
 # No request throttling in tests (many API calls in one process).
 REST_FRAMEWORK = {**REST_FRAMEWORK, "DEFAULT_THROTTLE_CLASSES": []}  # noqa: F405
+
+# Tests never call a real ML service (the client is mocked); an unroutable URL makes accidental calls fail fast.
+ML_SERVICE_URL = "http://ml-service.invalid"
+ML_INTERNAL_TOKEN = "test-token"

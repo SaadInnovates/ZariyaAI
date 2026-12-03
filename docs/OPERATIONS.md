@@ -92,3 +92,86 @@ names like `fri,sat`). If a job is already running (e.g. a backfill), the schedu
 docker compose exec -T db pg_dump -U zariya -d zariya -Fc > backups\zariya_$(Get-Date -Format yyyyMMdd).dump
 ```
 The raw zone `data/raw/` is the provenance archive — copy it together with database dumps.
+
+## 6. Running the web app locally (Sprint 5)
+
+Three processes, each in its own terminal, all from the repo root (`C:\Users\muham\Dev\ZariyaAI\Zariya`).
+They read the same `.env` (Supabase). The commands are the same in PowerShell and CMD.
+
+**Once, after pulling these changes** — install the new groups and create the forecast tables and the two read-only
+views on Supabase:
+```
+uv sync --group api --group ml
+uv run python backend/django_core/manage.py migrate
+```
+
+| Terminal | Command | Check |
+|---|---|---|
+| 1 — Django API | `uv run python backend/django_core/manage.py runserver` | http://127.0.0.1:8000/api/v1/health/ |
+| 2 — ML service | `uv run uvicorn app.main:create_app_from_env --factory --app-dir backend/fastapi_ml --port 8001` | http://127.0.0.1:8001/health |
+| 3 — React app | `cd frontend`, then `npm install` (first time only) and `npm run dev` | http://127.0.0.1:5173 |
+
+The React dev server forwards `/api` and `/admin` to Django, so only port 5173 is needed in the browser.
+
+**Forecasts.** Nothing is forecast until a model has passed the promotion gate (Colab notebooks → `artifacts/models/`).
+After that:
+```
+uv run python backend/django_core/manage.py sync_model_registry      # mirror the registry into the DB
+uv run python backend/django_core/manage.py regenerate_forecasts     # needs terminal 2 running
+```
+`regenerate_forecasts` never crashes because of the ML service: if it is down, the run is stored as `failed` and the
+pages keep showing the last good forecasts. The scheduler runs it daily at 20:00 PKT (`SCHEDULE_FORECASTS_CRON`).
+
+**Settings (.env):** `FASTAPI_ML_BASE_URL` (Django → ML service; `localhost` is pinned to `127.0.0.1`),
+`FASTAPI_ML_INTERNAL_TOKEN` (shared secret; empty = no check, dev only), `ZARIYA_MODEL_DIR` (default
+`artifacts/models`), `POSTGRES_ML_READONLY_ENABLED=true` once `deployment/supabase/readonly_role.sql` has been run
+(the ML service then connects with the read-only role instead of the main user).
+
+## 7. Training the forecasting models on Google Colab (Sprint 4, ADR-0014)
+
+Colab never touches the database. Data goes in as a verified snapshot through the PRIVATE bucket, and results come
+back the same way. Notebooks: `notebooks/machine_learning/01 … 05` (each has an "Open in Colab" link at the top).
+
+**Step 1 — push the code** (Colab clones it from GitHub): push the branch from your own terminal. Until it is merged
+into `main`, set `BRANCH = "sprint-4"` in the first cell of each notebook.
+
+**Step 2 — make the dataset snapshot** (on the PC, reads Supabase, about 1 minute):
+```
+uv run python backend/django_core/manage.py export_ml_dataset
+```
+It prints `SNAPSHOT_ID=<id>`. Upload it (replace `<id>`; the second line makes it `latest`):
+```
+uv run python scripts/cloud_results.py upload <id> --prefix exports/ml --paths data/ml_snapshots/<id>
+uv run python scripts/cloud_results.py upload latest --prefix exports/ml --paths data/ml_snapshots/<id>
+```
+(Once the code is on `main`, the GitHub workflow "ML - dataset snapshot for Colab" does the same.)
+
+**Step 3 — Colab Secrets, once:** in Colab click the key icon (left bar) and add `RAW_S3_ENDPOINT`, `RAW_S3_REGION`,
+`RAW_S3_BUCKET`, `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` with the values from your `.env`; switch
+*Notebook access* on for each notebook.
+
+**Step 4 — run the notebooks in order**, each with *Runtime → Run all*. If the first cell restarts the runtime
+(it installs a newer pandas), run all again. Tip: first run each with `QUICK = True` (a 1-minute smoke test), then
+with `QUICK = False`.
+
+| Notebook | Runtime type | Time (full run, approx.) |
+|---|---|---|
+| 01_dataset_and_baselines | CPU | < 1 min |
+| 02_arima_baseline | CPU | 5–15 min |
+| 03_xgboost_global | CPU | 10–25 min |
+| 04_gru_lstm_global | **T4 GPU** (*Runtime → Change runtime type*) | 10–20 min |
+| 05_model_comparison_and_selection | CPU | 2–10 min |
+
+Each notebook uploads its results to `exports/ml_runs/<snapshot id>/<notebook>.tar.gz`. Notebook 05 promotes a
+model only if it passes the gate, and then also uploads `models.tar.gz`.
+
+**Step 5 — bring the results to the PC** (for review, and the model for the app). Replace `<id>`:
+```
+uv run python scripts/cloud_results.py list --prefix exports/ml_runs
+uv run python scripts/cloud_results.py download 05_model_comparison_and_selection --prefix exports/ml_runs/<id>
+uv run python scripts/cloud_results.py download models --prefix exports/ml_runs/<id>
+uv run python backend/django_core/manage.py sync_model_registry
+uv run python backend/django_core/manage.py regenerate_forecasts
+```
+Also download the executed notebooks from Colab (*File → Download → .ipynb*) and share them for review. Do not
+commit executed ML notebooks, `data/ml_snapshots/` or `artifacts/models/` (rule 10).

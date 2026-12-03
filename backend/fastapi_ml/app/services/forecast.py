@@ -1,0 +1,108 @@
+"""Forecast one series with the production model, applying the ADR-0012 serving gate first.
+
+The weekly panel is built with the SAME code the notebooks and the analytics API use
+(`pipelines.forecasting.data.weekly_from_observations`) and cached for `cache_seconds`.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from typing import Callable
+
+import pandas as pd
+
+from app.repositories.history import HistoryRepository, RepositoryError
+from pipelines.forecasting import config as C
+from pipelines.forecasting.data import GateStatus, scope_series, serving_gate, to_wide, weekly_from_observations, weekly_weather
+from pipelines.forecasting.inference import Forecaster, InferenceError, complete_weeks
+from zariya_common.schemas.forecast import ForecastPointOut, ForecastRequest, ForecastResponse, ModelRef, SeriesRef
+from zariya_common.utilities.timeutils import today_pkt
+
+
+@dataclass
+class Panel:
+    wide: pd.DataFrame
+    last_obs: dict[str, date]
+    gate: dict[str, GateStatus]
+    as_of: date
+    loaded_at: float
+
+
+class ForecastService:
+    def __init__(self, repo: HistoryRepository, forecaster: Forecaster | None, cache_seconds: int = 600,
+                 today: Callable[[], date] = today_pkt):
+        self.repo, self.forecaster, self.cache_seconds, self.today = repo, forecaster, cache_seconds, today
+        self._panel: Panel | None = None
+        self._weather: tuple[float, pd.DataFrame] | None = None
+
+    # ------------------------------------------------------------------ metadata
+    def model_ref(self) -> ModelRef | None:
+        if not self.forecaster:
+            return None
+        m = self.forecaster.metadata
+        return ModelRef(name=m["name"], version=m["version"], family=m["family"],
+                        trained_until=m.get("trained_until"), data_snapshot=m.get("data_snapshot_id"))
+
+    # ------------------------------------------------------------------ data
+    def panel(self) -> Panel:
+        as_of = self.today()
+        p = self._panel
+        if p and p.as_of == as_of and time.monotonic() - p.loaded_at < self.cache_seconds:
+            return p
+        try:
+            obs = self.repo.observations(list(C.COMMODITIES))
+        except RepositoryError as exc:
+            raise InferenceError("data_unavailable", str(exc)) from exc
+        weekly = weekly_from_observations(obs)
+        wide = to_wide(weekly) if len(weekly) else pd.DataFrame()
+        last_obs = {C.series_id(c, m): d.date() for (c, m), d in obs.groupby(["commodity", "market"]).price_date.max().items()}
+        gate = {g.series: g for g in serving_gate(wide, last_obs, as_of)}
+        self._panel = Panel(wide, last_obs, gate, as_of, time.monotonic())
+        return self._panel
+
+    def weekly_weather(self) -> pd.DataFrame:
+        w = self._weather
+        if w and time.monotonic() - w[0] < self.cache_seconds:
+            return w[1]
+        try:
+            frame = weekly_weather(self.repo.weather())
+        except RepositoryError as exc:
+            raise InferenceError("data_unavailable", str(exc)) from exc
+        self._weather = (time.monotonic(), frame)
+        return frame
+
+    # ------------------------------------------------------------------ forecast
+    def forecast(self, req: ForecastRequest) -> ForecastResponse:
+        if self.forecaster is None:
+            raise InferenceError("no_production_model", "no model has passed the promotion gate yet")
+        sid = C.series_id(req.commodity, req.market)
+        if sid not in scope_series():
+            raise InferenceError("unknown_series", f"{sid} is not in the forecasting scope (ADR-0012)")
+        p = self.panel()
+        gate = p.gate[sid]
+        if not gate.passes:
+            raise InferenceError("series_not_served", gate.reason, gate.last_obs_date)
+        wide = complete_weeks(p.wide, p.as_of)
+        wx = self.weekly_weather() if self.forecaster.uses_weather else None
+        try:
+            yhat = self.forecaster.forecast(wide, sid, req.horizons, wx)
+        except InferenceError as exc:
+            exc.last_observation_date = exc.last_observation_date or p.last_obs.get(sid)
+            raise
+        except Exception as exc:  # a model failure must come back as a typed error, never a traceback
+            raise InferenceError("model_error", f"{exc.__class__.__name__}: {exc}") from exc
+        _, age = self.forecaster.anchor_info(wide, sid)
+        origin = wide.index[-1]
+        warnings = [f"last_weekly_price_{age}_weeks_old"] if age > 0 else []
+        return ForecastResponse(
+            series=SeriesRef(commodity=req.commodity, market=req.market),
+            model=self.model_ref(),
+            origin_week=origin.date(),
+            based_on_last_observation_date=p.last_obs[sid],
+            generated_at=datetime.now(timezone.utc),
+            points=[ForecastPointOut(horizon=h, target_week=(origin + pd.Timedelta(weeks=h)).date(), yhat=round(v, 2))
+                    for h, v in sorted(yhat.items())],
+            warnings=warnings,
+        )

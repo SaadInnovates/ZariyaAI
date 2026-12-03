@@ -1,0 +1,52 @@
+name: ML - dataset snapshot for Colab
+
+# Builds the forecasting dataset next to the data (weekly AMIS panel + Open-Meteo weather + serving-gate status +
+# manifest with sha256) and puts it in the PRIVATE Supabase bucket: exports/ml/<snapshot id>.tar.gz and
+# exports/ml/latest.tar.gz. The repo and workflow artifacts are public, so the data never goes there.
+# Colab notebooks (notebooks/machine_learning) download it with the RAW_S3_* keys from Colab Secrets.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ml-dataset
+  cancel-in-progress: false
+
+env:
+  ZARIYA_ENV: production
+  DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+  POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+  POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+  POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+  POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+  POSTGRES_SSLMODE: require
+  RAW_S3_ENDPOINT: ${{ secrets.RAW_S3_ENDPOINT }}
+  RAW_S3_REGION: ${{ secrets.RAW_S3_REGION }}
+  RAW_S3_BUCKET: ${{ secrets.RAW_S3_BUCKET }}
+  RAW_S3_ACCESS_KEY_ID: ${{ secrets.RAW_S3_ACCESS_KEY_ID }}
+  RAW_S3_SECRET_ACCESS_KEY: ${{ secrets.RAW_S3_SECRET_ACCESS_KEY }}
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --no-default-groups
+      - name: Apply migrations (idempotent)
+        run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
+      - name: Build snapshot
+        id: build
+        run: |
+          uv run --no-sync python backend/django_core/manage.py export_ml_dataset | tee export.log
+          echo "id=$(grep '^SNAPSHOT_ID=' export.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - name: Show manifest (counts and hashes only - no prices)
+        run: cat data/ml_snapshots/${{ steps.build.outputs.id }}/manifest.json
+      - name: Upload to the private bucket (by id and as latest)
+        run: |
+          uv run --no-sync python scripts/cloud_results.py upload ${{ steps.build.outputs.id }} --prefix exports/ml --paths data/ml_snapshots/${{ steps.build.outputs.id }}
+          uv run --no-sync python scripts/cloud_results.py upload latest --prefix exports/ml --paths data/ml_snapshots/${{ steps.build.outputs.id }}

@@ -15,6 +15,7 @@ dependencies = [
     "pandas>=3.1.1",
     "psycopg[binary]>=3.3",
     "pyarrow>=26.0.1",
+    "pydantic>=2.9",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
 ]
@@ -31,15 +32,25 @@ packages = ["packages/zariya_common", "pipelines"]
 default-groups = ["dev", "notebooks"]
 
 [tool.pytest.ini_options]
-testpaths = ["pipelines/tests", "packages/zariya_common/tests", "backend/django_core/tests"]
+testpaths = ["pipelines/tests", "packages/zariya_common/tests", "backend/django_core/tests", "backend/fastapi_ml/tests"]
 addopts = "-ra"
-pythonpath = ["backend/django_core"]
+pythonpath = ["backend/django_core", "backend/fastapi_ml"]
 DJANGO_SETTINGS_MODULE = "config.settings_test"
 
 [dependency-groups]
+api = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "uvicorn>=0.32",
+]
 dev = [
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
+]
+ml = [
+    "scikit-learn>=1.5",
+    "statsmodels>=0.14",
+    "xgboost>=3",
 ]
 notebooks = [
     "ipykernel>=7.4.0",

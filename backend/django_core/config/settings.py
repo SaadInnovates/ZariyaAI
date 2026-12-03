@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.ingestion",
     "apps.analytics",
     "apps.weather",
+    "apps.forecasts",
     "rest_framework",
 ]
 
@@ -130,3 +131,11 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"anon": "120/minute"},
     "COERCE_DECIMAL_TO_STRING": False,
 }
+
+# FastAPI ML service (internal HTTP, ARCHITECTURE §5.2/5.3). Django calls it only from `regenerate_forecasts` and
+# the health check; pages read stored forecasts, so they keep working while it is down.
+# `localhost` can hang on Windows (IPv6 first, the service listens on IPv4), so it is pinned to 127.0.0.1.
+ML_SERVICE_URL = os.environ.get("FASTAPI_ML_BASE_URL", "http://127.0.0.1:8001").rstrip("/").replace("://localhost", "://127.0.0.1")
+ML_INTERNAL_TOKEN = os.environ.get("FASTAPI_ML_INTERNAL_TOKEN", "")
+ML_TIMEOUT_SECONDS = float(os.environ.get("FASTAPI_ML_TIMEOUT_SECONDS", "10"))
+ZARIYA_MODEL_DIR = os.environ.get("ZARIYA_MODEL_DIR", "")

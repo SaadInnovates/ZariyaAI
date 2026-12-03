@@ -48,16 +48,18 @@ uv run pytest
 # Subsets
 uv run pytest pipelines
 uv run pytest backend/django_core/tests
-# Frontend (Sprint 5)
-cd frontend; npm test
+uv run pytest backend/fastapi_ml/tests          # FastAPI ML service (needs: uv sync --group api --group ml)
+# Frontend (verified 2026-12-03): Vitest + Testing Library + MSW (mocked API, test-only fixtures)
+cd frontend; npm install; npm test; npm run lint; npm run build
 # End-to-end (Sprint 7)
 docker compose up -d; cd frontend; npx playwright test
 ```
 
 ## 5. CI (P1)
 
-GitHub Actions workflow: lint + Python tests (with a Postgres service container) + frontend tests on push/PR.
-Added in Sprint 7 if a GitHub remote exists.
+`.github/workflows/ci.yml` on every push/PR: Python tests on a throw-away PostgreSQL container (groups dev + api + ml;
+torch is not installed there, so the GRU tests are skipped in CI and run locally), and a `frontend` job (lint, Vitest,
+type-check + build).
 
 ## 6. Definition of done (per feature)
 
