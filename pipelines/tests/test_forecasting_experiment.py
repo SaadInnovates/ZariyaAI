@@ -34,7 +34,7 @@ class FakeS3:
         return {"Body": io.BytesIO(self.store[(Bucket, Key)])}
 
 
-def write_snapshot(root, snap_id="2024-12-26_abcd1234"):
+def write_snapshot(root, snap_id="2024-12-26_abcd1234", as_of="2024-12-26"):
     wide = synthetic_wide()
     d = root / snap_id
     d.mkdir(parents=True)
@@ -49,7 +49,7 @@ def write_snapshot(root, snap_id="2024-12-26_abcd1234"):
                   "precipitation_mm": 0.0}).to_parquet(d / "weather_daily.parquet", index=False)
     (d / "series.json").write_text(json.dumps([{"series": "tomato|lahore_amis", "passes": True, "reason": "ok"}]))
     files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(d.iterdir())}
-    (d / "manifest.json").write_text(json.dumps({"snapshot_id": snap_id, "files_sha256": files}))
+    (d / "manifest.json").write_text(json.dumps({"snapshot_id": snap_id, "as_of": as_of, "files_sha256": files}))
     return d
 
 
@@ -123,6 +123,8 @@ def test_read_snapshot(tmp_path):
     assert list(snap.wide.columns) == ["tomato|lahore_amis", "wheat|multan_amis"]
     assert snap.wide.index.freqstr == "W-WED" and snap.wide.iloc[10:13, 0].isna().all()
     assert ("lahore", "temp_mean_c") in snap.wweather.columns and snap.gate.passes.all()
+    cut = read_snapshot(write_snapshot(tmp_path / "b", as_of="2024-12-23"))       # Monday: week of 25 Dec still running
+    assert cut.wide.index[-1] == pd.Timestamp("2024-12-18")
 
 
 def test_stored_predictions_align_back_to_frame(tmp_path):

@@ -129,49 +129,35 @@ pages keep showing the last good forecasts. The scheduler runs it daily at 20:00
 
 ## 7. Training the forecasting models on Google Colab (Sprint 4, ADR-0014)
 
-Colab never touches the database. Data goes in as a verified snapshot through the PRIVATE bucket, and results come
-back the same way. Notebooks: `notebooks/machine_learning/01 … 05` (each has an "Open in Colab" link at the top).
+Colab never touches the database: data goes in as a verified snapshot and results come back through the PRIVATE
+bucket. Claude can do steps 1, 2 and 4 from this PC; only step 3 happens in your browser.
 
-**Step 1 — push the code** (Colab clones it from GitHub): push the branch from your own terminal. Until it is merged
-into `main`, set `BRANCH = "sprint-4"` in the first cell of each notebook.
-
-**Step 2 — make the dataset snapshot** (on the PC, reads Supabase, about 1 minute):
+**1. Dataset snapshot** (reads Supabase, ~1 minute) and upload as `latest`:
 ```
 uv run python backend/django_core/manage.py export_ml_dataset
-```
-It prints `SNAPSHOT_ID=<id>`. Upload it (replace `<id>`; the second line makes it `latest`):
-```
 uv run python scripts/cloud_results.py upload <id> --prefix exports/ml --paths data/ml_snapshots/<id>
 uv run python scripts/cloud_results.py upload latest --prefix exports/ml --paths data/ml_snapshots/<id>
 ```
-(Once the code is on `main`, the GitHub workflow "ML - dataset snapshot for Colab" does the same.)
+(`<id>` = the `SNAPSHOT_ID=` line. Once the code is on `main`, the workflow "ML - dataset snapshot for Colab" does it.)
 
-**Step 3 — Colab Secrets, once:** in Colab click the key icon (left bar) and add `RAW_S3_ENDPOINT`, `RAW_S3_REGION`,
-`RAW_S3_BUCKET`, `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` with the values from your `.env`; switch
-*Notebook access* on for each notebook.
+**2. Code on GitHub** — Colab clones the branch named in the first cell (`BRANCH`; `sprint-4` until merged).
 
-**Step 4 — run the notebooks in order**, each with *Runtime → Run all*. If the first cell restarts the runtime
-(it installs a newer pandas), run all again. Tip: first run each with `QUICK = True` (a 1-minute smoke test), then
-with `QUICK = False`.
+**3. In Colab — one notebook:** open
+`https://colab.research.google.com/github/SaadInnovates/ZariyaAI/blob/sprint-4/notebooks/machine_learning/00_run_all_on_colab.ipynb`
+- *Runtime → Change runtime type → T4 GPU*
+- once: Colab Secrets (key icon) `RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`, `RAW_S3_ACCESS_KEY_ID`,
+  `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON
+- set `BRANCH = "sprint-4"` in the first cell, then *Runtime → Run all* (if it restarts for the new pandas: Run all again)
 
-| Notebook | Runtime type | Time (full run, approx.) |
-|---|---|---|
-| 01_dataset_and_baselines | CPU | < 1 min |
-| 02_arima_baseline | CPU | 5–15 min |
-| 03_xgboost_global | CPU | 10–25 min |
-| 04_gru_lstm_global | **T4 GPU** (*Runtime → Change runtime type*) | 10–20 min |
-| 05_model_comparison_and_selection | CPU | 2–10 min |
+It runs notebooks 01 → 05 (about 30–60 min), prints `ALL DONE`, and uploads every executed notebook and the
+promoted model to `exports/ml_runs/<snapshot id>/`. Notebooks 01–05 can also be opened and run one by one.
 
-Each notebook uploads its results to `exports/ml_runs/<snapshot id>/<notebook>.tar.gz`. Notebook 05 promotes a
-model only if it passes the gate, and then also uploads `models.tar.gz`.
-
-**Step 5 — bring the results to the PC** (for review, and the model for the app). Replace `<id>`:
+**4. Back on the PC — one command** (downloads the model and executed notebooks, syncs the registry, starts the ML
+service for a moment and regenerates all forecasts):
 ```
-uv run python scripts/cloud_results.py list --prefix exports/ml_runs
-uv run python scripts/cloud_results.py download 05_model_comparison_and_selection --prefix exports/ml_runs/<id>
-uv run python scripts/cloud_results.py download models --prefix exports/ml_runs/<id>
-uv run python backend/django_core/manage.py sync_model_registry
-uv run python backend/django_core/manage.py regenerate_forecasts
+uv run python scripts/publish_model.py
 ```
-Also download the executed notebooks from Colab (*File → Download → .ipynb*) and share them for review. Do not
-commit executed ML notebooks, `data/ml_snapshots/` or `artifacts/models/` (rule 10).
+Do not commit executed ML notebooks, `data/ml_snapshots/` or `artifacts/models/` (rule 10).
+
+Smoke test without Colab: `ZARIYA_ML_QUICK=1` (or `QUICK = True`) runs the same pipeline on the last 3 folds with
+tiny models in ~2 minutes; it never promotes a model.

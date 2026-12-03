@@ -139,7 +139,7 @@ class Snapshot:
     id: str
     manifest: dict
     weekly: pd.DataFrame            # long weekly panel (all AMIS markets of the in-scope commodities)
-    wide: pd.DataFrame              # week_end x in-scope series id (the 21 series that have any data)
+    wide: pd.DataFrame              # week_end x in-scope series id, complete weeks only (week_end <= as_of)
     weather_daily: pd.DataFrame
     wweather: pd.DataFrame          # weekly weather per city (weekly_weather)
     gate: pd.DataFrame              # serving-gate status as of the snapshot date
@@ -154,7 +154,8 @@ def read_snapshot(directory) -> Snapshot:
     weekly = pd.read_parquet(d / "weekly.parquet")
     weekly["week_end"] = pd.to_datetime(weekly["week_end"]).astype("datetime64[ns]")
     full = to_wide(weekly)
-    wide = full[scope_series(list(full.columns))]
+    # only weeks that had ended on the snapshot date: a running week is a partial mean (same cut as serving)
+    wide = full[scope_series(list(full.columns))].loc[:pd.Timestamp(manifest["as_of"])]
     daily = pd.read_parquet(d / "weather_daily.parquet")
     wweather = weekly_weather(daily) if len(daily) else None
     gate = pd.DataFrame(json.loads((d / "series.json").read_text(encoding="utf-8")))

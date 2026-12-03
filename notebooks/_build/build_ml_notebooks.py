@@ -44,6 +44,7 @@ if "google.colab" in sys.modules:
     os.chdir(REPO)
     sys.path[:0] = [REPO, f"{{REPO}}/packages"]
 QUICK = QUICK or os.environ.get("ZARIYA_ML_QUICK") == "1"
+SNAPSHOT = os.environ.get("ZARIYA_ML_SNAPSHOT") or SNAPSHOT     # set by scripts/train_models.py
 
 from zariya_common.utilities import colab
 print(colab.ensure_runtime())          # restarts Colab once if an old pandas was already loaded
@@ -119,6 +120,56 @@ compared with the naive baseline on the same pairs, weeks without AMIS prices st
 
 
 NB = {}
+
+# ================================================================================================ 00
+NB["00_run_all_on_colab"] = [
+    ("md", f"""
+# 00 — Run the whole ML pipeline (one click)
+
+{colab_badge("00_run_all_on_colab")}
+
+Runs notebooks **01 → 05** one after another on the newest dataset snapshot, then uploads every executed notebook
+to the private bucket (`exports/ml_runs/<snapshot>/notebook_runs.tar.gz`) so it can be reviewed without downloading
+anything by hand. Stops at the first notebook that fails.
+
+**Before *Run all*:**
+1. *Runtime → Change runtime type → **T4 GPU*** (for the GRU/LSTM in notebook 04).
+2. Once only: Colab Secrets (key icon, left bar) `RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`,
+   `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON.
+
+Then *Runtime → Run all*. If the first cell restarts the runtime (new pandas), *Run all* once more.
+Full run: about 30–60 minutes. `QUICK = True` = 2-minute smoke test (never promotes a model).
+"""),
+    ("code", SETUP),
+    ("code", """
+import time
+from zariya_common.config.settings import REPO_ROOT
+REPO_DIR = str(REPO_ROOT)
+os.environ["PYTHONPATH"] = os.pathsep.join([REPO_DIR, os.path.join(REPO_DIR, "packages")])   # child kernels import the repo
+os.environ["ZARIYA_ML_QUICK"] = "1" if QUICK else "0"
+snap_dir = colab.fetch_snapshot(SNAPSHOT)
+os.environ["ZARIYA_ML_SNAPSHOT"] = snap_dir.name
+print("snapshot:", snap_dir.name, "| QUICK =", QUICK)
+
+STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
+         "05_model_comparison_and_selection"]
+status = {}
+for nb in STEPS:
+    t0 = time.time()
+    r = subprocess.run([sys.executable, "scripts/run_notebook.py", f"notebooks/machine_learning/{nb}.ipynb",
+                        "--timeout", "7200"], capture_output=True, text=True, cwd=REPO_DIR)
+    status[nb] = {"ok": r.returncode == 0, "minutes": round((time.time() - t0) / 60, 1)}
+    print(f"{nb}: {'OK' if r.returncode == 0 else 'FAILED'} in {status[nb]['minutes']} min")
+    if r.returncode != 0:
+        print(r.stdout[-1500:]); print(r.stderr[-3000:])
+        break
+"""),
+    ("code", """
+colab.upload_results(snap_dir.name, "notebook_runs", [REPO_ROOT / "artifacts" / "notebook_runs"])
+import json; print(json.dumps(status, indent=2))
+print("ALL DONE" if len(status) == len(STEPS) and all(v["ok"] for v in status.values()) else "NOT COMPLETE - see the error above")
+"""),
+]
 
 # ================================================================================================ 01
 NB["01_dataset_and_baselines"] = [
