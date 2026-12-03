@@ -147,7 +147,7 @@ uv run python scripts/cloud_results.py upload latest --prefix exports/ml --paths
 - *Runtime → Change runtime type → T4 GPU*
 - once: Colab Secrets (key icon) `RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`, `RAW_S3_ACCESS_KEY_ID`,
   `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON
-- set `BRANCH = "sprint-4"` in the first cell, then *Runtime → Run all* (if it restarts for the new pandas: Run all again)
+- *Runtime → Run all* (the first cell uses `BRANCH = "sprint-4"`; switch it to `main` after the merge) (if it restarts for the new pandas: Run all again)
 
 It runs notebooks 01 → 05 (about 30–60 min), prints `ALL DONE`, and uploads every executed notebook and the
 promoted model to `exports/ml_runs/<snapshot id>/`. Notebooks 01–05 can also be opened and run one by one.

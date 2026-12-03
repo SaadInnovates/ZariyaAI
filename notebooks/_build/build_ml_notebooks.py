@@ -31,7 +31,7 @@ def colab_badge(name: str) -> str:
 
 SETUP = f'''
 # ---- Settings for this run --------------------------------------------------------------------------
-BRANCH = "main"          # git branch with the code (use "sprint-4" until it is merged into main)
+BRANCH = "sprint-4"      # git branch with the code (switch to "main" after sprint-4 is merged)
 SNAPSHOT = "latest"      # dataset snapshot id from ml-dataset.yml, or "latest"
 QUICK = False            # True = small smoke run (few folds, tiny models) to test the notebook end to end
 # ------------------------------------------------------------------------------------------------------
