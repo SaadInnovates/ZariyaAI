@@ -163,6 +163,34 @@ def results_key(snapshot_id: str, name: str) -> str:
     return f"{RESULTS_PREFIX}/{snapshot_id}/{name}.tar.gz"
 
 
+def results_tag(notebook: str, quick: bool) -> str:
+    """QUICK smoke runs are stored apart from full runs, so they never count as (or overwrite) real results."""
+    return f"{notebook}-quick" if quick else notebook
+
+
+def results_exist(snapshot_id: str, name: str, client=None) -> bool:
+    """True if exports/ml_runs/<snapshot id>/<name>.tar.gz is in the bucket (False without bucket keys)."""
+    if client is None:
+        try:
+            client = s3_client()
+        except SnapshotError:
+            return False
+    s3, bucket = client
+    try:
+        s3.head_object(Bucket=bucket, Key=results_key(snapshot_id, name))
+        return True
+    except Exception:                                  # botocore ClientError 404 / 403
+        return False
+
+
+def list_results(snapshot_id: str, client=None) -> list[str]:
+    """Names of the result archives stored for a snapshot."""
+    s3, bucket = client or s3_client()
+    prefix = f"{RESULTS_PREFIX}/{snapshot_id}/"
+    objs = s3.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", [])
+    return sorted(o["Key"][len(prefix):].removesuffix(".tar.gz") for o in objs if o["Key"].endswith(".tar.gz"))
+
+
 def upload_results(snapshot_id: str, name: str, paths: list[Path | str], client=None) -> str | None:
     """Pack repo-relative `paths` (files or folders) into exports/ml_runs/<snapshot id>/<name>.tar.gz.
     Without bucket keys (local run) nothing is uploaded: the files are already on this machine."""

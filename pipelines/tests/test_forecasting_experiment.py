@@ -33,6 +33,14 @@ class FakeS3:
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.store[(Bucket, Key)])}
 
+    def head_object(self, Bucket, Key):
+        if (Bucket, Key) not in self.store:
+            raise KeyError(Key)
+        return {}
+
+    def list_objects_v2(self, Bucket, Prefix):
+        return {"Contents": [{"Key": k} for b, k in sorted(self.store) if b == Bucket and k.startswith(Prefix)]}
+
 
 def write_snapshot(root, snap_id="2024-12-26_abcd1234", as_of="2024-12-26"):
     wide = synthetic_wide()
@@ -115,6 +123,18 @@ def test_results_round_trip(repo):
     (out / "metrics.csv").unlink()
     names = colab.download_results("snap", "01_dataset_and_baselines", client=(s3, "b"))
     assert names == ["artifacts/ml/snap/01/metrics.csv"] and (out / "metrics.csv").exists()
+
+
+def test_resume_bookkeeping(repo):
+    s3 = FakeS3()
+    tag = colab.results_tag("02_arima_baseline", quick=False)
+    assert colab.results_tag("02_arima_baseline", quick=True) == "02_arima_baseline-quick"
+    assert not colab.results_exist("snap", tag, client=(s3, "b"))
+    colab.upload_results("snap", tag, [], client=(s3, "b"))
+    colab.upload_results("snap", "executed-" + tag, [], client=(s3, "b"))
+    assert colab.results_exist("snap", tag, client=(s3, "b"))
+    assert not colab.results_exist("snap", tag + "-quick", client=(s3, "b"))      # a quick run never counts
+    assert colab.list_results("snap", client=(s3, "b")) == ["02_arima_baseline", "executed-02_arima_baseline"]
 
 
 # ------------------------------------------------------------------------------------------------- experiment

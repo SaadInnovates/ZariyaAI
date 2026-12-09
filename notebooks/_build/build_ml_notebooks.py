@@ -76,7 +76,8 @@ print("Run id:", ctx.run_id, "| started", ctx.started_at.astimezone(PKT).strftim
 print(json.dumps(environment_info(("pandas", "numpy", "pyarrow"{extra_packages})), indent=2))
 
 snap = read_snapshot(colab.fetch_snapshot(SNAPSHOT))
-OUTDIR = X.results_dir(settings.artifacts_dir, snap.id, "{notebook}")
+TAG = colab.results_tag("{notebook}", QUICK)          # QUICK results are kept apart from full runs
+OUTDIR = X.results_dir(settings.artifacts_dir, snap.id, TAG)
 wide, wweather = snap.wide, snap.wweather
 print("snapshot", snap.id, "| as of", snap.manifest["as_of"], "| code", snap.manifest.get("code_commit"))
 print(f"weekly panel: {{wide.shape[1]}} in-scope series x {{len(wide)}} weeks ({{wide.index[0].date()}} -> {{wide.index[-1].date()}})")
@@ -93,7 +94,8 @@ summary = {summary_expr}
 summary.update({{"snapshot_id": snap.id, "quick": QUICK, "results_dir": str(OUTDIR)}})
 write_summary(ctx, summary)
 print(json.dumps(summary, indent=2, default=str))
-colab.upload_results(snap.id, "{notebook}", [OUTDIR, ctx.run_dir])
+(OUTDIR / "DONE.json").write_text(json.dumps({{"run_id": ctx.run_id, "quick": QUICK}}), encoding="utf-8")
+colab.upload_results(snap.id, TAG, [OUTDIR, ctx.run_dir])
 '''
 
 
@@ -128,9 +130,12 @@ NB["00_run_all_on_colab"] = [
 
 {colab_badge("00_run_all_on_colab")}
 
-Runs notebooks **01 → 05** one after another on the newest dataset snapshot, then uploads every executed notebook
-to the private bucket (`exports/ml_runs/<snapshot>/notebook_runs.tar.gz`) so it can be reviewed without downloading
-anything by hand. Stops at the first notebook that fails.
+Runs notebooks **01 → 05** one after another on the newest dataset snapshot. After each notebook its results and
+its executed copy (all cell outputs) go to the private bucket (`exports/ml_runs/<snapshot>/`), so they can be
+reviewed without downloading anything by hand. Stops at the first notebook that fails.
+
+**Resume:** if Colab disconnects, just open this notebook again and *Run all* — notebooks already finished for this
+snapshot are skipped (`FORCE = True` in the second code cell runs everything again).
 
 **Before *Run all*:**
 1. *Runtime → Change runtime type → **T4 GPU*** (for the GRU/LSTM in notebook 04).
@@ -151,21 +156,31 @@ snap_dir = colab.fetch_snapshot(SNAPSHOT)
 os.environ["ZARIYA_ML_SNAPSHOT"] = snap_dir.name
 print("snapshot:", snap_dir.name, "| QUICK =", QUICK)
 
+FORCE = False     # True = run every notebook again, even those already finished for this snapshot
+
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
          "05_model_comparison_and_selection"]
+from zariya_common.config.settings import get_settings
+RESULTS = get_settings().artifacts_dir / "ml" / snap_dir.name
 status = {}
 for nb in STEPS:
+    tag = colab.results_tag(nb, QUICK)
+    if not FORCE and ((RESULTS / tag / "DONE.json").exists() or colab.results_exist(snap_dir.name, tag)):
+        status[nb] = {"ok": True, "skipped": "already finished for this snapshot"}
+        print(f"{nb}: already finished - skipped (resume)")
+        continue
     t0 = time.time()
     r = subprocess.run([sys.executable, "scripts/run_notebook.py", f"notebooks/machine_learning/{nb}.ipynb",
                         "--timeout", "7200"], capture_output=True, text=True, cwd=REPO_DIR)
     status[nb] = {"ok": r.returncode == 0, "minutes": round((time.time() - t0) / 60, 1)}
     print(f"{nb}: {'OK' if r.returncode == 0 else 'FAILED'} in {status[nb]['minutes']} min")
+    # the executed copy (all cell outputs) goes up right away, so a disconnect later loses nothing
+    colab.upload_results(snap_dir.name, f"executed-{tag}", [REPO_ROOT / "artifacts" / "notebook_runs" / nb])
     if r.returncode != 0:
         print(r.stdout[-1500:]); print(r.stderr[-3000:])
         break
 """),
     ("code", """
-colab.upload_results(snap_dir.name, "notebook_runs", [REPO_ROOT / "artifacts" / "notebook_runs"])
 import json; print(json.dumps(status, indent=2))
 print("ALL DONE" if len(status) == len(STEPS) and all(v["ok"] for v in status.values()) else "NOT COMPLETE - see the error above")
 """),
@@ -423,10 +438,11 @@ STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}
 for nb in STEPS:
-    path = settings.artifacts_dir / "ml" / snap.id / nb / "predictions.parquet"
+    tag = colab.results_tag(nb, QUICK)
+    path = settings.artifacts_dir / "ml" / snap.id / tag / "predictions.parquet"
     if not path.exists():
         try:
-            colab.download_results(snap.id, nb)
+            colab.download_results(snap.id, tag)
         except Exception as e:                    # not run yet for this snapshot
             print(f"{nb}: no results for snapshot {snap.id} ({type(e).__name__})")
     if path.exists():

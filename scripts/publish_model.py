@@ -51,14 +51,10 @@ def main() -> int:
     colab.load_secrets()
     snap = sys.argv[1] if len(sys.argv) > 1 else newest_with_models()
     print("snapshot:", snap)
-    for name in ("models", "notebook_runs"):
-        try:
-            files = colab.download_results(snap, name)
-            print(f"downloaded {name}: {len(files)} files")
-        except Exception as e:                       # notebook_runs is optional
-            if name == "models":
-                raise
-            print(f"{name}: not available ({type(e).__name__})")
+    names = ["models"] + [n for n in colab.list_results(snap) if n.startswith("executed-") or n == "notebook_runs"]
+    for name in names:
+        files = colab.download_results(snap, name)
+        print(f"downloaded {name}: {len(files)} files")
     subprocess.run([*MANAGE, "sync_model_registry"], check=True, cwd=ROOT)
 
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
