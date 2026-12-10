@@ -51,17 +51,28 @@ def main() -> int:
     colab.load_secrets()
     snap = sys.argv[1] if len(sys.argv) > 1 else newest_with_models()
     print("snapshot:", snap)
-    names = ["models"] + [n for n in colab.list_results(snap) if n.startswith("executed-") or n == "notebook_runs"]
+    names = ["models"] + [n for n in colab.list_results(snap)
+                          if (n.startswith("executed-") and not n.endswith("-quick")) or n == "notebook_runs"]
     for name in names:
         files = colab.download_results(snap, name)
         print(f"downloaded {name}: {len(files)} files")
     subprocess.run([*MANAGE, "sync_model_registry"], check=True, cwd=ROOT)
 
+    # load the production model once here: a pretrained (foundation) model downloads its weights on first load,
+    # which can take minutes - after this the ML service starts from the local cache
+    from pipelines.forecasting.inference import load_forecaster
+    from zariya_common.config.settings import get_settings
+
+    t0 = time.time()
+    fc = load_forecaster(Path(os.environ.get("ZARIYA_MODEL_DIR") or get_settings().artifacts_dir / "models"))
+    print(f"production model ready: {fc and fc.metadata['name']} ({time.time() - t0:.0f} s)")
+    del fc
+
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     ml = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:create_app_from_env", "--factory",
                            "--app-dir", "backend/fastapi_ml", "--port", str(PORT)], cwd=ROOT, env=env)
     try:
-        if not wait_healthy():
+        if not wait_healthy(timeout=300):
             print("ML service did not start; forecasts not regenerated", file=sys.stderr)
             return 1
         subprocess.run([*MANAGE, "regenerate_forecasts"], check=True, cwd=ROOT)

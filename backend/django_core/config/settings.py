@@ -82,7 +82,9 @@ if os.environ.get("POSTGRES_HOST"):
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "HOST": os.environ["POSTGRES_HOST"],
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
+        # 0 = close after each request. `runserver` starts a thread per request, so persistent connections leak
+        # there and fill Supabase's session pooler (15 clients). Raise via env only under a real app server.
+        "CONN_MAX_AGE": int(os.environ.get("POSTGRES_CONN_MAX_AGE", "0")),
         "OPTIONS": {"connect_timeout": int(os.environ.get("POSTGRES_CONNECT_TIMEOUT", "10")),
                     # Supabase / managed Postgres require TLS: POSTGRES_SSLMODE=require
                     **({"sslmode": os.environ["POSTGRES_SSLMODE"]} if os.environ.get("POSTGRES_SSLMODE") else {})},

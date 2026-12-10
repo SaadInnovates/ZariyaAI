@@ -69,3 +69,4 @@ there, and the GRU/LSTM need a GPU to finish in minutes. The owner chose Google 
   also works on a fresh Colab machine (fixes the limitation above for same-snapshot reruns).
 - **Serving cost if a foundation model wins:** the ML service then needs `torch` + `chronos-forecasting` /
   `timesfm` (the `dl` group) and downloads the weights once (~0.1–0.9 GB). To be sized in Sprint 7 (deployment).
+- **Result 2026-12-10:** `chronos3_small` (Chronos-3 small, revision `807c0396`) promoted with MASE 0.593 / 0.553 / 0.703 at h = 1 / 2 / 4 vs 0.991 / 0.969 / 0.946 for `xgb_from2008`, on the same pairs. Caveat: we cannot inspect Chronos-3's pretraining corpus; the gain is stable across 2023–2026 incl. the latest months, which argues against memorised AMIS prices. Follow-ups: serve the 80 % range; per-series fallback to naive where the model is worse (basmati / IRRI Faisalabad, basmati Lahore).
