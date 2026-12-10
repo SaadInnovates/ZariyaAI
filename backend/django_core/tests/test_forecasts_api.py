@@ -73,7 +73,8 @@ def test_before_any_run_the_page_says_so(client, data):  # noqa: F811
     assert body["reason"] == "no forecast has been generated yet" and body["last_observation_date"] == "2026-11-30"
 
 
-def test_regenerate_stores_served_unavailable_and_failed(client, data):  # noqa: F811
+def test_regenerate_stores_served_unavailable_and_failed(client, data, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))       # week ending 12-02 still running
     run = F.regenerate_forecasts(FakeML())
     assert run.status == "partial" and (run.n_served, run.n_failed, run.n_unavailable) == (1, 1, 19)
     assert "tomato|multan_amis: model_error" in run.error_summary
@@ -95,10 +96,13 @@ def test_regenerate_stores_served_unavailable_and_failed(client, data):  # noqa:
     assert len(ov["series"]) == 21 and ov["last_run"]["status"] == "partial"
 
 
-def test_stale_forecast_is_flagged(client, data):  # noqa: F811
-    F.regenerate_forecasts(FakeML(based_on=date(2026, 11, 23)))           # newer prices (11-30) exist
-    fc = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
-    assert "stale_forecast" in fc["warnings"]
+def test_stale_forecast_is_flagged(client, data, monkeypatch):  # noqa: F811
+    F.regenerate_forecasts(FakeML())                                      # origin week 11-25; a price on 11-30 exists
+    get = lambda: client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))       # 11-30 is in the running week: not stale
+    assert "stale_forecast" not in get()["warnings"]
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 3))       # week ending 12-02 complete: newer data
+    assert "stale_forecast" in get()["warnings"]
 
 
 def test_ml_down_keeps_the_last_good_forecast(client, data):  # noqa: F811

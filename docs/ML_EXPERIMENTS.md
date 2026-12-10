@@ -1,7 +1,7 @@
 # ML Experiments — Plan & Log
 
-Status: **Problem fixed by data (Sprint 3, ADR-0012); no model trained yet.** The results section stays empty until
-Sprint 4 notebooks are executed and reviewed.
+Status (2026-12-10): **Sprint 4 run on snapshot `2026-12-04_be016995`; production = `xgb_from2008`.** The pretrained
+Chronos-3 result of 2026-12-10 was invalid (look-ahead through cross-learning, §7) and is being re-run on Colab.
 
 ## 0. Data facts from notebook 05 (run `20261130T172611Z`) — the problem Sprint 4 solves
 
@@ -41,6 +41,9 @@ Sprint 4 notebooks are executed and reviewed.
    4/8/12 weeks per city) on the same walk-forward folds; kept only if the error improves.
 6. Every model is compared with the naive and seasonal-naive baselines on identical folds.
 7. Tests assert that no feature row uses a timestamp later than its forecast origin.
+8. Pretrained (foundation) models: one predictor call per origin and no information sharing between series
+   (`cross_learning=False`); the context ends at the last observation at or before the origin (tests in
+   `test_forecasting_foundation.py`). Added 2026-12-10 after the leak in §7.
 
 ## 3. Metrics
 
@@ -49,7 +52,7 @@ Sprint 4 notebooks are executed and reviewed.
 | MAE | Error in PKR — easy to interpret |
 | RMSE | Penalises large misses |
 | sMAPE | Scale-free comparison across commodities (careful near zero) |
-| MASE | Scale-free, relative to the seasonal-naive baseline (< 1 means better than baseline) |
+| MASE | Scale-free: MAE relative to the **naive (last value)** forecast on the same pairs (< 1 = better than naive; ADR-0012 §6). Seasonal naive is reported as a reference |
 | Interval coverage (P1) | Share of actuals inside prediction intervals vs nominal level |
 
 Reported per model × horizon × series group, with actual-vs-predicted plots. No accuracy claims beyond what the
@@ -89,4 +92,11 @@ metrics show; never "100% accurate".
 
 | Date | Notebook | Data snapshot | Model | Horizons | Key metrics | Evidence | Notes |
 |---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | No experiments run yet |
+| 2026-12-04 | 01 | `2026-12-04_be016995` | naive, seasonal naive, MA4 | 1–12 | naive MAE (PKR/kg) h1 5.52, h2 9.09, h4 13.61; MASE vs naive on their own pairs: seasonal naive 7.31 / 4.43 / 2.94, MA4 1.68 / 1.31 / 1.17 (h1 / h2 / h4) | run `20261203T192118Z` (Colab) | 20 series with data, 52 folds, 15 / 21 pass the serving gate; last-year prices are a very weak baseline here |
+| 2026-12-09 | 02 | same | ARIMA(1,1,1) + Fourier | 1–12 | MASE 0.989 / 1.011 / 1.028 | `20261209T091122Z` | fails gate (h2, h4) |
+| 2026-12-09 | 03 | same | XGBoost: `xgb` / `xgb_weather` / `xgb_from2008` | 1–12 | 0.980 / 1.001 / 1.009; 0.975 / 1.015 / 1.033; **0.991 / 0.968 / 0.946** | `20261209T092013Z` | weather anomalies did not help (ADR-0013 ablation: not kept); 2008–2018 history helped (ADR-0012 §4) |
+| 2026-12-09 | 04 | same | GRU, LSTM (global, T4 GPU, 60 epochs) | 1–12 | GRU 1.098 / 1.074 / 1.065; LSTM 1.107 / 1.059 / 1.045 | `20261209T093510Z` | trained and evaluated (Sprint 4 DL criterion); worse than naive - short, noisy weekly series |
+| 2026-12-09 | 05 | same | selection | 1, 2, 4 | `xgb_from2008` only gate pass; 95 % bootstrap (origin weeks) of MAE / naive MAE: h1 0.991 [0.961, 1.024], h2 0.968 [0.935, 1.004], h4 0.946 [0.902, 0.992] | `20261209T093812Z` | **promoted** - small gain, significant only at h4 |
+| 2026-12-10 | 04c | same | TimesFM 2.5 (zero-shot) | 1–12 | 0.963 / 0.944 / 0.912 | `20261210T080658Z` | valid (TimesFM forecasts each series on its own); passes the gate vs naive; to be re-compared in the 05 re-run |
+| 2026-12-10 | 04b | same | Chronos-3 mini / small, Chronos-2 (zero-shot) | 1–12 | ~~small 0.593 / 0.553 / 0.703~~ | `20261210T080346Z` (moved to `exports/ml_runs_superseded/`) | **INVALID - look-ahead.** Chronos-3 forecasts all series of a batch jointly by default (`cross_learning=True`) and a batch held the 4 origins of a fold, so origin t could read weeks t+1..t+3. Chronos-2 (default off) and TimesFM (no such mode) show no such jump. Fixed (`cross_learning=False`, one origin per call); re-run pending |
+| 2026-12-10 | 05 | same | selection | 1, 2, 4 | promoted `chronos3_small` on the invalid 04b numbers | `20261210T080816Z` (superseded) | **rolled back** to `xgb_from2008` the same day (`production.json` `forced_reason`); forecasts regenerated (run 3) |

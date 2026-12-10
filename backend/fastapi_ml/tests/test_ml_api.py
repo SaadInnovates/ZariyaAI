@@ -83,6 +83,22 @@ def test_forecast_contract(api):
     assert body.model.family == "xgboost" and body.series.unit == "pkr_per_kg" and body.warnings == []
 
 
+class RunningWeekRepo(FakeRepo):
+    """Also has a price for today (Thursday): it lies in the running week, which the model does not see."""
+
+    def observations(self, commodities):
+        return pd.concat([super().observations(commodities),
+                          daily("tomato", "lahore_amis", "lahore", "2026-12-03", "2026-12-03", 60, 3)], ignore_index=True)
+
+
+def test_label_names_the_last_observation_the_model_used(model_dir):
+    api = client(RunningWeekRepo(), load_forecaster(model_dir))
+    body = ForecastResponse.model_validate(
+        api.post("/v1/forecast", json={"commodity": "tomato", "market": "lahore_amis"}, headers=H).json())
+    assert body.origin_week == date(2026, 12, 2)
+    assert body.based_on_last_observation_date == date(2026, 12, 2)     # not today's (unused) price of 2026-12-03
+
+
 def test_gate_refusal_has_reason_and_last_date(api):
     r = api.post("/v1/forecast", json={"commodity": "wheat", "market": "multan_amis"}, headers=H)
     assert r.status_code == 409

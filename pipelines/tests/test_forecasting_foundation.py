@@ -114,3 +114,31 @@ def test_promotion_compares_with_production_rescored_on_the_same_pairs(tmp_path)
     rescored = {h: {"mase": 0.95, "mae": 12.0} for h in ("1", "2", "4")}  # production on the SAME pairs
     assert registry.promote(tmp_path, "chronos3_mini", "v2", by="t", production_metrics=rescored).passed
     assert registry.production_pointer(tmp_path)["name"] == "chronos3_mini"
+
+
+def test_one_predictor_call_per_origin(monkeypatch):
+    """A model that shares information inside a batch (Chronos-3 cross-learning) must never get two origins at once."""
+    calls = []
+    real = F.forecast_many
+    monkeypatch.setattr(F, "forecast_many", lambda p, w, origins, *a, **k: calls.append(list(origins)) or real(p, w, origins, *a, **k))
+    wide = synthetic_wide()
+    folds = walk_forward(wide.index)[-2:]
+    F.walk_forward_foundation(wide, folds, LastValue())
+    assert calls and all(len(c) == 1 for c in calls)
+    assert len(calls) == sum(len(f.test_origins) for f in folds)
+
+
+def test_chronos_is_called_without_cross_learning(monkeypatch):
+    torch = pytest.importorskip("torch")
+    chronos = pytest.importorskip("chronos")
+    seen = {}
+
+    class FakePipe:
+        def predict_quantiles(self, inputs, prediction_length, quantile_levels, **kw):
+            seen.update(kw)
+            q = [torch.ones(1, prediction_length, len(quantile_levels)) for _ in inputs]
+            return q, None
+
+    monkeypatch.setattr(chronos.BaseChronosPipeline, "from_pretrained", classmethod(lambda cls, *a, **k: FakePipe()))
+    out = F.load_predictor("chronos3_small", "rev", device="cpu")([np.ones(10)], 3)
+    assert out.shape == (1, 3, len(F.QUANTILES)) and seen["cross_learning"] is False

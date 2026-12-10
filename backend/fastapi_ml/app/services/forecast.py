@@ -7,7 +7,7 @@ The weekly panel is built with the SAME code the notebooks and the analytics API
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Callable
 
@@ -28,6 +28,7 @@ class Panel:
     gate: dict[str, GateStatus]
     as_of: date
     loaded_at: float
+    last_used: dict[str, date] = field(default_factory=dict)   # last observation inside the complete weeks
 
 
 class ForecastService:
@@ -59,7 +60,11 @@ class ForecastService:
         wide = to_wide(weekly) if len(weekly) else pd.DataFrame()
         last_obs = {C.series_id(c, m): d.date() for (c, m), d in obs.groupby(["commodity", "market"]).price_date.max().items()}
         gate = {g.series: g for g in serving_gate(wide, last_obs, as_of)}
-        self._panel = Panel(wide, last_obs, gate, as_of, time.monotonic())
+        # the model only sees complete weeks: the label must name the last observation it actually used
+        complete = complete_weeks(wide, as_of).index if len(wide) else pd.DatetimeIndex([])
+        used = obs[obs.price_date <= complete[-1]] if len(complete) else obs.iloc[0:0]
+        last_used = {C.series_id(c, m): d.date() for (c, m), d in used.groupby(["commodity", "market"]).price_date.max().items()}
+        self._panel = Panel(wide, last_obs, gate, as_of, time.monotonic(), last_used)
         return self._panel
 
     def weekly_weather(self) -> pd.DataFrame:
@@ -100,7 +105,7 @@ class ForecastService:
             series=SeriesRef(commodity=req.commodity, market=req.market),
             model=self.model_ref(),
             origin_week=origin.date(),
-            based_on_last_observation_date=p.last_obs[sid],
+            based_on_last_observation_date=p.last_used.get(sid, p.last_obs[sid]),
             generated_at=datetime.now(timezone.utc),
             points=[ForecastPointOut(horizon=h, target_week=(origin + pd.Timedelta(weeks=h)).date(), yhat=round(v, 2))
                     for h, v in sorted(yhat.items())],

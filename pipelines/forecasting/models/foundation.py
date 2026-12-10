@@ -69,9 +69,12 @@ def load_predictor(name: str, revision: str | None = None, device: str | None = 
                                                    dtype=torch.float32)
 
         def predict(contexts: list[np.ndarray], steps: int) -> np.ndarray:
+            # cross_learning=False: Chronos-3 defaults to sharing information between all series of a batch. In a
+            # walk-forward batch that could leak later weeks; in serving it would make a forecast depend on which other
+            # series were requested with it. Every series is forecast on its own, exactly as the ML service does.
             q, _ = pipe.predict_quantiles([torch.tensor(c, dtype=torch.float32) for c in contexts],
                                           prediction_length=steps, quantile_levels=list(QUANTILES),
-                                          batch_size=batch_size)
+                                          batch_size=batch_size, cross_learning=False)
             # Chronos-2/3 return one (n_variates=1, steps, q) tensor per series
             return np.stack([np.asarray(t.float().cpu()).reshape(steps, len(QUANTILES)) for t in q])
 
@@ -140,10 +143,13 @@ def forecast_many(predictor: Predictor, wide: pd.DataFrame, origins: list[pd.Tim
 def walk_forward_foundation(wide: pd.DataFrame, folds: list[Fold], predictor: Predictor, horizons=C.EVALUATED_HORIZONS,
                             context_weeks: int = CONTEXT_WEEKS,
                             progress: Callable[[int, int], None] | None = None) -> pd.DataFrame:
-    """Zero-shot forecasts for every test origin of every fold (one batch per fold)."""
+    """Zero-shot forecasts for every test origin of every fold. One predictor call per ORIGIN, so a model that
+    shares information inside a batch can never see a week after the origin (second guard next to
+    cross_learning=False)."""
     parts = []
     for n, fold in enumerate(folds):
-        parts.append(forecast_many(predictor, wide, list(fold.test_origins), horizons, context_weeks))
+        for origin in fold.test_origins:
+            parts.append(forecast_many(predictor, wide, [origin], horizons, context_weeks))
         if progress:
             progress(n + 1, len(folds))
     return pd.concat(parts, ignore_index=True)

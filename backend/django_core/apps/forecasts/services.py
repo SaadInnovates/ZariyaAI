@@ -148,6 +148,11 @@ def _latest_obs(commodity: str, market: str) -> date | None:
             .aggregate(m=Max("price_date"))["m"])
 
 
+def _week_end(d: date) -> date:
+    """The W-WED week (ending Wednesday) that contains `d`. Prices of the running week are not used by the model."""
+    return d + timedelta(days=(2 - d.weekday()) % 7)
+
+
 def _forecast_block(status: SeriesForecastStatus) -> dict | None:
     run = status.last_success_run
     if run is None:
@@ -157,8 +162,8 @@ def _forecast_block(status: SeriesForecastStatus) -> dict | None:
         return None
     warnings = list(pts[0].warnings)
     latest = _latest_obs(status.commodity.code, status.market.code)
-    if latest and latest > pts[0].based_on_last_observation_date:
-        warnings.append("stale_forecast")       # newer prices exist than the ones this forecast was made from
+    if latest and pts[0].origin_week < _week_end(latest) <= today_pkt():
+        warnings.append("stale_forecast")       # a newer COMPLETE week of prices exists than the forecast's origin week
     if status.status == SeriesForecastStatus.Status.FAILED:
         warnings.append("last_run_failed")
     return {"generated_at": run.finished_at or run.started_at, "model": _model_out(run),
