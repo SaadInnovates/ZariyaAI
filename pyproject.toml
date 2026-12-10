@@ -10,6 +10,11 @@ dependencies = [
     "boto3>=1.35",
     "django>=5.2,<5.3",
     "djangorestframework>=3.16",
+    "langchain-core>=1.9.3",
+    "langchain-groq>=1.2.1",
+    "langchain-openai>=1.8.8",
+    "langgraph>=1.3.1",
+    "langsmith>=0.16.10",
     "lxml>=6.1.3",
     "openpyxl>=3.1.5",
     "pandas>=3.1.1",
@@ -26,13 +31,13 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # `packages/zariya_common` is installed as the top-level package `zariya_common`.
-packages = ["packages/zariya_common", "pipelines"]
+packages = ["packages/zariya_common", "pipelines", "ai"]
 
 [tool.uv]
 default-groups = ["dev", "notebooks"]
 
 [tool.pytest.ini_options]
-testpaths = ["pipelines/tests", "packages/zariya_common/tests", "backend/django_core/tests", "backend/fastapi_ml/tests"]
+testpaths = ["pipelines/tests", "packages/zariya_common/tests", "backend/django_core/tests", "backend/fastapi_ml/tests", "ai/tests"]
 addopts = "-ra"
 pythonpath = ["backend/django_core", "backend/fastapi_ml"]
 DJANGO_SETTINGS_MODULE = "config.settings_test"

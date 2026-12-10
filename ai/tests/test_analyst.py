@@ -1,0 +1,192 @@
+"""AI Market Analyst: deterministic nodes, tools, number verification, and the whole graph with fixture data and a
+scripted stub model (no network, no API key)."""
+
+from datetime import date
+
+import pytest
+
+from ai.graphs.analyst import Analyst
+from ai.nodes.answering import allowed_numbers, numbers_in, unverified
+from ai.nodes.understanding import detect_language, match_commodity, rules_understand
+from ai.schemas import ToolResult, Understanding
+from ai.tests.stub_llm import StubLLM
+from ai.tools.fixture_gateway import FixtureGateway
+from ai.tools.registry import period_range, run_tool
+
+CAT = FixtureGateway().catalog()
+
+
+# ------------------------------------------------------------------ understanding
+
+@pytest.mark.parametrize("q, lang", [("Tomato price in Lahore", "en"), ("لاہور میں ٹماٹر کی قیمت", "ur"),
+                                     ("Aloo ka rate Lahore mein?", "en")])
+def test_language_detection(q, lang):
+    assert detect_language(q) == lang
+
+
+@pytest.mark.parametrize("q, intents, commodity, cities", [
+    ("What is the latest wholesale price of tomato in Lahore?", ["latest_price"], "tomato", ["lahore"]),
+    ("لاہور میں ٹماٹر کی تازہ ترین قیمت کیا ہے؟", ["latest_price"], "ٹماٹر", ["لاہور"]),
+    ("Onion prices in Multan last month", ["history"], "onion", ["multan"]),
+    ("Average potato price in Faisalabad over the last 4 weeks", ["statistics"], "potato", ["faisalabad"]),
+    ("Compare tomato prices in Lahore, Faisalabad and Multan", ["compare_markets"], "tomato", ["faisalabad", "lahore", "multan"]),
+    ("What will the onion price be in Lahore next week?", ["forecast"], "onion", ["lahore"]),
+    ("How fresh is the AMIS data?", ["freshness"], None, []),
+    ("Aloo ka rate Lahore mein?", ["latest_price"], "aloo", ["lahore"]),
+    ("hello", ["out_of_scope"], None, []),
+])
+def test_rules_understanding(q, intents, commodity, cities):
+    u = rules_understand(q, CAT)
+    assert u.intents == intents and u.commodity == commodity and sorted(u.cities) == sorted(cities)
+
+
+def test_commodity_matching_prefers_full_names_and_flags_ambiguity():
+    assert match_commodity("potato", CAT) == ["potato"]          # not also "Potato (store)"
+    assert match_commodity("Tomatoes", CAT) == ["tomato"]
+    assert match_commodity("آلو", CAT) == ["potato"]
+    assert match_commodity("gandum", CAT) == ["wheat"]
+    assert set(match_commodity("rice", CAT)) == {"rice_irri", "rice_basmati_super"}
+    assert match_commodity("mango", CAT) == []
+
+
+# ------------------------------------------------------------------ tools
+
+def test_period_ranges():
+    t = date(2026, 12, 2)
+    assert period_range("last_month", t) == (date(2026, 11, 1), date(2026, 11, 30))
+    assert period_range("last_4_weeks", t) == (date(2026, 11, 5), t)
+    assert period_range("last_month", date(2026, 1, 15)) == (date(2025, 12, 1), date(2025, 12, 31))
+
+
+def test_tools_validate_arguments_and_never_raise():
+    gw = FixtureGateway()
+    assert run_tool(gw, CAT, "get_latest_price", {"commodity": "tomato", "city": "karachi"}).error == "unknown city 'karachi'"
+    assert not run_tool(gw, CAT, "get_latest_price", {"commodity": "tomato", "city": "lahore", "x": 1}).ok
+    assert run_tool(gw, CAT, "no_such_tool", {}).error == "unknown tool 'no_such_tool'"
+    r = run_tool(gw, CAT, "get_latest_price", {"commodity": "wheat", "city": "multan"})
+    assert not r.ok and r.not_found
+    r = run_tool(FixtureGateway(fail=True), CAT, "get_latest_price", {"commodity": "tomato", "city": "lahore"})
+    assert not r.ok and not r.not_found and "not reachable" in r.error
+
+
+def test_compare_keeps_cities_without_data():
+    r = run_tool(FixtureGateway(), CAT, "compare_markets", {"commodity": "sugar", "cities": ["lahore", "multan"]})
+    assert r.ok and [m["ok"] for m in r.data["markets"]] == [True, False]
+
+
+# ------------------------------------------------------------------ number verification
+
+def test_numbers_are_checked_against_tool_results_with_formatting_tolerance():
+    state = {"query": "tomato in Lahore", "tool_results": [ToolResult(
+        name="get_latest_price", args={"commodity": "tomato", "city": "lahore"}, ok=True,
+        data={"observation": {"date": "2026-12-02", "price": 105.5}, "pct": -8.8})]}
+    allowed = allowed_numbers(state)
+    assert unverified("Rs 105.50 per kg on 2 Dec 2026, down 8.8%", allowed) == []
+    assert unverified("about Rs 106 per kg", allowed) == []                        # rounding of a tool value
+    assert unverified("Rs 140 per kg", allowed) == ["140"]                          # invented
+    assert numbers_in("قیمت ۱۰۵٫۵ روپے، 1,250.75") == ["105.5", "1,250.75"]
+    assert unverified("قیمت ۱۰۵٫۵۰ روپے", allowed) == []
+
+
+# ------------------------------------------------------------------ the whole graph
+
+def ask(q, gw=None, llm=None):
+    return Analyst(gw or FixtureGateway(), llm, "stub" if llm else None).run(q)
+
+
+def test_template_answer_without_a_model():
+    a, s = ask("What is the latest wholesale price of tomato in Lahore?")
+    assert a.mode == "template" and a.numbers_verified
+    assert "Rs 105.50" in a.text and "2 Dec 2026" in a.text and "AMIS" in a.text
+    assert [f.kind for f in a.facts] == ["actual"] and a.facts[0].value == 105.5
+    assert [t.name for t in a.tools_used] == ["get_latest_price"]
+
+
+def test_urdu_question_gets_an_urdu_answer():
+    a, _ = ask("لاہور میں ٹماٹر کی تازہ ترین قیمت کیا ہے؟")
+    assert a.language == "ur" and "ٹماٹر" in a.text and "105.50" in a.text and a.numbers_verified
+
+
+def test_roman_urdu_alias_resolves():
+    a, s = ask("Aloo ka rate Lahore mein?")
+    assert s["resolved"].commodity == "potato" and "Rs 62.00" in a.text
+
+
+def test_stale_price_is_never_called_todays_price():
+    a, _ = ask("Tomato price in Lahore today", FixtureGateway(stale={("tomato", "lahore")}))
+    assert a.flags["stale"] and "23 Nov 2026" in a.text and "not today's price" in a.text
+
+
+def test_missing_series_gives_no_number():
+    a, _ = ask("Wheat price in Multan")
+    assert a.flags["missing"] and not a.facts and "no wholesale price data" in a.text
+    assert not any(c.isdigit() for c in a.text)
+
+
+def test_forecast_unavailable_is_said_plainly():
+    a, _ = ask("Forecast onion prices in Lahore", FixtureGateway(no_model=True))
+    assert a.flags["forecast_unavailable"] and "No forecast is available" in a.text and not a.facts
+
+
+def test_actual_and_forecast_are_kept_apart():
+    a, _ = ask("Show tomato history and next week's forecast for Lahore")
+    actual, forecast = a.text.split("\n\nForecast:")
+    assert "108.67" not in actual and "108.67" in forecast
+    assert {f.kind for f in a.facts} == {"forecast"}
+
+
+def test_database_down_gives_a_graceful_answer():
+    a, _ = ask("Tomato price in Lahore", FixtureGateway(fail=True))
+    assert a.mode == "template" and a.flags["tool_error"] and "could not be loaded" in a.text
+
+
+@pytest.mark.parametrize("q, reason", [("rice price", "ambiguous_commodity"), ("Price of mango", "missing_commodity"),
+                                       ("hello", "out_of_scope")])
+def test_clarifications(q, reason):
+    a, s = ask(q)
+    assert a.mode == "clarify" and s["clarification"].reason == reason
+
+
+# ------------------------------------------------------------------ with a (stub) model
+
+U_TOMATO = Understanding(intents=["latest_price"], commodity="tomato", cities=["Lahore"])
+PLAN_TOMATO = [{"name": "get_latest_price", "args": {"commodity": "tomato", "city": "lahore"}}]
+
+
+def test_model_answer_is_used_when_every_number_checks_out():
+    llm = StubLLM([U_TOMATO], [PLAN_TOMATO], ["Tomato in Lahore: Rs 105.50 per kg on 2 Dec 2026 (AMIS Punjab)."])
+    a, s = ask("tomato lahore?", llm=llm)
+    assert a.mode == "llm" and a.numbers_verified and llm.calls == ["understand", "plan", "answer"]
+    assert s["tool_calls"][0].planned_by == "llm"
+
+
+def test_invented_number_triggers_one_rewrite():
+    llm = StubLLM([U_TOMATO], [PLAN_TOMATO], ["Rs 140 per kg.", "Rs 105.50 per kg on 2 Dec 2026."])
+    a, s = ask("tomato lahore?", llm=llm)
+    assert a.mode == "llm" and s["attempts"] == 2 and "140" in str(llm.seen_messages[1][-1].content)
+
+
+def test_invented_numbers_twice_fall_back_to_the_template():
+    llm = StubLLM([U_TOMATO], [PLAN_TOMATO], ["Rs 140 per kg.", "Rs 145 per kg."])
+    a, _ = ask("tomato lahore?", llm=llm)
+    assert a.mode == "template" and a.numbers_verified and "Rs 105.50" in a.text and "140" not in a.text
+
+
+def test_bad_model_plan_is_replaced_by_the_rule_plan():
+    bad = [{"name": "get_latest_price", "args": {"commodity": "onion", "city": "lahore"}}]       # wrong commodity
+    llm = StubLLM([U_TOMATO], [bad], ["Rs 105.50 per kg on 2 Dec 2026."])
+    a, s = ask("tomato lahore?", llm=llm)
+    assert s["tool_calls"][0].planned_by == "rules" and s["tool_calls"][0].args["commodity"] == "tomato"
+    assert any("commodity outside" in e for e in s["errors"])
+
+
+def test_model_failures_fall_back_without_breaking():
+    llm = StubLLM([RuntimeError("rate limited")], [RuntimeError("x")], [RuntimeError("x")])
+    a, s = ask("What is the latest wholesale price of tomato in Lahore?", llm=llm)
+    assert s["understood_by"] == "rules" and a.mode == "template" and "Rs 105.50" in a.text
+
+
+def test_unknown_commodity_from_the_model_is_clarified():
+    llm = StubLLM([Understanding(intents=["latest_price"], commodity="mango", cities=["Karachi"])])
+    a, s = ask("Price of mango in Karachi", llm=llm)
+    assert a.mode == "clarify" and s["clarification"].reason == "unknown_commodity" and llm.calls == ["understand"]

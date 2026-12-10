@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.analytics",
     "apps.weather",
     "apps.forecasts",
+    "apps.assistant",
     "rest_framework",
 ]
 
@@ -130,7 +131,8 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/minute"},
+    # the assistant calls a rate-limited LLM (free tier): its own, lower limit per client
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/minute", "assistant": os.environ.get("ASSISTANT_RATE", "10/minute")},
     "COERCE_DECIMAL_TO_STRING": False,
 }
 

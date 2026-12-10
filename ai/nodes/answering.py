@@ -1,0 +1,386 @@
+"""Nodes `generate_answer`, `verify_numbers`, `template_answer`, `clarify`, `format_response`.
+
+The model writes the answer from the tool results only; `verify_numbers` then checks that every number in it
+appears in those results (CLAUDE.md rule 9). One rewrite is allowed; after that, or without a model, the answer is
+built from deterministic templates, which pass the check by construction.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+
+from ai.prompts import ANSWER_SYSTEM, FORECAST_LABEL, LANGUAGE_RULE, PROMPT_VERSION, RETRY_NOTE
+from ai.schemas import AnalystAnswer, AnalystState, Fact, ToolResult
+from ai.tools.gateway import CatalogView
+
+log = logging.getLogger(__name__)
+
+MONTHS = {"en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+          "ur": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"]}
+SOURCE_NAME = {"en": {"amis": "AMIS Punjab", "pbs": "PBS (SPI)"}, "ur": {"amis": "AMIS پنجاب", "pbs": "PBS"}}
+STATUS = {"en": {"fresh": "fresh", "delayed": "delayed", "stale": "stale", "source_unavailable": "source unavailable",
+                 "no_data": "no data"},
+          "ur": {"fresh": "تازہ", "delayed": "تاخیر سے", "stale": "پرانا", "source_unavailable": "ذریعہ دستیاب نہیں",
+                 "no_data": "ڈیٹا نہیں"}}
+_URDU_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬", "01234567890123456789.,")
+
+
+# ------------------------------------------------------------------ formatting helpers
+
+def _d(v: Any) -> date | None:
+    if isinstance(v, date):
+        return v
+    if isinstance(v, str) and len(v) >= 10:
+        try:
+            return date.fromisoformat(v[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def fmt_date(v: Any, lang: str) -> str:
+    d = _d(v)
+    return f"{d.day} {MONTHS[lang][d.month - 1]} {d.year}" if d else "—"
+
+
+def fmt_price(v: Any, lang: str) -> str:
+    if v is None:
+        return "—"
+    return f"Rs {float(v):,.2f}" if lang == "en" else f"{float(v):,.2f} روپے"
+
+
+def fmt_pct(v: Any) -> str:
+    return "—" if v is None else f"{float(v):+.1f}%"
+
+
+# ------------------------------------------------------------------ number verification
+
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def numbers_in(text: str) -> list[str]:
+    return [m.group(0) for m in _NUM.finditer(text.translate(_URDU_DIGITS))]
+
+
+def _round(x: float, places: int) -> float:
+    """Rounding as people do it (110.5 -> 111), not Python's banker's rounding."""
+    return float(Decimal(repr(x)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
+
+
+def _canon(x: float) -> str:
+    return f"{_round(abs(x), 2):.2f}"
+
+
+def allowed_numbers(state: AnalystState) -> set[str]:
+    """Every number a correct answer may contain: values in the tool results (also rounded to 1 and 0 decimals),
+    the parts of every date in them, tool arguments, and numbers the user wrote."""
+    allowed: set[str] = set()
+
+    def add(x: float) -> None:
+        for v in (x, _round(x, 1), _round(x, 0)):
+            allowed.add(_canon(v))
+
+    def walk(o: Any) -> None:
+        if isinstance(o, bool) or o is None:
+            return
+        if isinstance(o, (int, float)):
+            add(float(o))
+        elif isinstance(o, str):
+            d = _d(o)
+            if d:
+                for part in (d.day, d.month, d.year):
+                    add(float(part))
+            if isinstance(o, str) and len(o) >= 16 and o[10] == "T":     # ISO datetime -> hour/minute
+                try:
+                    t = datetime.fromisoformat(o)
+                    add(float(t.hour)); add(float(t.minute))
+                except ValueError:
+                    pass
+        elif isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, (list, tuple)):
+            for v in o:
+                walk(v)
+
+    for r in state.get("tool_results", []):
+        walk(r.data)
+        walk(r.args)
+    for n in numbers_in(state.get("query", "")):
+        add(float(n.replace(",", "")))
+    add(float(len(state.get("resolved").cities)) if state.get("resolved") else 0.0)
+    return allowed
+
+
+def unverified(text: str, allowed: set[str]) -> list[str]:
+    bad = []
+    for n in numbers_in(text):
+        try:
+            if _canon(float(n.replace(",", ""))) not in allowed:
+                bad.append(n)
+        except ValueError:
+            bad.append(n)
+    return bad
+
+
+# ------------------------------------------------------------------ templates
+
+def _names(state: AnalystState, cat: CatalogView, lang: str) -> tuple[str, dict[str, str]]:
+    r = state.get("resolved")
+    commodity = (r.commodity_name_ur if lang == "ur" and r and r.commodity_name_ur else r.commodity_name_en) if r else ""
+    cities = {c.code: (c.name_ur if lang == "ur" and c.name_ur else c.name_en) for c in cat.cities}
+    return commodity or "", cities
+
+
+def _stale_note(f: dict, lang: str) -> str:
+    if not f or f.get("status") == "fresh":
+        return ""
+    when, age = fmt_date(f.get("latest_observation_date"), lang), f.get("age_days")
+    if lang == "ur":
+        return f" یہ آج کی قیمت نہیں: یہ {when} کی آخری شائع شدہ قیمت ہے ({age} دن پرانی، {STATUS['ur'].get(f['status'], '')})."
+    return f" This is not today's price: it is the latest published, from {when} ({age} days old, {STATUS['en'].get(f['status'], '')})."
+
+
+def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang: str) -> str:
+    d, a = res.data or {}, res.args
+    city = cities.get(a.get("city") or d.get("city") or "", a.get("city") or "")
+    if not res.ok:
+        if res.not_found and res.name == "get_forecast":
+            if lang == "ur":
+                return f"{city} میں {commodity} کی پیشگوئی دستیاب نہیں: یہ پیشگوئی کے دائرے میں شامل نہیں۔"
+            return f"No forecast is available for {commodity} in {city}: Zariya does not forecast this series."
+        if res.not_found:
+            what = "forecast" if res.name == "get_forecast" else f"{a.get('price_type', 'wholesale')} price"
+            if lang == "ur":
+                return f"{city} میں {commodity} کا کوئی ڈیٹا موجود نہیں۔"
+            return f"Zariya has no {what} data for {commodity} in {city}." if city else f"Zariya has no {what} data for {commodity}."
+        return "یہ معلومات ابھی حاصل نہیں ہو سکیں۔" if lang == "ur" else f"This information could not be loaded right now ({res.error})."
+    src = SOURCE_NAME[lang].get(d.get("source", ""), d.get("source", ""))
+    if res.name == "get_latest_price":
+        o = d["observation"]
+        if lang == "ur":
+            return (f"{city} میں {commodity} کی تازہ ترین قیمت {fmt_price(o['price'], lang)} فی کلو ہے، "
+                    f"{fmt_date(o['date'], lang)} کو {src} کے مطابق۔" + _stale_note(d.get("freshness"), lang))
+        return (f"{commodity} in {city}: {fmt_price(o['price'], lang)} per kg ({a.get('price_type', 'wholesale')}), "
+                f"observed {fmt_date(o['date'], lang)} · {src}." + _stale_note(d.get("freshness"), lang))
+    if res.name == "compare_markets":
+        lines = []
+        for m in d["markets"]:
+            c = cities.get(m["city"], m["city"])
+            if not m.get("ok"):
+                lines.append(f"- {c}: " + ("ڈیٹا موجود نہیں" if lang == "ur" else "no data"))
+                continue
+            o = m["observation"]
+            src_m = SOURCE_NAME[lang].get(m.get("source", ""), m.get("source", ""))
+            stale = (" — " + STATUS[lang].get(m["freshness"]["status"], "")) if m.get("freshness", {}).get("status") != "fresh" else ""
+            lines.append(f"- {c}: {fmt_price(o['price'], lang)} " + ("فی کلو، " if lang == "ur" else "per kg, ")
+                         + fmt_date(o["date"], lang) + f" · {src_m}{stale}")
+        head = f"{commodity} کی تازہ ترین قیمتیں:" if lang == "ur" else f"Latest {d.get('price_type', 'wholesale')} prices of {commodity}:"
+        return head + "\n" + "\n".join(lines)
+    if res.name == "get_price_statistics":
+        if lang == "ur":
+            return (f"{city} میں {commodity}، {fmt_date(d['date_from'], lang)} سے {fmt_date(d['date_to'], lang)} تک "
+                    f"({d['n_obs']} دن، {src}): اوسط {fmt_price(d['mean'], lang)}، کم سے کم {fmt_price(d['min'], lang)} "
+                    f"({fmt_date(d['min_date'], lang)})، زیادہ سے زیادہ {fmt_price(d['max'], lang)} ({fmt_date(d['max_date'], lang)})، "
+                    f"تبدیلی {fmt_pct(d.get('pct_change'))}۔")
+        return (f"{commodity} in {city}, {fmt_date(d['date_from'], lang)} to {fmt_date(d['date_to'], lang)} "
+                f"({d['n_obs']} days with a price, {src}): average {fmt_price(d['mean'], lang)} per kg; lowest "
+                f"{fmt_price(d['min'], lang)} on {fmt_date(d['min_date'], lang)}; highest {fmt_price(d['max'], lang)} on "
+                f"{fmt_date(d['max_date'], lang)}; change over the period {fmt_pct(d.get('pct_change'))}.")
+    if res.name == "get_price_history":
+        pts = [p for p in d.get("points", []) if p.get("price") is not None]
+        if not pts:
+            return "اس مدت میں کوئی قیمت موجود نہیں۔" if lang == "ur" else f"No {commodity} prices in {city} in this period."
+        key = next(k for k in ("date", "period_end", "period_start") if k in pts[0])
+        first, last = pts[0], pts[-1]
+        lo, hi = min(pts, key=lambda p: p["price"]), max(pts, key=lambda p: p["price"])
+        if lang == "ur":
+            return (f"{city} میں {commodity} ({src}): {fmt_date(first[key], lang)} کو {fmt_price(first['price'], lang)} سے "
+                    f"{fmt_date(last[key], lang)} کو {fmt_price(last['price'], lang)}؛ کم سے کم {fmt_price(lo['price'], lang)}، "
+                    f"زیادہ سے زیادہ {fmt_price(hi['price'], lang)}۔")
+        return (f"{commodity} in {city} ({src}, {len(pts)} {'days' if key == 'date' else 'periods'} with a price): "
+                f"{fmt_price(first['price'], lang)} on {fmt_date(first[key], lang)} and {fmt_price(last['price'], lang)} on "
+                f"{fmt_date(last[key], lang)}; lowest {fmt_price(lo['price'], lang)} ({fmt_date(lo[key], lang)}), highest "
+                f"{fmt_price(hi['price'], lang)} ({fmt_date(hi[key], lang)}). These are observed prices; they do not show why prices moved.")
+    if res.name == "get_forecast":
+        f = d.get("forecast")
+        if not f:
+            reason = d.get("reason") or ""
+            return (f"{city} میں {commodity} کی پیشگوئی دستیاب نہیں ({reason})۔" if lang == "ur"
+                    else f"No forecast is available for {commodity} in {city}: {reason}.")
+        label = FORECAST_LABEL[lang]
+        model = f.get("model") or {}
+        pts = "; ".join(
+            (f"{p['horizon']} ہفتے بعد ({fmt_date(p['target_week'], lang)} تک کا ہفتہ): {fmt_price(p['yhat'], lang)}" if lang == "ur"
+             else f"{p['horizon']} week{'s' if p['horizon'] > 1 else ''} ahead (week to {fmt_date(p['target_week'], lang)}): {fmt_price(p['yhat'], lang)}")
+            for p in f["points"])
+        warn = ""
+        if "stale_forecast" in (f.get("warnings") or []):
+            warn = (" یہ پیشگوئی نئی قیمتوں سے پہلے بنی تھی۔" if lang == "ur"
+                    else " Newer prices exist than this forecast was made from.")
+        if "last_run_failed" in (f.get("warnings") or []):
+            warn += (" آخری پیشگوئی رن ناکام رہا؛ یہ پچھلی کامیاب پیشگوئی ہے۔" if lang == "ur"
+                     else " The last forecast run failed; this is the previous successful forecast.")
+        if lang == "ur":
+            return (f"{label} {city} میں {commodity} کی ہفتہ وار اوسط قیمت کا اندازہ — {pts}۔ یہ اندازہ ہے، اصل قیمت نہیں "
+                    f"(ماڈل {model.get('name', '')} {model.get('version', '')}، {fmt_date(f['based_on_last_observation_date'], lang)} تک کی قیمتوں سے)۔" + warn)
+        return (f"{label} expected weekly average wholesale price of {commodity} in {city} — {pts} per kg. This is an "
+                f"estimate, not an observed price (model {model.get('name', '')} {model.get('version', '')}, from prices up to "
+                f"{fmt_date(f['based_on_last_observation_date'], lang)})." + warn)
+    if res.name == "get_data_freshness":
+        lines = []
+        for s in d.get("sources", []):
+            name = SOURCE_NAME[lang].get(s["source"], s["source"])
+            lines.append(f"- {name}: {STATUS[lang].get(s['status'], s['status'])}, "
+                         + (f"آخری ڈیٹا {fmt_date(s['latest_observation_date'], lang)}" if lang == "ur"
+                            else f"latest data {fmt_date(s['latest_observation_date'], lang)}"))
+        behind = [x for x in d.get("series", []) if x.get("status") != "fresh"]
+        if behind:
+            lines.append(("پیچھے رہ جانے والی سیریز: " if lang == "ur" else "Series behind: ") + ", ".join(
+                f"{x['commodity']} @ {x['market']} ({fmt_date(x['latest_observation_date'], lang)})" for x in behind[:5]))
+        return ("ڈیٹا کتنا تازہ ہے:" if lang == "ur" else "How current the data is:") + "\n" + "\n".join(lines)
+    return ""
+
+
+def template_text(state: AnalystState, cat: CatalogView) -> str:
+    lang = state["language"]
+    commodity, cities = _names(state, cat, lang)
+    results = state.get("tool_results", [])
+    actual = [r for r in results if r.name != "get_forecast"]
+    forecast = [r for r in results if r.name == "get_forecast"]
+    parts = [_template_one(r, commodity, cities, lang) for r in actual + forecast]
+    return "\n\n".join(p for p in parts if p)
+
+
+# ------------------------------------------------------------------ facts (cards in the UI)
+
+def build_facts(state: AnalystState, cat: CatalogView) -> list[Fact]:
+    lang = state["language"]
+    commodity, cities = _names(state, cat, lang)
+    facts: list[Fact] = []
+    for res in state.get("tool_results", []):
+        if not res.ok:
+            continue
+        d = res.data or {}
+        if res.name in ("get_latest_price", "compare_markets"):
+            rows = d["markets"] if res.name == "compare_markets" else [d]
+            for m in rows:
+                if not m.get("ok", True):
+                    continue
+                f = m.get("freshness") or {}
+                facts.append(Fact(kind="actual", label=f"{commodity} · {cities.get(m.get('city'), m.get('city'))}",
+                                  value=m["observation"]["price"], date=_d(m["observation"]["date"]),
+                                  source=SOURCE_NAME["en"].get(m.get("source"), m.get("source")),
+                                  freshness=f.get("status"), age_days=f.get("age_days"),
+                                  note=f"{m.get('price_type', 'wholesale')}"))
+        elif res.name == "get_price_statistics":
+            facts.append(Fact(kind="statistic", label=f"{commodity} · {cities.get(d.get('city'), d.get('city'))} · average",
+                              value=d["mean"], date=_d(d["date_to"]),
+                              source=SOURCE_NAME["en"].get(d.get("source"), d.get("source")),
+                              note=f"{fmt_date(d['date_from'], 'en')} – {fmt_date(d['date_to'], 'en')}, {d['n_obs']} days"))
+        elif res.name == "get_forecast" and d.get("forecast"):
+            fc = d["forecast"]
+            model = fc.get("model") or {}
+            for p in fc["points"]:
+                facts.append(Fact(kind="forecast", label=f"{commodity} · {cities.get(d.get('city'), d.get('city'))} · "
+                                                         f"{p['horizon']} wk ahead",
+                                  value=p["yhat"], date=_d(p["target_week"]), source="Zariya forecast",
+                                  note=f"model {model.get('name', '')} {model.get('version', '')}; from prices up to "
+                                       f"{fmt_date(fc['based_on_last_observation_date'], 'en')}"))
+    return facts
+
+
+# ------------------------------------------------------------------ nodes
+
+def _evidence_notes(state: AnalystState) -> dict:
+    ev = state["evidence"]
+    return {"stale_or_delayed": ev.stale, "no_data": ev.missing, "forecast_unavailable": ev.forecast_unavailable,
+            "tool_errors": ev.tool_errors}
+
+
+def generate_answer(state: AnalystState, llm: BaseChatModel | None, cat: CatalogView) -> dict:
+    attempts = state.get("attempts", 0) + 1
+    if llm is None:
+        return {"draft_answer": None, "attempts": attempts}
+    lang = state["language"]
+    commodity, cities = _names(state, cat, lang)
+    context = {
+        "question": state["query"], "today": state["today"].isoformat(), "commodity": commodity,
+        "cities": [cities.get(c, c) for c in state["resolved"].cities],
+        "tool_results": [{"tool": r.name, "ok": r.ok, "data": r.data, "error": r.error} for r in state["tool_results"]],
+        "notes": _evidence_notes(state),
+    }
+    msgs = [SystemMessage(ANSWER_SYSTEM.format(forecast_label=FORECAST_LABEL[lang], language_rule=LANGUAGE_RULE[lang])),
+            HumanMessage(json.dumps(context, ensure_ascii=False, default=str))]
+    if state.get("unverified_numbers"):
+        msgs.append(HumanMessage(RETRY_NOTE.format(numbers=", ".join(state["unverified_numbers"]))))
+    try:
+        text = llm.invoke(msgs).content
+        text = text if isinstance(text, str) else " ".join(str(t.get("text", "")) for t in text if isinstance(t, dict))
+    except Exception as e:  # noqa: BLE001
+        log.warning("generate_answer: LLM failed (%s)", type(e).__name__)
+        return {"draft_answer": None, "attempts": attempts, "errors": [*state.get("errors", []), f"answer: {type(e).__name__}"]}
+    return {"draft_answer": text.strip() or None, "attempts": attempts}
+
+
+def verify_numbers(state: AnalystState) -> dict:
+    draft = state.get("draft_answer")
+    if not draft:
+        return {"unverified_numbers": []}
+    return {"unverified_numbers": unverified(draft, allowed_numbers(state))}
+
+
+def _flags(state: AnalystState) -> dict[str, bool]:
+    ev = state.get("evidence")
+    if not ev:
+        return {}
+    return {"stale": bool(ev.stale), "missing": bool(ev.missing), "forecast_unavailable": bool(ev.forecast_unavailable),
+            "tool_error": bool(ev.tool_errors), "has_forecast": ev.has_forecast, "has_actuals": ev.has_actuals}
+
+
+def format_response(state: AnalystState, cat: CatalogView, model_label: str | None) -> dict:
+    lang = state.get("language", "en")
+    common = {"language": lang, "model": model_label, "prompt_version": PROMPT_VERSION}
+    clar = state.get("clarification")
+    if clar:
+        text = clarify_text(clar, lang)
+        return {"answer": AnalystAnswer(text=text, mode="clarify", numbers_verified=not numbers_in(text), **common)}
+    draft, bad = state.get("draft_answer"), state.get("unverified_numbers") or []
+    if draft and not bad:
+        text, mode = draft, "llm"
+    else:
+        text, mode = template_text(state, cat), "template"
+        if draft and bad:
+            log.warning("verify_numbers: model answer rejected, numbers not in tool results: %s", bad)
+    if not text:
+        text = "I could not find data to answer this." if lang == "en" else "اس سوال کا جواب دینے کے لیے ڈیٹا نہیں ملا۔"
+    return {"answer": AnalystAnswer(text=text, mode=mode, facts=build_facts(state, cat), tools_used=state.get("tool_calls", []),
+                                    flags=_flags(state), numbers_verified=not unverified(text, allowed_numbers(state)),
+                                    **common)}
+
+
+def clarify_text(c, lang: str) -> str:
+    opts = ", ".join(c.options)
+    if lang == "ur":
+        return {
+            "unknown_commodity": f"Zariya میں '{c.asked}' شامل نہیں۔ دستیاب اشیاء: {opts}۔",
+            "ambiguous_commodity": f"'{c.asked}' سے کون سی چیز مراد ہے؟ {opts}۔",
+            "unknown_city": f"Zariya '{c.asked}' کا ڈیٹا نہیں رکھتا۔ دستیاب شہر: {opts}۔",
+            "missing_commodity": f"کس چیز کی قیمت چاہیے؟ مثلاً: {opts}۔",
+            "out_of_scope": f"میں صرف منڈی کی قیمتوں، رجحانات اور پیشگوئیوں کے بارے میں بتا سکتا ہوں۔ مثلاً: {opts}۔",
+        }[c.reason]
+    return {
+        "unknown_commodity": f"Zariya does not cover '{c.asked}'. Covered commodities include: {opts}.",
+        "ambiguous_commodity": f"Which one do you mean by '{c.asked}'? {opts}.",
+        "unknown_city": f"Zariya has no data for '{c.asked}'. Covered cities: {opts}.",
+        "missing_commodity": f"Which commodity do you mean? For example: {opts}.",
+        "out_of_scope": f"I can answer questions about mandi prices, trends, forecasts and data freshness, for example for: {opts}.",
+    }[c.reason]
