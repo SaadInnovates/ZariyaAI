@@ -1,24 +1,34 @@
+import { useState } from 'react'
 import { NavLink, Outlet, Link } from 'react-router'
 import { DATA_CREDITS } from '../lib/scope'
 import { NAV } from './nav'
 
 
 export function Layout() {
+  // Phones and tablets: the links sit behind a Menu button (eight links do not fit on a 390 px screen).
+  const [open, setOpen] = useState(false)
+
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded focus:bg-surface focus:p-2">
         Skip to content
       </a>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-2">
-          <Link to="/" className="flex shrink-0 items-baseline gap-2" aria-label="Zariya home">
-            <span className="text-lg font-bold tracking-tight text-primary">Zariya</span>
+      <header className="relative border-b border-border bg-surface">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5">
+          <Link to="/" className="flex shrink-0 items-baseline gap-2" aria-label="Zariya home" onClick={() => setOpen(false)}>
+            <span className="text-lg font-bold tracking-tight text-text">Zariya</span>
             <span lang="ur" dir="rtl" className="urdu text-base text-muted">ذریعہ</span>
           </Link>
-          <nav aria-label="Main" className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          <button type="button" className="rounded-card border border-border px-3 py-1.5 text-sm font-medium hover:bg-bg lg:hidden"
+            aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen((v) => !v)}>
+            {open ? 'Close' : 'Menu'}
+          </button>
+          <nav id="main-nav" aria-label="Main"
+            className={`${open ? 'flex' : 'hidden'} absolute inset-x-0 top-full z-20 flex-col gap-0.5 border-b border-border bg-surface p-2 shadow-[0_4px_16px_rgba(24,33,43,0.08)]
+              lg:static lg:flex lg:flex-row lg:border-0 lg:p-0 lg:shadow-none`}>
             {NAV.map((n) => (
-              <NavLink key={n.to} to={n.to}
-                className={({ isActive }) => `shrink-0 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-150 ${isActive ? 'bg-primary-soft font-medium text-primary' : 'text-text hover:bg-bg'}`}>
+              <NavLink key={n.to} to={n.to} onClick={() => setOpen(false)}
+                className={({ isActive }) => `shrink-0 rounded-md px-3 py-2.5 text-sm transition-colors duration-150 lg:px-2.5 lg:py-1.5 ${isActive ? 'bg-primary-soft font-medium text-primary' : 'text-text hover:bg-bg'}`}>
                 {n.label}
               </NavLink>
             ))}

@@ -10,8 +10,8 @@ import { renderApp } from './render'
 describe('format', () => {
   it('shows dates unambiguously and changes with an arrow, not colour alone', () => {
     expect(formatDate('2026-12-02')).toBe('2 Dec 2026')
-    expect(formatPct(3.43)).toEqual({ text: '▲ +3.4%', dir: 'up' })
-    expect(formatPct(-2)).toEqual({ text: '▼ -2.0%', dir: 'down' })
+    expect(formatPct(3.43)).toEqual({ text: '▲ +3.4 %', dir: 'up' })
+    expect(formatPct(-2)).toEqual({ text: '▼ −2.0 %', dir: 'down' })
     expect(formatPct(null).text).toBe('—')
   })
 })
@@ -20,7 +20,7 @@ describe('Dashboard (defining screen)', () => {
   it('shows the price with its source, date and freshness, and says why there is no forecast', async () => {
     renderApp('/dashboard')
     const hero = await screen.findByRole('article')
-    expect(within(hero).getByText('Rs 105.5')).toBeInTheDocument()
+    expect(within(hero).getByText('Rs 105.50')).toBeInTheDocument()
     expect(within(hero).getByText('AMIS')).toBeInTheDocument()
     expect(within(hero).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
     expect(within(hero).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
@@ -39,7 +39,7 @@ describe('Dashboard (defining screen)', () => {
     server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
     renderApp('/dashboard')
     const strip = await screen.findByRole('list', { name: /Forecast of the weekly average price/ })
-    expect(within(strip).getByText('Rs 111.1')).toBeInTheDocument()
+    expect(within(strip).getByText('Rs 111.10')).toBeInTheDocument()
     expect(within(strip).getByText('In 4 weeks')).toBeInTheDocument()
     expect(screen.getByText(/Forecast \(not an observed price\)/)).toBeInTheDocument()
   })
@@ -58,7 +58,7 @@ describe('Dashboard (defining screen)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('database unavailable')
     expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-    expect(screen.queryByText('Rs 105.5')).not.toBeInTheDocument()
+    expect(screen.queryByText('Rs 105.50')).not.toBeInTheDocument()
   })
 })
 
@@ -73,7 +73,7 @@ describe('Forecasting', () => {
   it('shows forecast points and the model accuracy when served', async () => {
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json(F.seriesForecast(true))))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('Rs 114.4')).toBeInTheDocument()
+    expect(await screen.findByText('Rs 114.40')).toBeInTheDocument()
     expect(screen.getByText('0.81')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Show as table' })[0])
     expect(screen.getByRole('table', { name: 'Actual and forecast' })).toBeInTheDocument()
@@ -107,5 +107,47 @@ describe('Navigation and placeholders', () => {
   it('unknown paths show a not-found message', async () => {
     renderApp('/nope')
     await waitFor(() => expect(screen.getByText('This page does not exist')).toBeInTheDocument())
+  })
+})
+
+describe('Stitch redesign (2026-12-10)', () => {
+  it('phones get a Menu button that opens and closes the main navigation', async () => {
+    renderApp('/dashboard')
+    const button = await screen.findByRole('button', { name: 'Menu' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(button)
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Explorer' }))
+    expect(await screen.findByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('the landing page previews a real dashboard price, with its source and date', async () => {
+    renderApp('/')
+    const card = await screen.findByRole('article', { name: 'Tomato' })
+    expect(within(card).getByText('Rs 105.50')).toBeInTheDocument()
+    expect(within(card).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
+  })
+
+  it('the landing page shows no preview at all when prices cannot be loaded', async () => {
+    server.use(http.get(api('/dashboard/'), () => HttpResponse.json({ detail: 'database unavailable' }, { status: 503 })))
+    renderApp('/')
+    expect(await screen.findByText('Where the data comes from')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Loading today's price/)).not.toBeInTheDocument())
+    expect(screen.queryByRole('article', { name: 'Tomato' })).not.toBeInTheDocument()
+  })
+
+  it('data health lists the series that are behind first, and can hide the fresh ones', async () => {
+    const row = (commodity: string, status: string, age: number) =>
+      ({ source: 'amis', commodity, market: 'lahore_amis', price_type: 'wholesale', latest_observation_date: '2026-12-01', age_days: age, status })
+    server.use(http.get(api('/health/data/'), () => HttpResponse.json({
+      sources: [{ source: 'amis', status: 'fresh', age_days: 1, latest_observation_date: '2026-12-02' }],
+      series: [row('onion', 'fresh', 0), row('garlic', 'stale', 12), row('tomato', 'delayed', 3)],
+    })))
+    renderApp('/data-health')
+    const table = await screen.findByRole('table', { name: 'Series freshness' })
+    const names = () => within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    expect(names()).toEqual(['Garlic', 'Tomato', 'Onion'])
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Only series that are behind' }))
+    expect(names()).toEqual(['Garlic', 'Tomato'])
   })
 })

@@ -35,7 +35,11 @@ const FRESH: Record<FreshnessStatus, { label: string; cls: string }> = {
 export function FreshnessPill({ status, ageDays }: { status: FreshnessStatus; ageDays?: number | null }) {
   const f = FRESH[status] ?? FRESH.no_data
   const age = ageDays === null || ageDays === undefined ? '' : ageDays === 0 ? ' · today' : ageDays === 1 ? ' · 1 day old' : ` · ${ageDays} days old`
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${f.cls}`}>{f.label}{age}</span>
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${f.cls}`}>
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{f.label}{age}
+    </span>
+  )
 }
 
 /** "AMIS · 2 Dec 2026 · Fresh" — the provenance line under every number (DESIGN-BRIEF: Our World in Data). */
@@ -67,7 +71,7 @@ const FORECAST_LABEL: Record<ForecastStatus, string> = {
 
 export function ForecastStatusPill({ status }: { status: ForecastStatus }) {
   const cls = status === 'served' ? 'bg-forecast-soft text-forecast-text' : status === 'failed' ? 'bg-stale-soft text-stale' : 'bg-bg text-muted'
-  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{FORECAST_LABEL[status]}</span>
+  return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{FORECAST_LABEL[status]}</span>
 }
 
 export function Loading({ label = 'Loading', lines = 3 }: { label?: string; lines?: number }) {
@@ -105,17 +109,37 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   )
 }
 
-export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
+/** `full`: stretches to the container on phones (large tap targets), natural width from `sm` up. */
+export function Segmented<T extends string>({ label, options, value, onChange, full = false }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void; full?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-border bg-surface p-0.5">
+    <div role="radiogroup" aria-label={label} className={`${full ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex'} rounded-card border border-border bg-muted-soft p-1`}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-          className={`rounded px-3 py-1.5 text-sm transition-colors duration-150 ${value === o.value ? 'bg-primary text-white' : 'text-text hover:bg-bg'}`}>
+          className={`${full ? 'flex-1 sm:flex-none' : ''} rounded-md px-3.5 py-2 text-sm font-medium transition-colors duration-150 ${value === o.value ? 'bg-primary text-white' : 'text-muted hover:bg-surface hover:text-text'}`}>
           {o.label}
         </button>
       ))}
     </div>
   )
+}
+
+const TONE: Record<'good' | 'warn' | 'bad' | 'info' | 'neutral', string> = {
+  good: 'bg-fresh-soft text-fresh', warn: 'bg-delayed-soft text-delayed', bad: 'bg-stale-soft text-stale',
+  info: 'bg-primary-soft text-primary', neutral: 'bg-bg text-muted',
+}
+
+/** Small rounded status pill with a dot and a word: the word carries the meaning, the colour only repeats it. */
+export function StatusPill({ tone, children }: { tone: keyof typeof TONE; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[tone]}`}>
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{children}
+    </span>
+  )
+}
+
+const RUN_TONE: Record<string, keyof typeof TONE> = { success: 'good', partial: 'warn', failed: 'bad', running: 'info' }
+export function RunStatusPill({ status }: { status: string }) {
+  return <StatusPill tone={RUN_TONE[status] ?? 'neutral'}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusPill>
 }
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
@@ -145,18 +169,21 @@ export function ChartOrTable({ title, chart, table, footnote }: { title: string;
   )
 }
 
-/** rows = cells; each cell is rendered inside its own keyed <td> (so cell elements need no `key`). */
-export function Table({ head, rows, caption }: { head: string[]; rows: ReactNode[][]; caption?: string }) {
+/** rows = cells; each cell is rendered inside its own keyed <td> (so cell elements need no `key`).
+ *  `align` gives each column's alignment: numbers are right-aligned so their digits line up. */
+export function Table({ head, rows, caption, align = [], className = '' }: { head: string[]; rows: ReactNode[][]; caption?: string; align?: Array<'left' | 'right'>; className?: string }) {
+  // right-aligned columns hold numbers: keep "Rs 84.68" on one line
+  const al = (j: number) => (align[j] === 'right' ? 'whitespace-nowrap text-right' : 'text-left')
   return (
-    <table className="w-full border-collapse text-sm">
+    <table className={`w-full border-collapse text-sm ${className}`}>
       {caption && <caption className="sr-only">{caption}</caption>}
       <thead>
-        <tr>{head.map((h) => <th key={h} scope="col" className="sticky top-0 border-b border-border bg-surface px-2 py-2 text-left font-medium text-muted">{h}</th>)}</tr>
+        <tr>{head.map((h, j) => <th key={h + j} scope="col" className={`sticky top-0 border-b border-border bg-surface px-2 py-2 text-xs font-medium text-muted ${al(j)}`}>{h}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((r, i) => (
           <tr key={i} className="border-b border-border last:border-0">
-            {r.map((c, j) => <td key={j} className="num px-2 py-1.5 align-top">{c}</td>)}
+            {r.map((c, j) => <td key={j} className={`num px-2 py-2 align-top ${al(j)}`}>{c}</td>)}
           </tr>
         ))}
       </tbody>

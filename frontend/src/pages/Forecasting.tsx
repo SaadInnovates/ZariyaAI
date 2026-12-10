@@ -36,12 +36,12 @@ export function Forecasting() {
               <ChartOrTable
                 title="Actual vs forecast (weekly average, Rs/kg)"
                 chart={<ForecastChart label="Weekly actual prices and forecast" actual={q.data.actual} forecast={q.data.forecast} />}
-                table={<Table caption="Actual and forecast" head={['Week ending', 'Actual', 'Forecast']}
+                table={<Table caption="Actual and forecast" head={['Week ending', 'Actual', 'Forecast']} align={['left', 'right', 'right']}
                   rows={[
                     ...(q.data.forecast?.points ?? []).slice().reverse().map((p) => [formatDate(p.target_week), '—', <span className="text-forecast-text">{formatPrice(p.yhat)}</span>]),
                     ...q.data.actual.slice().reverse().map((a) => [formatDate(a.week_end), formatPrice(a.price), '']),
                   ]} />}
-                footnote={`${q.data.actual_note}. Solid line = observed; dashed = forecast.`}
+                footnote={`Actuals: AMIS Punjab, ${q.data.actual_note}. Solid blue line = observed; dashed amber = forecast.`}
               />
             </div>
           </Card>
@@ -61,12 +61,16 @@ export function Forecasting() {
                 : 'No forecast run yet.'}
             </p>
             <div className="max-h-96 overflow-auto">
-              <Table caption="Forecast status per series" head={['Commodity', 'City', 'Status', 'Next week', 'Why / note']}
+              <Table className="min-w-[680px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', 'Why / note']}
+                align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
                 rows={overview.data.series.map((s) => [
-                  <Link className="text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{cName(s.commodity)}</Link>,
+                  <Link className="font-medium text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{cName(s.commodity)}</Link>,
                   titleCase(cityOf(s.market)), <ForecastStatusPill status={s.status} />,
-                  s.forecast ? formatPrice(s.forecast.points[0]?.yhat) : '—',
-                  s.forecast ? `from prices up to ${formatDate(s.forecast.based_on_last_observation_date)}` : unavailableText(s.status, s.reason, s.last_observation_date),
+                  ...[1, 2, 4].map((h) => {
+                    const p = s.forecast?.points.find((x) => x.horizon === h)
+                    return p ? <span className="text-forecast-text">{formatPrice(p.yhat)}</span> : '—'
+                  }),
+                  <span className="text-muted">{s.forecast ? `from prices up to ${formatDate(s.forecast.based_on_last_observation_date)}` : unavailableText(s.status, s.reason, s.last_observation_date)}</span>,
                 ])} />
             </div>
           </>
@@ -84,7 +88,7 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
       {!loading && !model && (
         <p className="mt-2 text-sm text-muted">No model is in production yet. A model is served only after it beats the simple "same as last week" forecast on past data (the promotion gate).</p>
       )}
-      {model && (
+      {model?.name && (
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between gap-2"><dt className="text-muted">Name</dt><dd>{model.name} {model.version}</dd></div>
           {model.family && <div className="flex justify-between gap-2"><dt className="text-muted">Type</dt><dd>{model.family}</dd></div>}
@@ -93,13 +97,32 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
       )}
       {model?.metrics_by_horizon && (
         <>
-          <h3 className="mt-4 text-sm font-semibold">Accuracy on past data</h3>
-          <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']}
-            rows={Object.entries(model.metrics_by_horizon).sort(([a], [b]) => Number(a) - Number(b))
-              .map(([h, m]) => [h, m.mase?.toFixed(2) ?? '—', m.mae?.toFixed(2) ?? '—'])} />
+          <h3 className="mt-5 text-sm font-semibold">How reliable is this forecast?</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {horizons(model.metrics_by_horizon).map(([h, m]) => (
+              <li key={h}>
+                <span className="font-medium">{h} week{h === '1' ? '' : 's'} ahead:</span>{' '}
+                {m.mae != null ? <>off by <span className="num font-medium">{formatPrice(m.mae)}</span> per kg on average</> : 'no error figure'}
+                {m.mase != null && <span className="text-muted"> — {versusNaive(m.mase)}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
+          <h3 className="mt-4 text-sm font-semibold">Exact figures</h3>
+          <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']} align={['left', 'right', 'right']}
+            rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, m.mase?.toFixed(2) ?? '—', m.mae?.toFixed(2) ?? '—'])} />
           <p className="mt-2 text-xs text-muted">MASE below 1 means the model's average error is smaller than simply repeating last week's price. MAE is the average error in rupees per kg.</p>
         </>
       )}
     </Card>
   )
+}
+
+const horizons = (m: NonNullable<ForecastModel['metrics_by_horizon']>) => Object.entries(m).sort(([a], [b]) => Number(a) - Number(b))
+
+/** MASE in words: the model's error relative to repeating last week's price. */
+function versusNaive(mase: number): string {
+  if (mase < 0.9) return "clearly closer than repeating last week's price"
+  if (mase < 1) return "a little closer than repeating last week's price"
+  return "no closer than repeating last week's price"
 }

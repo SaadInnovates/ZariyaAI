@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { useDataHealth, useHealth, useIngestionRuns, useWeather } from '../api/hooks'
+import { useCatalogOverview, useCommodities, useDataHealth, useHealth, useIngestionRuns, useWeather } from '../api/hooks'
+import type { FreshnessStatus } from '../api/types'
 import { WeatherChart } from '../components/charts'
-import { Card, ChartOrTable, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table } from '../components/ui'
+import { Card, ChartOrTable, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, RunStatusPill, Segmented, StatusPill, Table } from '../components/ui'
 import { formatDate, formatDateTime, titleCase } from '../lib/format'
 import { SCOPE_CITIES } from '../lib/scope'
 
-const RUN_CLS: Record<string, string> = { success: 'text-fresh', partial: 'text-delayed', failed: 'text-stale', running: 'text-primary' }
+// Worst first: the series that need attention are at the top of the list.
+const SEVERITY: Record<FreshnessStatus, number> = { source_unavailable: 0, stale: 1, delayed: 2, no_data: 3, fresh: 4 }
 
 export function DataHealth() {
   const health = useHealth()
@@ -14,17 +16,27 @@ export function DataHealth() {
   const [city, setCity] = useState('lahore')
   const weather = useWeather(city)
   const [onlyScope, setOnlyScope] = useState(true)
+  const [onlyBehind, setOnlyBehind] = useState(false)
+  const catalog = useCatalogOverview()
+  const commodities = useCommodities()
+  const sourceName = (code: string) => catalog.data?.sources.find((x) => x.code === code)?.name ?? code.toUpperCase()
+  const cName = (code: string) => commodities.data?.find((c) => c.code === code)?.name_en ?? titleCase(code)
+  const series = (data.data?.series ?? [])
+    .filter((x) => !onlyScope || SCOPE_CITIES.some((c) => x.market === `${c}_amis`))
+    .filter((x) => !onlyBehind || x.status !== 'fresh')
+    .sort((a, b) => SEVERITY[a.status] - SEVERITY[b.status] || (b.age_days ?? -1) - (a.age_days ?? -1))
 
   return (
     <div className="space-y-4">
       <PageHeader title="Data health" intro="How fresh each source is, what the collection jobs did recently, and whether the forecasting service is up." />
+      <p className="-mt-3 text-xs text-muted">Fresh = published within the expected time · Delayed = later than expected · Stale = too old to call current.</p>
 
       <Card aria-labelledby="svc-h">
         <h2 id="svc-h" className="mb-2 text-base font-semibold">Services</h2>
         {health.isLoading && <Loading lines={2} />}
         {health.isError && <ErrorState error={health.error} onRetry={() => health.refetch()} />}
         {health.data && (
-          <ul className="grid gap-2 sm:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-3">
             <ServiceRow name="Database" ok={health.data.database === 'ok'} detail={health.data.database === 'ok' ? 'Reachable' : 'Not reachable'} />
             <ServiceRow name="Forecast service" ok={health.data.ml_service.status === 'ok'}
               detail={health.data.ml_service.status === 'unavailable' ? 'ML service unavailable — pages show the last stored forecasts'
@@ -40,21 +52,26 @@ export function DataHealth() {
         {data.isLoading && <Loading lines={3} />}
         {data.isError && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
         {data.data && (
-          <Table caption="Source freshness" head={['Source', 'Latest data', 'Status']}
-            rows={data.data.sources.map((s) => [s.source.toUpperCase(), formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
+          <Table caption="Source freshness" head={['Source', 'Latest data', 'Status']} align={['left', 'right', 'right']}
+            rows={data.data.sources.map((s) => [<span className="font-medium">{sourceName(s.source)}</span>, formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
         )}
       </Card>
 
       <Card aria-labelledby="series-h">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 id="series-h" className="text-base font-semibold">Price series</h2>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyScope} onChange={(e) => setOnlyScope(e.target.checked)} />Only Lahore, Faisalabad, Multan AMIS</label>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={onlyBehind} onChange={(e) => setOnlyBehind(e.target.checked)} />Only series that are behind</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={onlyScope} onChange={(e) => setOnlyScope(e.target.checked)} />Only Lahore, Faisalabad, Multan AMIS</label>
+          </div>
         </div>
         {data.data && (
           <div className="max-h-96 overflow-auto">
-            <Table caption="Series freshness" head={['Commodity', 'Market', 'Type', 'Latest', 'Status']}
-              rows={data.data.series.filter((s) => !onlyScope || SCOPE_CITIES.some((c) => s.market === `${c}_amis`))
-                .map((s) => [titleCase(s.commodity), titleCase(s.market), s.price_type, formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
+            {series.length === 0 ? <EmptyState title={onlyBehind ? 'Every series is fresh' : 'No series'} /> : (
+              <Table className="min-w-[600px]" caption="Series freshness" head={['Commodity', 'Market', 'Type', 'Latest', 'Status']} align={['left', 'left', 'left', 'right', 'right']}
+                rows={series.map((s) => [<span className="font-medium">{cName(s.commodity)}</span>, titleCase(s.market.replace(/_amis$/, '')) + (s.market.endsWith('_amis') ? ' (AMIS)' : ''),
+                  titleCase(s.price_type), formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
+            )}
           </div>
         )}
       </Card>
@@ -65,8 +82,8 @@ export function DataHealth() {
         {runs.isError && <ErrorState error={runs.error} onRetry={() => runs.refetch()} />}
         {runs.data && (runs.data.runs.length === 0 ? <EmptyState title="No runs recorded yet" /> : (
           <div className="max-h-96 overflow-auto">
-            <Table caption="Ingestion runs" head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', 'Note']}
-              rows={runs.data.runs.map((r) => [formatDateTime(r.started_at), r.job_name, <span className={`font-medium ${RUN_CLS[r.status] ?? ''}`}>{r.status}</span>,
+            <Table className="min-w-[680px]" caption="Ingestion runs" head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', 'Note']} align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
+              rows={runs.data.runs.map((r) => [formatDateTime(r.started_at), r.job_name, <RunStatusPill status={r.status} />,
                 r.rows_inserted, r.rows_updated, r.rows_rejected, <span className="text-xs text-muted">{r.error_summary.split('\n')[0]}</span>])} />
           </div>
         ))}
@@ -95,9 +112,12 @@ export function DataHealth() {
 
 function ServiceRow({ name, ok, detail }: { name: string; ok: boolean; detail: string }) {
   return (
-    <li className={`rounded-card border p-3 ${ok ? 'border-fresh/30 bg-fresh-soft' : 'border-delayed/30 bg-delayed-soft'}`}>
-      <p className="text-sm font-medium">{ok ? '● ' : '○ '}{name}: <span className={ok ? 'text-fresh' : 'text-delayed'}>{ok ? 'OK' : 'Attention'}</span></p>
-      <p className="mt-0.5 text-xs text-text">{detail}</p>
+    <li className="rounded-card border border-border bg-surface p-3">
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-medium">{name}</p>
+        <StatusPill tone={ok ? 'good' : 'warn'}>{ok ? 'OK' : 'Attention'}</StatusPill>
+      </div>
+      <p className="mt-1 text-xs text-muted">{detail}</p>
     </li>
   )
 }

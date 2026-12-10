@@ -1,12 +1,13 @@
 import {
-  Bar, BarChart, CartesianGrid, ComposedChart, ErrorBar, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, Cell, ComposedChart, ErrorBar, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { ForecastBlock } from '../api/types'
 import { formatDate, formatPrice, formatShortDate } from '../lib/format'
 
+// Series colours avoid amber (= forecast) and green/red (= status): a line's colour never suggests a meaning it lacks.
 const C = {
-  primary: '#1d5fae', forecast: '#b7791f', grid: '#e3e7ec', muted: '#5b6673',
-  series: ['#1d5fae', '#b7791f', '#1f7a4d', '#7a3fae', '#b42318', '#2c7a8a'],
+  primary: '#1d5fae', primaryDeep: '#0f3a6b', forecast: '#b7791f', grid: '#e3e7ec', muted: '#5b6673', below: '#b8c4d3',
+  series: ['#1d5fae', '#475569', '#2c7a8a', '#7a3fae', '#9c4f6e', '#6b8fb8'],
 }
 const axis = { stroke: C.muted, fontSize: 12, tickLine: false }
 const priceTick = (v: number) => `${Math.round(v)}`
@@ -53,8 +54,8 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} domain={['auto', 'auto']} {...axis} />
         <Tooltip formatter={(v, n) => [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast']} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
-        <Legend formatter={(v) => (v === 'actual' ? 'Actual (weekly mean)' : 'Forecast')} />
-        {forecast && <ReferenceLine x={forecast.origin_week} stroke={C.muted} strokeDasharray="2 4" label={{ value: 'forecast starts', fill: C.muted, fontSize: 11, position: 'insideTopLeft' }} />}
+        <Legend formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : 'Forecast')} />
+        {forecast && <ReferenceLine x={forecast.origin_week} stroke={C.muted} strokeDasharray="2 4" label={{ value: 'Last actual week', fill: C.muted, fontSize: 11, position: 'insideTopRight' }} />}
         <Line type="linear" dataKey="actual" stroke={C.primary} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
         <Line type="linear" dataKey="forecast" stroke={C.forecast} strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} connectNulls isAnimationActive={false} />
       </ComposedChart>
@@ -62,11 +63,12 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
   )
 }
 
-/** Monthly seasonal index (100 = that year's average) with the min-max range over the years. */
+/** Monthly seasonal index (100 = that year's average), drawn up or down from the 100 line, with the min-max range
+ *  over the years. Above-average months in blue, below-average in grey-blue. */
 export function SeasonalityChart({ months, label }: { months: Array<{ month: number; index_mean: number | null; index_min: number | null; index_max: number | null }>; label: string }) {
   const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const data = months.map((m) => ({
-    x: names[m.month - 1], index: m.index_mean,
+    x: names[m.month - 1], diff: m.index_mean == null ? null : m.index_mean - 100,
     range: m.index_mean != null && m.index_min != null && m.index_max != null ? [m.index_mean - m.index_min, m.index_max - m.index_mean] : [0, 0],
   }))
   return (
@@ -74,10 +76,11 @@ export function SeasonalityChart({ months, label }: { months: Array<{ month: num
       <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" {...axis} />
-        <YAxis width={40} domain={['auto', 'auto']} {...axis} />
-        <ReferenceLine y={100} stroke={C.muted} strokeDasharray="4 4" />
-        <Tooltip formatter={(v) => [Number(v).toFixed(1), 'Index (100 = yearly average)']} />
-        <Bar dataKey="index" fill={C.primary} radius={[3, 3, 0, 0]} isAnimationActive={false}>
+        <YAxis width={40} domain={['auto', 'auto']} tickFormatter={(v: number) => `${Math.round(v + 100)}`} {...axis} />
+        <ReferenceLine y={0} stroke={C.muted} strokeDasharray="4 4" />
+        <Tooltip formatter={(v) => [(Number(v) + 100).toFixed(1), 'Index (100 = yearly average)']} />
+        <Bar dataKey="diff" radius={2} isAnimationActive={false}>
+          {data.map((d) => <Cell key={d.x} fill={(d.diff ?? 0) >= 0 ? C.primary : C.below} />)}
           <ErrorBar dataKey="range" width={4} stroke={C.muted} />
         </Bar>
       </BarChart>
@@ -85,8 +88,10 @@ export function SeasonalityChart({ months, label }: { months: Array<{ month: num
   )
 }
 
-/** Several series on one weekly/monthly axis (market comparison). */
-export function MultiLineChart({ data, series, label }: { data: Pt[]; series: Array<{ key: string; name: string }>; label: string }) {
+type SeriesDef = { key: string; name: string; color?: string; width?: number }
+
+/** Several series on one weekly/monthly axis. Every line is solid: a dashed line means "forecast" everywhere in Zariya. */
+export function MultiLineChart({ data, series, label }: { data: Pt[]; series: SeriesDef[]; label: string }) {
   return (
     <ChartBox label={label} height={300}>
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -94,10 +99,10 @@ export function MultiLineChart({ data, series, label }: { data: Pt[]; series: Ar
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} {...axis} />
         <Tooltip formatter={(v, n) => [formatPrice(Number(v)), series.find((s) => s.key === n)?.name ?? String(n)]} labelFormatter={(l) => formatDate(String(l))} />
-        <Legend formatter={(v) => series.find((s) => s.key === v)?.name ?? v} />
+        <Legend verticalAlign="top" align="right" height={28} formatter={(v) => series.find((s) => s.key === v)?.name ?? v} />
         {series.map((s, i) => (
-          <Line key={s.key} type="linear" dataKey={s.key} stroke={C.series[i % C.series.length]} strokeWidth={2} dot={false} connectNulls={false}
-            strokeDasharray={i % 2 ? '5 3' : undefined} isAnimationActive={false} />
+          <Line key={s.key} type="linear" dataKey={s.key} stroke={s.color ?? C.series[i % C.series.length]} strokeWidth={s.width ?? 2} dot={false}
+            connectNulls={false} isAnimationActive={false} />
         ))}
       </LineChart>
     </ChartBox>

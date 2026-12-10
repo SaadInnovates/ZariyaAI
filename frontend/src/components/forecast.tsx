@@ -25,7 +25,7 @@ export function ForecastStrip({ block, status, reason, lastObs }: { block: Forec
       </ul>
       <p className="mt-2 text-xs text-muted">
         Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
-        {block.model ? ` · model ${block.model.name} ${block.model.version}` : ''}.
+        {block.model?.name ? ` · model ${block.model.name} ${block.model.version}` : ''}.
       </p>
       {block.warnings.length > 0 && (
         <ul className="mt-2 space-y-1 text-xs text-delayed">
