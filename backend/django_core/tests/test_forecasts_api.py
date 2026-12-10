@@ -105,6 +105,15 @@ def test_stale_forecast_is_flagged(client, data, monkeypatch):  # noqa: F811
     assert "stale_forecast" in get()["warnings"]
 
 
+def test_actuals_hold_complete_weeks_only(client, data, monkeypatch):  # noqa: F811
+    get = lambda: client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["actual"]
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))       # 11-30 lies in the running week (ends 12-02)
+    weeks = [a["week_end"] for a in get()]
+    assert weeks and weeks[-1] == "2026-11-25" and "2026-12-02" not in weeks
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 2))       # Wednesday: that week is complete now
+    assert get()[-1]["week_end"] == "2026-12-02"
+
+
 def test_ml_down_keeps_the_last_good_forecast(client, data):  # noqa: F811
     F.regenerate_forecasts(FakeML())
     ml = FakeML(down=True)

@@ -92,7 +92,9 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between gap-2"><dt className="text-muted">Name</dt><dd>{model.name} {model.version}</dd></div>
           {model.family && <div className="flex justify-between gap-2"><dt className="text-muted">Type</dt><dd>{model.family}</dd></div>}
-          {model.trained_until && <div className="flex justify-between gap-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
+          {model.family === 'foundation' ? (
+            <div className="flex justify-between gap-2"><dt className="text-muted">Training</dt><dd className="text-right">Pretrained, not trained on our prices; reads each series' weekly prices up to the forecast week</dd></div>
+          ) : model.trained_until && <div className="flex justify-between gap-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
         </dl>
       )}
       {model?.metrics_by_horizon && (
