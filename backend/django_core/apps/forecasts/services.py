@@ -192,11 +192,14 @@ def series_forecast(commodity: str, market: str, today: date | None = None) -> d
     try:
         hist = S.history(S.SeriesKey(commodity, market, "wholesale", "amis"), "W",
                          date_from=today - timedelta(weeks=ACTUAL_WEEKS))
-        actual = [{"week_end": p["period_end"], "price": p["price"], "n_obs": p["n_obs"]} for p in hist["points"]]
+        # complete weeks only: the running week holds a few days at most and would sit next to the forecast for the
+        # same week as if it were a finished weekly price (the model also sees complete weeks only)
+        actual = [{"week_end": p["period_end"], "price": p["price"], "n_obs": p["n_obs"]} for p in hist["points"]
+                  if p["period_end"] <= today]
     except S.AnalyticsError:
         actual = []
     out = {"commodity": commodity, "market": market, "price_type": "wholesale", "unit": "pkr_per_kg", "source": "amis",
-           "actual": actual, "actual_note": "weekly mean (W-WED) of observed days; isolated spikes excluded"}
+           "actual": actual, "actual_note": "weekly mean (W-WED) of observed days, complete weeks only; isolated spikes excluded"}
     if status is None:
         return {**out, "status": "no_forecast", "reason": _no_run_reason(),
                 "last_observation_date": _latest_obs(commodity, market), "forecast": None}

@@ -75,7 +75,14 @@ def main() -> int:
         if not wait_healthy(timeout=300):
             print("ML service did not start; forecasts not regenerated", file=sys.stderr)
             return 1
-        subprocess.run([*MANAGE, "regenerate_forecasts"], check=True, cwd=ROOT)
+        # the first request loads the price history and warms the model up: give it more than the default 10 s
+        out = subprocess.run([*MANAGE, "regenerate_forecasts"], check=True, cwd=ROOT, capture_output=True, text=True,
+                             env={**os.environ, "FASTAPI_ML_TIMEOUT_SECONDS": "60"})
+        print(out.stdout.strip())
+        if "status=failed" in out.stdout:
+            print("forecast run FAILED - the app still shows the previous forecasts (see the run's error above)",
+                  file=sys.stderr)
+            return 1
     finally:
         ml.terminate()
         ml.wait(timeout=30)
