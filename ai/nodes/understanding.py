@@ -193,8 +193,12 @@ def understand(state: AnalystState, llm: BaseChatModel | None, cat: CatalogView)
         return {"understanding": rules, "understood_by": "rules", "errors": [*state.get("errors", []),
                                                                              f"understand: {type(e).__name__}"]}
     # The catalog match is more reliable than the model at spotting names it knows: fill what the model missed.
+    # "out_of_scope" from the model loses to a data intent the keyword parser found ("How fresh is the AMIS data?")
+    intents = u.intents
+    if not intents or (set(intents) == {"out_of_scope"} and set(rules.intents) - {"out_of_scope"}):
+        intents = rules.intents
     merged = u.model_copy(update={
-        "intents": u.intents or rules.intents,
+        "intents": intents,
         "commodity": u.commodity or rules.commodity,
         "cities": u.cities or rules.cities,
         "price_type": u.price_type or rules.price_type,

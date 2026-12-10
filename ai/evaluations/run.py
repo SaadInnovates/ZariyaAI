@@ -1,4 +1,4 @@
-"""Run the evaluation set: `uv run python -m ai.evaluations.run [--no-llm] [--langsmith] [--only E01,E07]`.
+"""Run the evaluation set: `uv run python -m ai.evaluations.run [--no-llm] [--langsmith] [--only E01,E07] [--pause 20]`.
 
 Without `--no-llm`, the model from LLM_PROVIDER/LLM_MODEL is used (if a key is set); otherwise answers come from
 templates. Results are printed and saved to artifacts/evaluations/<timestamp>.json (gitignored). `--langsmith`
@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-llm", action="store_true", help="template answers only (no model calls)")
     p.add_argument("--langsmith", action="store_true", help="also run as a LangSmith experiment")
     p.add_argument("--only", help="comma-separated case ids")
+    p.add_argument("--pause", type=float, default=0.0,
+                   help="seconds between cases (free LLM tiers limit tokens per minute; Groq free = 8000/min)")
     a = p.parse_args(argv)
 
     from ai.evaluations.dataset import CASES
@@ -92,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"model: {label or 'none (template answers)'}  cases: {len(cases)}")
 
     results = []
-    for c in cases:
+    for i, c in enumerate(cases):
+        if i and a.pause and llm is not None:
+            time.sleep(a.pause)
         r = evaluate_case(c, llm, label)
         results.append(r)
         failed = [s["key"] for s in r["scores"] if s["score"] == 0]

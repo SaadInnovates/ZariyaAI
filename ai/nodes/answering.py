@@ -67,6 +67,15 @@ def fmt_pct(v: Any) -> str:
 _NUM = re.compile(r"\d(?:[\d,]*\d)?(?:\.\d+)?")     # no trailing comma: "16995," is "16995"
 
 
+# models sometimes write narrow/no-break spaces and non-breaking hyphens ("2\u202fDec\u202f2026"): plain characters
+# are easier to copy, search and read aloud by screen readers
+_PLAIN = str.maketrans({"\u00a0": " ", "\u202f": " ", "\u2007": " ", "\u2009": " ", "\u2011": "-", "\u2010": "-"})
+
+
+def plain_text(text: str) -> str:
+    return text.translate(_PLAIN)
+
+
 def numbers_in(text: str) -> list[str]:
     return [m.group(0) for m in _NUM.finditer(text.translate(_URDU_DIGITS))]
 
@@ -335,14 +344,44 @@ def generate_answer(state: AnalystState, llm: BaseChatModel | None, cat: Catalog
     except Exception as e:  # noqa: BLE001
         log.warning("generate_answer: LLM failed (%s)", type(e).__name__)
         return {"draft_answer": None, "attempts": attempts, "errors": [*state.get("errors", []), f"answer: {type(e).__name__}"]}
-    return {"draft_answer": text.strip() or None, "attempts": attempts}
+    return {"draft_answer": plain_text(text).strip() or None, "attempts": attempts}
+
+
+def forecast_values(state: AnalystState) -> set[str]:
+    """Forecast numbers in the tool results (2 and 1 decimals, canonical form)."""
+    out: set[str] = set()
+    for r in state.get("tool_results", []):
+        if r.name == "get_forecast" and r.ok:
+            for p in ((r.data or {}).get("forecast") or {}).get("points", []):
+                if p.get("yhat") is not None:
+                    out |= {_canon(float(p["yhat"])), _canon(_round(float(p["yhat"]), 1))}
+    return out
+
+
+def mixed_forecasts(text: str, state: AnalystState) -> list[str]:
+    """Forecast numbers written outside a paragraph that starts with the forecast label (CLAUDE.md rule 9)."""
+    fc = forecast_values(state)
+    if not fc:
+        return []
+    label = FORECAST_LABEL[state.get("language", "en")]
+    bad = []
+    for para in text.split("\n\n"):
+        if label in para:
+            continue
+        for n in numbers_in(para):
+            try:
+                if _canon(float(n.replace(",", ""))) in fc:
+                    bad.append(f"{n} (a forecast, written outside the '{label}' paragraph)")
+            except ValueError:
+                pass
+    return bad
 
 
 def verify_numbers(state: AnalystState) -> dict:
     draft = state.get("draft_answer")
     if not draft:
         return {"unverified_numbers": []}
-    return {"unverified_numbers": unverified(draft, allowed_numbers(state))}
+    return {"unverified_numbers": unverified(draft, allowed_numbers(state)) + mixed_forecasts(draft, state)}
 
 
 def _flags(state: AnalystState) -> dict[str, bool]:

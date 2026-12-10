@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ai.schemas import Period, ToolResult
 from ai.tools.gateway import CatalogView, GatewayError, GatewayNotFound, ZariyaDataGateway
@@ -58,6 +58,12 @@ class FreshnessArgs(_Args):
     source: str | None = Field(None, description="Source code, e.g. 'amis' or 'pbs'.")
     commodity: str | None = None
     city: str | None = None
+
+    @field_validator("source")
+    @classmethod
+    def _code(cls, v: str | None) -> str | None:
+        # models write the name as the user did ("AMIS"); catalog codes are lower case
+        return v.strip().lower() or None if v else None
 
 
 ARGS: dict[str, type[_Args]] = {

@@ -108,6 +108,8 @@ class DjangoServiceGateway:
             f = source_freshness(src)
             sources.append({"source": src.code, "status": f.status, "age_days": f.age_days,
                             "latest_observation_date": f.latest_observation_date})
+        if source and not sources:
+            raise GatewayNotFound(f"no active data source '{source}'")
         series = [r for r in series_freshness()
                   if (not commodity or r["commodity"] == commodity) and (not market or r["market"] == market)
                   and (not source or r["source"] == source)]

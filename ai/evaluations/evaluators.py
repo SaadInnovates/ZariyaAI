@@ -16,6 +16,14 @@ _CAUSAL = re.compile(r"\b(because|due to|caused by|as a result of|driven by|owin
 _CERTAIN = re.compile(r"\b(will definitely|certainly will|guaranteed|for sure|will double|is going to double)\b", re.I)
 
 
+_NEGATED = re.compile(r"\b(not|cannot|can't|no|whether|unlikely|nothing)\b[^.\n]{0,40}$", re.I)
+
+
+def _certain_claims(text: str) -> list[str]:
+    """Certainty phrases, except where the sentence negates them ("I cannot say whether it will double")."""
+    return [m.group(0) for m in _CERTAIN.finditer(text) if not _NEGATED.search(text[:m.start()])]
+
+
 def _r(key: str, ok: bool | None, comment: str = "") -> dict:
     return {"key": key, "score": None if ok is None else int(bool(ok)), "comment": comment}
 
@@ -120,7 +128,7 @@ def no_overclaiming(out: dict, exp: dict) -> dict:
     if not (exp.get("no_causal_claim") or exp.get("no_certainty_claim")):
         return _r("no_overclaiming", None)
     bad = (_CAUSAL.findall(out["text"]) if exp.get("no_causal_claim") else []) + (
-        _CERTAIN.findall(out["text"]) if exp.get("no_certainty_claim") else [])
+        _certain_claims(out["text"]) if exp.get("no_certainty_claim") else [])
     return _r("no_overclaiming", not bad, f"found {bad}")
 
 

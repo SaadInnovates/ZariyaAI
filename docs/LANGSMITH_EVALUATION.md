@@ -94,5 +94,5 @@ uv run python -m ai.evaluations.run --only E01,E07    # a few cases
 | Date | Mode | Cases | Notes |
 |---|---|---|---|
 | 2026-12-10 | template (no LLM key) | **16 / 16** | every evaluator 100 %: tool selection 16/16, entities 14/14, dates 2/2, no invented numbers 16/16, stale disclosure 1/1, actual vs forecast 3/3, missing-data honesty 3/3, language 16/16, required content 5/5, clarification 1/1, no over-claiming 2/2 |
-| — | LLM | ⏳ | needs `GROQ_API_KEY` + `LLM_MODEL` |
+| 2026-12-10 | LLM `groq:openai/gpt-oss-120b`, prompt v3 | **16 / 16** | all answers written by the model (no template fallback); earlier runs 12/16 (v1) and 14/16 (v2), see PROGRESS Sprint 6 row 7. gpt-oss-20b 14/16 (forecast values mixed into an actual-price sentence) |
 | — | LangSmith experiment | ⏳ | awaiting `LANGSMITH_API_KEY` |

@@ -101,7 +101,20 @@ def plan_tools(state: AnalystState, llm: BaseChatModel | None) -> dict:
     if reason:
         log.info("plan_tools: using rule plan (%s)", reason)
         return {"tool_calls": fallback, "errors": [*state.get("errors", []), f"plan: {reason}"]}
-    return {"tool_calls": calls}
+    return {"tool_calls": _complete(calls, fallback)}
+
+
+def _key(c: ToolCall) -> tuple:
+    if c.name == "get_data_freshness":
+        return (c.name,)
+    return (c.name, c.args.get("commodity"), c.args.get("city") or tuple(c.args.get("cities") or ()))
+
+
+def _complete(calls: list[ToolCall], fallback: list[ToolCall]) -> list[ToolCall]:
+    """The model's plan plus the rule-plan calls it left out for the same tool, e.g. a per-city forecast it made for
+    Lahore only when the question covers three cities (Groq gpt-oss-120b, 2026-12-11)."""
+    names, have = {c.name for c in calls}, {_key(c) for c in calls}
+    return calls + [c for c in fallback if c.name in names and _key(c) not in have]
 
 
 def execute_tools(state: AnalystState, gw: ZariyaDataGateway, cat: CatalogView) -> dict:

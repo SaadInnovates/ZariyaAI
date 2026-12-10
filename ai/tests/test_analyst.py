@@ -210,3 +210,43 @@ def test_unknown_commodity_from_the_model_is_clarified():
     llm = StubLLM([Understanding(intents=["latest_price"], commodity="mango", cities=["Karachi"])])
     a, s = ask("Price of mango in Karachi", llm=llm)
     assert a.mode == "clarify" and s["clarification"].reason == "unknown_commodity" and llm.calls == ["understand"]
+
+
+def test_model_saying_out_of_scope_loses_to_a_data_intent_the_parser_found():
+    # Groq gpt-oss-120b, 2026-12-10: "How fresh is the AMIS data?" -> out_of_scope -> the user got a suggestion list
+    from ai.nodes.understanding import understand
+    llm = StubLLM([Understanding(intents=["out_of_scope"])])
+    out = understand({"query": "How fresh is the AMIS data?"}, llm, FixtureGateway().catalog())
+    assert out["understood_by"] == "llm" and out["understanding"].intents == ["freshness"]
+
+
+def test_model_answer_spaces_and_hyphens_are_made_plain():
+    # Groq gpt-oss-120b wrote "2\u202fDec\u202f2026"
+    llm = StubLLM([U_TOMATO], [PLAN_TOMATO], ["Tomato in Lahore: Rs\u00a0105.50 per kg on 2\u202fDec\u202f2026 (AMIS\u2011Punjab)."])
+    answer, _ = ask("tomato price in Lahore", llm=llm)
+    assert answer.mode == "llm" and "Rs 105.50" in answer.text and "2 Dec 2026" in answer.text and "AMIS-Punjab" in answer.text
+
+
+def test_forecast_numbers_outside_the_forecast_paragraph_are_rejected():
+    # Groq gpt-oss-120b, E14: forecast values in the first paragraph, next to the observed price
+    gw = FixtureGateway()
+    _, st = ask("tomato forecast Lahore", gw)
+    yhat = next(r for r in st["tool_results"] if r.name == "get_forecast").data["forecast"]["points"][0]["yhat"]
+    mixed = f"Tomato in Lahore will be Rs {yhat:.2f} next week.\n\nForecast: Rs {yhat:.2f}."
+    good = f"Tomato prices are shown below.\n\nForecast: Rs {yhat:.2f} next week."
+    from ai.nodes.answering import mixed_forecasts
+    assert mixed_forecasts(good, st) == []
+    assert len(mixed_forecasts(mixed, st)) == 1
+
+
+def test_model_plan_is_completed_for_every_city_and_source_codes_are_normalised():
+    # real data 2026-12-11: forecast for Lahore only (3 cities asked); source "AMIS" matched nothing
+    from ai.nodes.planning import plan_tools
+    from ai.schemas import Resolved
+    from ai.tools.registry import validate_args
+    r = Resolved(commodity="sugar", commodity_name_en="Sugar", cities=["lahore", "faisalabad", "multan"],
+                 markets=[], price_type="wholesale", cities_defaulted=True)
+    llm = StubLLM(tool_plans=[[{"name": "get_forecast", "args": {"commodity": "sugar", "city": "lahore"}}]])
+    out = plan_tools({"query": "sugar forecast", "understanding": Understanding(intents=["forecast"]), "resolved": r}, llm)
+    assert [c.args["city"] for c in out["tool_calls"]] == ["lahore", "faisalabad", "multan"]
+    assert validate_args("get_data_freshness", {"source": "AMIS"})["source"] == "amis"

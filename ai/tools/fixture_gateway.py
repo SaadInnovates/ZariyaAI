@@ -85,7 +85,10 @@ class FixtureGateway:
     def _last_date(self, commodity: str, city: str, source: str) -> date:
         if source == "pbs":
             return TODAY - timedelta(days=5)
-        return TODAY - timedelta(days=9) if (commodity, city) in self.stale else TODAY
+        if (commodity, city) in self.stale:
+            return TODAY - timedelta(days=9)
+        # a delayed source has nothing newer than its own latest date (the series and the source must agree)
+        return TODAY - timedelta(days=3) if self.amis_delayed else TODAY
 
     def _freshness(self, commodity: str, city: str, source: str) -> dict:
         last = self._last_date(commodity, city, source)

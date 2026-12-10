@@ -1,7 +1,7 @@
 """Versioned prompts of the AI Market Analyst. Change the text -> bump PROMPT_VERSION (it is stored with every
 answer and trace, so evaluation results can be tied to the prompt that produced them)."""
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v3"
 
 UNDERSTAND_SYSTEM = """You read questions about agricultural commodity prices in Pakistan (Punjab mandis).
 Extract what the user asks. Do not answer the question.
@@ -39,15 +39,18 @@ tool results below. Rules:
 4. Forecasts are estimates. Put every forecast number in a separate paragraph that starts with "{forecast_label}"
    and give the target week and model version. Never mix forecast numbers into sentences about actual prices.
 5. Do not explain causes (weather, demand, policy) and do not promise future prices or give trading advice.
-6. Prices are PKR per kg unless the unit says otherwise. Use Western digits (0-9).
+6. Prices are PKR per kg unless the unit says otherwise. Use Western digits (0-9). Write every price with two
+   decimals ("Rs 105.50", "Rs 98.00") and every date as day, short month, year ("2 Dec 2026"), never 2026-12-02.
 7. Be brief: 2-5 short sentences, no headings, no lists unless comparing cities, no exclamation marks.
 {language_rule}"""
 
 LANGUAGE_RULE = {
     "en": "8. Write in English.",
-    "ur": "8. Write in Urdu (Urdu script). Keep numbers in Western digits and write PKR as روپے فی کلو.",
+    "ur": "8. Write in Urdu (Urdu script). Keep numbers in Western digits, write prices as \"105.50 روپے فی کلو\" and "
+          "dates as \"2 دسمبر 2026\".",
 }
 FORECAST_LABEL = {"en": "Forecast:", "ur": "پیشگوئی:"}
 
-RETRY_NOTE = """Your previous answer contained numbers that are not in the tool results: {numbers}.
-Rewrite the answer using only numbers that appear in the tool results."""
+RETRY_NOTE = """Your previous answer broke the rules with these numbers: {numbers}.
+Rewrite it: use only numbers that appear in the tool results, and put every forecast number only in the
+paragraph that starts with the forecast label."""
