@@ -1,7 +1,8 @@
 # ML Experiments — Plan & Log
 
-Status (2026-12-10): **Sprint 4 run on snapshot `2026-12-04_be016995`; production = `xgb_from2008`.** The pretrained
-Chronos-3 result of 2026-12-10 was invalid (look-ahead through cross-learning, §7) and is being re-run on Colab.
+Status (2026-12-10): **Sprint 4 run on snapshot `2026-12-04_be016995`; production = `chronos3_small`** (pretrained
+Chronos-3 small, zero-shot), selected on the corrected, leak-free re-run (§7). The first Chronos-3 result of the same
+day was invalid (look-ahead through cross-learning) and is kept only as a record.
 
 ## 0. Data facts from notebook 05 (run `20261130T172611Z`) — the problem Sprint 4 solves
 
@@ -100,3 +101,6 @@ metrics show; never "100% accurate".
 | 2026-12-10 | 04c | same | TimesFM 2.5 (zero-shot) | 1–12 | 0.963 / 0.944 / 0.912 | `20261210T080658Z` | valid (TimesFM forecasts each series on its own); passes the gate vs naive; to be re-compared in the 05 re-run |
 | 2026-12-10 | 04b | same | Chronos-3 mini / small, Chronos-2 (zero-shot) | 1–12 | ~~small 0.593 / 0.553 / 0.703~~ | `20261210T080346Z` (moved to `exports/ml_runs_superseded/`) | **INVALID - look-ahead.** Chronos-3 forecasts all series of a batch jointly by default (`cross_learning=True`) and a batch held the 4 origins of a fold, so origin t could read weeks t+1..t+3. Chronos-2 (default off) and TimesFM (no such mode) show no such jump. Fixed (`cross_learning=False`, one origin per call); re-run pending |
 | 2026-12-10 | 05 | same | selection | 1, 2, 4 | promoted `chronos3_small` on the invalid 04b numbers | `20261210T080816Z` (superseded) | **rolled back** to `xgb_from2008` the same day (`production.json` `forced_reason`); forecasts regenerated (run 3) |
+| 2026-12-10 | 04b (re-run) | same | Chronos-3 mini / small, Chronos-2 (zero-shot, one call per origin, `cross_learning=False`) | 1–12 | small **0.946 / 0.913 / 0.870**; mini 0.966 / 0.929 / 0.891; Chronos-2 1.055 / 0.978 / 0.924 (unchanged - it never cross-learned) | `20261210T125345Z`, commit `fbcf816` | 80 % range coverage small 0.81–0.83 (well calibrated). The fix moved Chronos-3 small from 0.59 to 0.95 at h1 - the size of the leak |
+| 2026-12-10 | 04c (re-run) | same | TimesFM 2.5 | 1–12 | 0.963 / 0.944 / 0.912 (identical to the first run) | `20261210T125609Z` | |
+| 2026-12-10 | 05 (re-run) | same | selection | 1, 2, 4 | **`chronos3_small` promoted** through the gate vs naive and vs `xgb_from2008` re-scored on the same pairs. 95 % bootstrap (origin weeks), MAE ratio vs naive: h1 0.946 [0.922, 0.972], h2 0.913 [0.884, 0.944], h4 0.870 [0.840, 0.903]; vs xgb_from2008: 0.954 [0.929, 0.981], 0.943 [0.915, 0.972], 0.920 [0.889, 0.953]. Plain terms (h1 / h2 / h4): mean abs. error 5.1 / 8.1 / 11.5 PKR/kg, mean % error 5.8 / 9.2 / 13.3 % (naive 6.3 / 10.7 / 16.8 %), within ±10 %: 80.7 / 70.4 / 61.6 % of forecasts | `20261210T125904Z` | best on perishables (tomato h1 14.0 % vs naive 16.1 %); staples ~ naive. Worse than naive (served horizons) on basmati (3 cities, 1.01–1.10), IRRI Faisalabad 1.18, wheat Faisalabad 1.06 / Multan 1.10 -> per-series fallback follow-up. Forecast run 5: 15 served / 6 unavailable / 0 failed |
