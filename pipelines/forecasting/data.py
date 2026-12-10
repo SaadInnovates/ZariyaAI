@@ -87,7 +87,7 @@ def serving_gate(wide: pd.DataFrame, last_obs_dates: dict[str, date | None], as_
         if weeks < C.GATE_MIN_WEEKS:
             reasons.append(f"only {weeks} weeks of history (< {C.GATE_MIN_WEEKS})")
         if share < C.GATE_MIN_RECENT_SHARE:
-            reasons.append(f"{share:.0%} of the last {C.GATE_RECENT_WEEKS} weeks observed (< {C.GATE_MIN_RECENT_SHARE:.0%})")
+            reasons.append(f"{share:.1%} of the last {C.GATE_RECENT_WEEKS} weeks observed (< {C.GATE_MIN_RECENT_SHARE:.0%})")
         out.append(GateStatus(sid, last, weeks, round(share, 4), not reasons, "; ".join(reasons) or "ok"))
     return out
 
