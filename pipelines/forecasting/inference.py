@@ -4,6 +4,8 @@ Model files per family (written by the Colab notebook 05 with the `save` helpers
     xgboost      xgb_h{h}.json per served horizon; metadata["features"] lists the input columns
     arima        arima_spec.json (order, Fourier terms, estimated parameters per series)
     gru | lstm   state_dict.pt + rnn_config.json (torch is imported only for these families)
+    foundation   foundation_config.json (pretrained Chronos / TimesFM checkpoint + pinned revision, zero-shot;
+                 the weights are downloaded from Hugging Face on first load and cached)
 
 The forecast origin is the last row of the `wide` frame the caller passes (the service cuts it at the last COMPLETE
 week). Every model works on log(y / anchor), where anchor = last observed weekly value (age <= 4 weeks).
@@ -68,7 +70,21 @@ class Forecaster:
             if out is None:
                 raise InferenceError("series_not_served", f"the ARIMA model has no parameters for {series}")
             return out
+        if family == "foundation":
+            return self._foundation(wide, series, horizons)
         return self._rnn(wide, series, horizons)
+
+    def _foundation(self, wide, series, horizons):
+        from pipelines.forecasting.models.foundation import context_at
+
+        cfg, predictor = self.impl
+        got = context_at(wide[series], wide.index[-1], cfg["context_weeks"])
+        if got is None:
+            raise InferenceError("series_not_served", f"no observed weekly price in the last {C.MAX_ANCHOR_AGE_WEEKS + 1} weeks")
+        context, lag = got
+        q = predictor([context], lag + max(horizons))[0]
+        median = cfg["quantiles"].index(0.5)
+        return {h: float(q[lag + h - 1, median]) for h in horizons}
 
     def _xgb(self, wide, series, horizons, wweather):
         from pipelines.forecasting.features import build_frame
@@ -111,6 +127,10 @@ def load_forecaster(root: Path) -> Forecaster | None:
         impl = xgb.load(d, [int(h) for h in meta["horizons"]], meta["features"])
     elif family == "arima":
         impl = json.loads((d / "arima_spec.json").read_text(encoding="utf-8"))
+    elif family == "foundation":
+        from pipelines.forecasting.models import foundation
+        cfg = foundation.load_config(d)
+        impl = (cfg, foundation.load_predictor(cfg["model"], cfg.get("revision"), batch_size=8))
     elif family in ("gru", "lstm"):
         from pipelines.forecasting.models import rnn
 

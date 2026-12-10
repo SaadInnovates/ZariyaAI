@@ -1,4 +1,4 @@
-"""Glue shared by the ML notebooks 01-05: stored predictions, the candidate list, ranking and the final fit.
+"""Glue shared by the ML notebooks 01-05 (+ 04b/04c zero-shot foundation models): stored predictions, the candidate list, ranking and the final fit.
 
 Every notebook stores its out-of-sample predictions as a long table [series, origin, horizon, <model>...] in
 `artifacts/ml/<snapshot id>/<notebook>/predictions.parquet`. Notebook 05 maps them back onto the rows of one
@@ -31,8 +31,12 @@ XGB_VARIANTS: dict[str, dict] = {
 
 
 def family_of(model: str) -> str:
+    from pipelines.forecasting.models.foundation import MODELS as FOUNDATION
+
     if model in XGB_VARIANTS:
         return "xgboost"
+    if model in FOUNDATION:
+        return "foundation"
     if model in ("arima", "gru", "lstm"):
         return model
     raise ValueError(f"unknown model {model!r}")
@@ -120,6 +124,11 @@ def fit_final(model: str, wide: pd.DataFrame, wweather: pd.DataFrame | None, dir
         xgb.save(models, directory)
         return {"features": feats, "train_from": v["train_from"], "climatology_until": C.FIRST_ORIGIN,
                 "training_rows": {str(h): int((frame.horizon == h).sum()) for h in horizons}}
+    if family == "foundation":                     # zero-shot: nothing is fitted, the checkpoint is pinned
+        from pipelines.forecasting.models import foundation
+
+        cfg = foundation.save_config(directory, model, foundation.resolve_revision(foundation.MODELS[model]["repo"]))
+        return {"features": [], "train_from": None, "foundation": cfg}
     if family == "arima":
         from pipelines.forecasting.models.arima import fit_params
 

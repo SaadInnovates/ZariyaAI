@@ -149,16 +149,18 @@ uv run python scripts/cloud_results.py upload latest --prefix exports/ml --paths
   `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON
 - *Runtime → Run all* (the first cell uses `BRANCH = "sprint-4"`; switch it to `main` after the merge) (if it restarts for the new pandas: Run all again)
 
-It runs notebooks 01 → 05 (about 30–60 min) and prints `ALL DONE`. After **each** notebook its results and its
+It runs notebooks 01 → 04, 04b (Chronos), 04c (TimesFM) → 05 (about 40–70 min; 04b/04c download ~2 GB of pretrained
+weights from Hugging Face) and prints `ALL DONE`. After **each** notebook its results and its
 executed copy go to `exports/ml_runs/<snapshot id>/`, and notebook 05 also uploads the promoted model.
 **If Colab disconnects:** open the notebook again and *Run all* — notebooks already finished for this snapshot are
-skipped (resume); `FORCE = True` reruns everything. QUICK results are stored apart (`…-quick`) and never count as a
+skipped (resume); once one notebook runs, every later one runs too (so 05 re-compares with the new results);
+`FORCE = True` reruns everything. QUICK results are stored apart (`…-quick`) and never count as a
 finished full run. Notebooks 01–05 can also be opened and run one by one.
 
 **4. Back on the PC — one command** (downloads the model and executed notebooks, syncs the registry, starts the ML
 service for a moment and regenerates all forecasts):
 ```
-uv run python scripts/publish_model.py
+uv run --group api --group ml --group dl python scripts/publish_model.py
 ```
 Do not commit executed ML notebooks, `data/ml_snapshots/` or `artifacts/models/` (rule 10).
 

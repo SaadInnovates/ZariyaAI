@@ -48,6 +48,8 @@ dev = [
     "pytest-django>=4.14.0",
 ]
 dl = [
+    "chronos-forecasting>=3.0",
+    "timesfm[torch]>=3.0.2",
     "torch>=2.5",            # GRU/LSTM (notebook 04, GRU/LSTM inference); not in CI
 ]
 ml = [

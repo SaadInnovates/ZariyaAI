@@ -72,11 +72,16 @@ def production_pointer(root: Path) -> dict[str, Any] | None:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
-def promote(root: Path, name: str, version: str, *, by: str, force_reason: str | None = None) -> GateResult:
-    """Make <name>/<version> the production model if it passes the gate against the current production model."""
+def promote(root: Path, name: str, version: str, *, by: str, force_reason: str | None = None,
+            production_metrics: dict | None = None) -> GateResult:
+    """Make <name>/<version> the production model if it passes the gate against the current production model.
+    `production_metrics`: the production model re-scored on the candidate's own pairs (preferred - the metrics stored
+    with the production model come from other folds/pairs and are only the fallback)."""
     cand = load_metadata(root, name, version)
     current = production_pointer(root)
-    prod_metrics = load_metadata(root, current["name"], current["version"])["metrics_by_horizon"] if current else None
+    prod_metrics = None
+    if current:
+        prod_metrics = production_metrics or load_metadata(root, current["name"], current["version"])["metrics_by_horizon"]
     gate = promotion_gate(cand["metrics_by_horizon"], prod_metrics)
     if not gate.passed and not force_reason:
         return gate

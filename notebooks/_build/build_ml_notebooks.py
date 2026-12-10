@@ -9,6 +9,8 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     02_arima_baseline                   per-series SARIMA(1,1,1) + Fourier seasonality, walk-forward
     03_xgboost_global                   global XGBoost: plain, + weather anomalies, + 2008-2018 history (ablation)
     04_gru_lstm_global                  small global GRU and LSTM (GPU runtime recommended)
+    04b_chronos_zero_shot               pretrained Chronos-3 (mini, small) and Chronos-2, zero-shot
+    04c_timesfm_zero_shot               pretrained TimesFM 2.5, zero-shot
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -20,6 +22,7 @@ OUT = Path(__file__).resolve().parents[1] / "machine_learning"
 META = {"kernelspec": {"name": "python3", "display_name": "Python 3 (ipykernel)", "language": "python"},
         "language_info": {"name": "python"}, "colab": {"provenance": []}}
 REPO_URL = "https://github.com/SaadInnovates/ZariyaAI.git"
+FOUNDATION_PIP = '"chronos-forecasting>=3.0", "timesfm[torch]>=3.0.2"'
 PIP = '"pandas>=3.1.1", "pyarrow>=26", "python-dotenv>=1.2", "boto3>=1.35", "xgboost>=3", "statsmodels>=0.14", "scikit-learn>=1.5"'
 
 
@@ -130,20 +133,21 @@ NB["00_run_all_on_colab"] = [
 
 {colab_badge("00_run_all_on_colab")}
 
-Runs notebooks **01 → 05** one after another on the newest dataset snapshot. After each notebook its results and
+Runs notebooks **01 → 04, 04b, 04c → 05** one after another on the newest dataset snapshot. After each notebook its results and
 its executed copy (all cell outputs) go to the private bucket (`exports/ml_runs/<snapshot>/`), so they can be
 reviewed without downloading anything by hand. Stops at the first notebook that fails.
 
 **Resume:** if Colab disconnects, just open this notebook again and *Run all* — notebooks already finished for this
-snapshot are skipped (`FORCE = True` in the second code cell runs everything again).
+snapshot are skipped; once one notebook runs, all later ones run too, so 05 always compares the newest results
+(`FORCE = True` in the second code cell runs everything again).
 
 **Before *Run all*:**
-1. *Runtime → Change runtime type → **T4 GPU*** (for the GRU/LSTM in notebook 04).
+1. *Runtime → Change runtime type → **T4 GPU*** (GRU/LSTM in 04, Chronos/TimesFM in 04b/04c).
 2. Once only: Colab Secrets (key icon, left bar) `RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`,
    `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON.
 
 Then *Runtime → Run all*. If the first cell restarts the runtime (new pandas), *Run all* once more.
-Full run: about 30–60 minutes. `QUICK = True` = 2-minute smoke test (never promotes a model).
+Full run: about 40–70 minutes (04b/04c download ~2 GB of pretrained weights from Hugging Face). `QUICK = True` = 2-minute smoke test (never promotes a model).
 """),
     ("code", SETUP),
     ("code", """
@@ -159,16 +163,18 @@ print("snapshot:", snap_dir.name, "| QUICK =", QUICK)
 FORCE = False     # True = run every notebook again, even those already finished for this snapshot
 
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "05_model_comparison_and_selection"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "05_model_comparison_and_selection"]
 from zariya_common.config.settings import get_settings
 RESULTS = get_settings().artifacts_dir / "ml" / snap_dir.name
-status = {}
+status, ran = {}, False
 for nb in STEPS:
     tag = colab.results_tag(nb, QUICK)
-    if not FORCE and ((RESULTS / tag / "DONE.json").exists() or colab.results_exist(snap_dir.name, tag)):
+    # once a notebook has run in this session every later one runs too, so 05 always compares the newest results
+    if not FORCE and not ran and ((RESULTS / tag / "DONE.json").exists() or colab.results_exist(snap_dir.name, tag)):
         status[nb] = {"ok": True, "skipped": "already finished for this snapshot"}
         print(f"{nb}: already finished - skipped (resume)")
         continue
+    ran = True
     t0 = time.time()
     r = subprocess.run([sys.executable, "scripts/run_notebook.py", f"notebooks/machine_learning/{nb}.ipynb",
                         "--timeout", "7200"], capture_output=True, text=True, cwd=REPO_DIR)
@@ -419,6 +425,102 @@ metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").
 }''')),
 ]
 
+# ================================================================================================ 04b / 04c
+FOUNDATION_SETUP = f'''
+# pretrained foundation-model libraries (Colab only; locally: uv sync --group dl)
+if "google.colab" in sys.modules:
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", {FOUNDATION_PIP}], check=True)
+'''
+
+FOUNDATION_RUN = '''
+import gc
+import torch
+from pipelines.forecasting.models import foundation as F
+from pipelines.forecasting.models.arima import attach
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+names = F.models_of(LIBRARY)
+if QUICK:
+    names = names[:1]
+print("device:", device, "| models:", names, "| context:", F.CONTEXT_WEEKS, "weeks")
+frame = build_frame(wide, wweather=wweather)
+preds, quantiles, revisions, seconds = {}, [], {}, {}
+for name in names:
+    t0 = time.time()
+    revisions[name] = F.resolve_revision(F.MODELS[name]["repo"])
+    predictor = F.load_predictor(name, revisions[name], device=device)
+    load_s = time.time() - t0
+    long = F.walk_forward_foundation(wide, folds, predictor)
+    preds[name] = attach(frame, long.rename(columns={"q50": name}), name)
+    quantiles.append(long.assign(model=name))
+    seconds[name] = round(time.time() - t0)
+    print(f"{name}: {int(preds[name].notna().sum()):,} forecasts in {seconds[name]} s (load {load_s:.0f} s), "
+          f"revision {(revisions[name] or 'unknown')[:10]}")
+    del predictor; gc.collect()
+    if device == "cuda":
+        torch.cuda.empty_cache()
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet")
+qtab = pd.concat(quantiles, ignore_index=True)
+qtab.to_parquet(OUTDIR / "quantiles.parquet", index=False);
+'''
+
+
+def foundation_notebook(notebook: str, title: str, library: str, about: str, runtime: str) -> list:
+    return [
+        ("md", header(title, notebook,
+                      about + " **Zero-shot**: the model is NOT trained on our data. For every walk-forward origin "
+                      "it reads the series' own weekly prices up to that week (weeks without a price stay missing) "
+                      "and forecasts the next weeks — same origins, horizons and pairs as every other model",
+                      "dataset snapshot; pretrained weights from Hugging Face (Apache-2.0; the exact revision is "
+                      "recorded in the run summary)",
+                      f"`artifacts/ml/<snapshot>/{notebook}/predictions.parquet` (median forecast), "
+                      "`quantiles.parquet` (10 % / 50 % / 90 %), `metrics.csv`, `interval_coverage.csv`",
+                      runtime)),
+        ("code", SETUP),
+        ("code", FOUNDATION_SETUP),
+        ("code", common_start(notebook, ', "torch", "transformers", "chronos-forecasting", "timesfm"')),
+        ("md", "## 1. Zero-shot walk-forward\nOne batch per fold: every series with an observed price in the 5 weeks "
+               "up to the origin. The context ends at the last observation and never contains a later week."),
+        ("code", f'LIBRARY = "{library}"\n' + FOUNDATION_RUN),
+        ("md", "## 2. Scores against the naive baseline (same pairs)"),
+        ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds})
+metrics = metrics_table(pairs, list(preds))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+        ("md", "## 3. Do the 80 % ranges hold?\nShare of actual prices inside [q10, q90] per horizon; a well-calibrated "
+               "model is close to 0.80. (Ranges are evaluated only; the app does not show them yet.)"),
+        ("code", '''
+scored = pairs[["series", "origin", "horizon", "y_true"]].merge(qtab, on=["series", "origin", "horizon"])
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+'''),
+        ("md", "## 4. Run summary and upload"),
+        ("code", finish(notebook, '''{
+    "device": device, "models": {n: F.MODELS[n] for n in preds}, "revisions": revisions, "seconds": seconds,
+    "context_weeks": F.CONTEXT_WEEKS,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in preds},
+    "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
+}''')),
+    ]
+
+
+NB["04b_chronos_zero_shot"] = foundation_notebook(
+    "04b_chronos_zero_shot", "04b — Chronos (pretrained, zero-shot)", "chronos",
+    "Amazon's pretrained forecasting models: Chronos-3 mini (46 M parameters), Chronos-3 small (156 M) and "
+    "Chronos-2 (120 M).",
+    "GPU recommended (T4): about 5–15 minutes incl. ~1 GB download; CPU: much longer")
+NB["04c_timesfm_zero_shot"] = foundation_notebook(
+    "04c_timesfm_zero_shot", "04c — TimesFM (pretrained, zero-shot)", "timesfm",
+    "Google's pretrained TimesFM 2.5 (200 M parameters). TimesFM 3.0 is not used: its weights are licensed for "
+    "non-commercial, non-production use only.",
+    "GPU recommended (T4): about 5–10 minutes incl. ~0.9 GB download; CPU: much longer")
+
 # ================================================================================================ 05
 NB["05_model_comparison_and_selection"] = [
     ("md", header("05 — Model comparison, selection and promotion", "05_model_comparison_and_selection",
@@ -426,15 +528,17 @@ NB["05_model_comparison_and_selection"] = [
                   "horizon, group and series; pick the best model that passes the promotion gate (MASE < 1 vs naive at "
                   "h = 1, 2, 4 — ADR-0012 §6); refit it on all data; write it to the model registry and promote it. "
                   "If no model passes, nothing is promoted and the app keeps showing 'no model promoted yet'",
-                  "dataset snapshot + the results of notebooks 01–04 for the same snapshot (downloaded from the bucket)",
+                  "dataset snapshot + the results of notebooks 01–04c for the same snapshot (downloaded from the bucket)",
                   "`artifacts/ml/<snapshot>/05_model_comparison_and_selection/` (`metrics_all.csv`, `metrics_by_series.csv`, "
                   "`ranking.csv`); `artifacts/models/<model>/<snapshot>/` + `artifacts/models/production.json`",
                   "about 2–10 minutes (final fit of one model)")),
     ("code", SETUP),
+    ("code", FOUNDATION_SETUP),
     ("code", common_start("05_model_comparison_and_selection", ', "xgboost", "statsmodels"')),
-    ("md", "## 1. Collect the predictions of notebooks 01–04"),
+    ("md", "## 1. Collect the predictions of notebooks 01–04c"),
     ("code", '''
-STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global"]
+STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot"]
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}
 for nb in STEPS:
@@ -487,9 +591,22 @@ by_series.pivot_table(index="series", columns="model", values="mase").round(2)
 from pipelines.forecasting import registry
 
 MODEL_ROOT = settings.artifacts_dir / "models"
+if registry.production_pointer(MODEL_ROOT) is None and not QUICK:
+    try:                         # fresh Colab machine: fetch the model promoted earlier for this snapshot (if any)
+        colab.download_results(snap.id, "models")
+    except Exception as e:
+        print("no earlier promoted model for this snapshot", f"({type(e).__name__})")
 current = registry.production_pointer(MODEL_ROOT)
-prod_metrics = registry.load_metadata(MODEL_ROOT, current["name"], current["version"])["metrics_by_horizon"] if current else None
-print("current production model:", current and f"{current['name']} {current['version']}")
+prod_metrics = None
+if current and current["name"] in candidates:
+    # fair comparison: the production model's method re-scored on exactly these pairs
+    prod_metrics = X.gate_metrics(metrics, current["name"])
+    print("current production model:", current["name"], current["version"], "- re-scored on the same pairs")
+elif current:
+    prod_metrics = registry.load_metadata(MODEL_ROOT, current["name"], current["version"])["metrics_by_horizon"]
+    print("current production model:", current["name"], current["version"], "- its stored metrics (other pairs)")
+else:
+    print("no production model yet")
 ranking = X.rank_candidates(metrics, candidates, prod_metrics)
 ranking.to_csv(OUTDIR / "ranking.csv", index=False)
 ranking
@@ -523,7 +640,8 @@ else:
     if QUICK:
         print("QUICK run: saved for testing, NOT promoted")
     else:
-        gate_result = registry.promote(MODEL_ROOT, name, version, by=f"notebook 05 run {ctx.run_id}")
+        gate_result = registry.promote(MODEL_ROOT, name, version, by=f"notebook 05 run {ctx.run_id}",
+                                       production_metrics=prod_metrics)
         print("promotion gate passed:", gate_result.passed, gate_result.reasons)
         promoted = name if gate_result.passed else None
 '''),

@@ -1,7 +1,7 @@
 """After the Colab run: bring the trained model to this PC and put its forecasts into the app — one command.
 
-    uv run python scripts/publish_model.py              # newest Colab run that promoted a model
-    uv run python scripts/publish_model.py <snapshot>   # a specific snapshot id
+    uv run --group api --group ml --group dl python scripts/publish_model.py              # newest Colab run that promoted a model
+    uv run --group api --group ml --group dl python scripts/publish_model.py <snapshot>   # a specific snapshot id
 
 Steps: download `exports/ml_runs/<snapshot>/models.tar.gz` (+ the executed notebooks) from the PRIVATE bucket into
 the repo -> `manage.py sync_model_registry` -> start the ML service on 127.0.0.1:8001 for a moment ->
