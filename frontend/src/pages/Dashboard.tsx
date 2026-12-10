@@ -1,8 +1,8 @@
 import { Link, useSearchParams } from 'react-router'
 import { useDashboard } from '../api/hooks'
 import { PriceHero } from '../components/PriceHero'
-import { Card, Change, EmptyState, ErrorState, Loading, Segmented, UrduName } from '../components/ui'
-import { formatPrice } from '../lib/format'
+import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, Segmented, UrduName } from '../components/ui'
+import { formatDate, formatPrice } from '../lib/format'
 import { SCOPE_CITIES } from '../lib/scope'
 
 const CITY_LABEL: Record<string, string> = { lahore: 'Lahore', faisalabad: 'Faisalabad', multan: 'Multan' }
@@ -49,7 +49,14 @@ export function Dashboard() {
                       <span className="block font-medium">{i.name_en}</span>
                       <UrduName text={i.name_ur} className="text-sm text-muted" />
                     </span>
-                    {i.latest ? (
+                    {i.latest && i.freshness && i.freshness.status !== 'fresh' ? (
+                      // an old price never reads as today's (CLAUDE.md rule 5): its date and status instead of a change
+                      <span className="shrink-0 text-right">
+                        <span className="num block font-semibold text-muted">{formatPrice(i.latest.price)}</span>
+                        <span className="block text-xs text-muted">from {formatDate(i.latest.date)}</span>
+                        <FreshnessPill status={i.freshness.status} />
+                      </span>
+                    ) : i.latest ? (
                       <span className="shrink-0 text-right">
                         <span className="num block font-semibold">{formatPrice(i.latest.price)}</span>
                         <span className="block text-xs"><Change pct={i.change_7d?.pct_change} /></span>

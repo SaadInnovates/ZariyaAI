@@ -38,8 +38,9 @@ export function AdminOverview() {
         {models.isError && <ErrorState error={models.error} onRetry={() => models.refetch()} />}
         {models.data && (models.data.models.length === 0
           ? <p className="text-sm text-muted">No model has been registered yet. Models appear here after a Colab run, `sync_model_registry` and the promotion gate.</p>
-          : <Table caption="Model versions" head={['Model', 'Stage', 'Type', 'Trained to', 'Promoted', 'Data snapshot']}
-              rows={models.data.models.map((m) => [`${m.name} ${m.version}`, m.stage, m.family, formatDate(m.trained_until), formatDateTime(m.promoted_at), m.data_snapshot || '—'])} />)}
+          : <div className="overflow-x-auto"><Table caption="Model versions" head={['Model', 'Stage', 'Type', 'Trained to', 'Promoted', 'Data snapshot']}
+              // a foundation model is pretrained elsewhere: it has no training cut-off on our prices
+              rows={models.data.models.map((m) => [`${m.name} ${m.version}`, m.stage, m.family, m.family === 'foundation' ? 'pretrained' : formatDate(m.trained_until), formatDateTime(m.promoted_at), m.data_snapshot || '—'])} /></div>)}
       </Card>
     </div>
   )

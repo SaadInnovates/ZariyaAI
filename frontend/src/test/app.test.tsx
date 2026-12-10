@@ -35,6 +35,14 @@ describe('Dashboard (defining screen)', () => {
     expect(within(hero).getByText(/from 20 Nov 2026, not today/)).toBeInTheDocument()
   })
 
+  it('the commodity list shows an old price with its date and status, not a change (review 2026-12-11)', async () => {
+    renderApp('/dashboard')
+    const list = await screen.findByRole('region', { name: /All commodities in/ })
+    const onion = within(list).getByRole('button', { name: /Onion/ })
+    expect(within(onion).getByText('from 20 Nov 2026')).toBeInTheDocument()
+    expect(within(onion).getByText('Stale')).toBeInTheDocument()
+  })
+
   it('shows a served forecast as a forecast, with the date of the prices it used', async () => {
     server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
     renderApp('/dashboard')

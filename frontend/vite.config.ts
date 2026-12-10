@@ -12,12 +12,15 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    proxy: { '/api': DJANGO, '/admin': DJANGO, '/static/admin': DJANGO },
+    // '/admin/' with the slash: '/admin' alone also caught the React page /admin-overview (404 on reload)
+    proxy: { '/api': DJANGO, '/admin/': DJANGO, '/static/admin': DJANGO },
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // the whole app renders per test; 5 s was flaky on the 7 GB dev machine while the servers run
+    testTimeout: 15_000,
   },
 })

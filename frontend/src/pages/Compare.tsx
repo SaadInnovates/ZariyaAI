@@ -85,12 +85,15 @@ export function Compare() {
           </Card>
           <Card>
             <h2 className="mb-2 text-base font-semibold">Latest price of each</h2>
+            {/* four columns are wider than a 390 px phone: the table scrolls, the page does not */}
+            <div className="overflow-x-auto">
             <Table caption="Latest prices" head={['Series', 'Latest price', 'Observed', 'Freshness']} align={['left', 'right', 'right', 'right']}
               rows={q.data.series.map((s) => {
                 const c = commodities.data?.find((x) => x.code === s.commodity)
                 return [<span>{label(s.id)} {mode === 'commodities' && <UrduName text={c?.name_ur} className="ml-1 text-sm text-muted" />}</span>,
                   <span className="font-semibold">{formatPrice(s.latest.price)}</span>, formatDate(s.latest.date), <FreshnessPill status={s.freshness.status} ageDays={s.freshness.age_days} />]
               })} />
+            </div>
           </Card>
         </div>
       )}
