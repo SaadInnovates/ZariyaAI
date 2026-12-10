@@ -22,7 +22,7 @@ Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-1
 | 12 | Mon 7 Dec | S5 · S6 | ⏳ | |
 | 13 | Tue 8 Dec | S5 done · S6 | ⏳ | **Checkpoint: app on real data** |
 | 14 | Wed 9 Dec | S6 | ⏳ | |
-| 15 | Thu 10 Dec | S6 done | ⏳ | **Checkpoint: assistant on real tools** |
+| 15 | Thu 10 Dec | S4 done · S6 | 🟡 | Sprint 4 merged to `main` (CI green); assistant runs on real tools in template mode (no LLM key yet). **Checkpoint: assistant on real tools** |
 | 16 | Fri 11 Dec | S7 | ⏳ | |
 | 17 | Sat 12 Dec | S7 | ⏳ | |
 | 18 | Sun 13 Dec | S7 done — **MVP target** | ⏳ | Local production-like deployment (no VPS) |
@@ -186,6 +186,21 @@ publishing resumes. Not done: forecasting from stale data or another city's pric
 **Owner decision 2026-12-02 — where background jobs run:** for now (development) data collection stays on GitHub
 Actions + the Supabase dispatcher; in the deployed app (Sprint 7) **all** background jobs, including data collection,
 run on the app server (`run_scheduler`). Recorded in ADR-0011 (revision 2026-12-02).
+
+## Sprint 6 checklist — AI Market Analyst (LangGraph), branch `sprint-6`
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | LangGraph `StateGraph` (`ai/graphs/analyst.py`): intake → understand (LLM structured output, keyword parser fallback) → resolve_entities (catalog names / Urdu names / aliases, clarification) → plan_tools → execute_tools → validate_evidence → generate_answer → verify_numbers (one rewrite) → format_response (template fallback) | ✅ | `ai/tests` |
+| 2 | Six read-only tools over `ZariyaDataGateway` (latest price, history, statistics, compare markets, forecast, freshness); `DjangoServiceGateway` uses the same service functions as the REST API; `FixtureGateway` for tests | ✅ | `ai/tools/*`, `apps/assistant/gateway.py` |
+| 3 | Django `POST /api/v1/assistant/query/` (own throttle `ASSISTANT_RATE`, default 10/minute) and `GET /api/v1/assistant/status/` | ✅ | `tests/test_assistant_api.py` |
+| 4 | React page `/assistant`: question box, example questions, answer language (same as question / English / Urdu, Urdu right-to-left), observed prices and forecasts in separate cards (forecast = dashed amber, "an estimate, not an observed price"), source + date + freshness on every number, says when no AI model is connected, rate-limit message | ✅ | Vitest **18 passed** (3 new), lint + build clean |
+| 5 | Evaluation set (16 cases, 11 evaluators: tool selection, entities, dates, no invented numbers, stale disclosure, actual vs forecast, missing-data honesty, language, required content, clarification, no over-claiming) | ✅ template mode | `uv run python -m ai.evaluations.run --no-llm` → **16 / 16**, every evaluator 100 % (2026-12-10) |
+| 6 | **Review on real data (2026-12-10)**, Django endpoint against Supabase, 12 questions (English, Urdu script, Roman Urdu "tamatar ka rate multan", forecast, statistics, compare, freshness, off-topic). Fixed: (a) **every forecast answer failed the number check** because the model name `chronos3_small` and version `2026-12-04_be016995` contain digits → digits inside tool-result strings now count as data (regression test); (b) "basmati" was not recognised (catalog name "Rice Basmati …") → single words of catalog names are matched, ambiguous ones ask which is meant (tests); (c) freshness answer showed the raw code `open_meteo` | ✅ | AI + assistant API tests **64 passed** |
+| 7 | Answers written by an LLM (Groq / OpenRouter) | ⏳ | **Needs `GROQ_API_KEY` + `LLM_MODEL` in `.env` (owner)**; until then the app answers from templates and says so |
+| 8 | LangSmith trace | ⏳ awaiting credentials | No `LANGSMITH_API_KEY`; tracing switches itself off, app runs normally |
+
+Known limits (template mode): a commodity Zariya does not cover ("mango") gets "which commodity?" rather than "not covered" (the LLM understanding step names it); suggestion lists are alphabetical among commodities with data.
 
 ## Open decisions for you
 

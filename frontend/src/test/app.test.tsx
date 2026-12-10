@@ -98,12 +98,6 @@ describe('Navigation and placeholders', () => {
     expect(screen.getByText(/Weather data by Open-Meteo.com \(CC BY 4.0\)/)).toBeInTheDocument()
   })
 
-  it('assistant page is an honest placeholder (no fake chat)', async () => {
-    renderApp('/assistant')
-    expect(await screen.findByText('Coming in the next sprint')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-  })
-
   it('unknown paths show a not-found message', async () => {
     renderApp('/nope')
     await waitFor(() => expect(screen.getByText('This page does not exist')).toBeInTheDocument())
@@ -149,5 +143,48 @@ describe('Stitch redesign (2026-12-10)', () => {
     expect(names()).toEqual(['Garlic', 'Tomato', 'Onion'])
     await userEvent.click(screen.getByRole('checkbox', { name: 'Only series that are behind' }))
     expect(names()).toEqual(['Garlic', 'Tomato'])
+  })
+})
+
+describe('AI market analyst (Sprint 6)', () => {
+  it('says plainly when no AI model is connected, and keeps observed prices apart from forecasts', async () => {
+    renderApp('/assistant')
+    expect(await screen.findByTestId('assistant-mode')).toHaveTextContent(/Automatic mode: no AI model is connected/)
+    await userEvent.type(screen.getByLabelText('Your question'), 'tomato price in Lahore')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(await screen.findByText(/Tomato in Lahore: Rs 105.50 per kg/)).toBeInTheDocument()
+    const observed = screen.getByRole('region', { name: 'Observed prices' })
+    expect(within(observed).getByText('Rs 105.50')).toBeInTheDocument()
+    expect(within(observed).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
+    expect(within(observed).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
+    const forecast = screen.getByRole('region', { name: 'Forecasts' })
+    expect(within(forecast).getByText(/an estimate, not an observed price/)).toBeInTheDocument()
+    expect(within(forecast).getByText('Rs 98.25')).toBeInTheDocument()
+    expect(within(observed).queryByText('Rs 98.25')).not.toBeInTheDocument()
+    expect(screen.getByText(/every number checked against the data/)).toBeInTheDocument()
+  })
+
+  it('sends the chosen language and shows an Urdu answer right-to-left', async () => {
+    let sent: unknown
+    server.use(http.post(api('/assistant/query/'), async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json(F.assistantAnswerUrdu)
+    }))
+    renderApp('/assistant')
+    await userEvent.click(await screen.findByRole('radio', { name: 'اردو' }))
+    await userEvent.type(screen.getByLabelText('Your question'), 'tomato lahore')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    const p = await screen.findByText(/لاہور میں ٹماٹر/)
+    expect(p).toHaveAttribute('dir', 'rtl')
+    expect(p).toHaveAttribute('lang', 'ur')
+    expect(sent).toEqual({ query: 'tomato lahore', language: 'ur' })
+  })
+
+  it('explains the rate limit instead of failing silently', async () => {
+    server.use(http.post(api('/assistant/query/'), () => HttpResponse.json({ detail: 'Request was throttled.' }, { status: 429 })))
+    renderApp('/assistant')
+    await userEvent.click(await screen.findByRole('button', { name: 'How fresh is the AMIS data?' }))
+    expect(await screen.findByText(/Too many questions in a short time/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 # LangGraph Design — Zariya AI Market Analyst
 
-Status: **Design draft (Sprint 0).** Implemented in Sprint 6 (graph/tool scaffolding with fixtures may start ~Day 10).
+Status: **Implemented (Sprint 6, `ai/`).** Runs on real tools; answers come from templates until an LLM key is set.
 
 ## 1. Goals and non-goals
 

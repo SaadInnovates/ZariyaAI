@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
-import { apiGet } from './client'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { apiGet, apiPost } from './client'
 import type {
-  CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, ForecastOverview, Health, History,
+  AssistantAnswer, AssistantStatus, CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, ForecastOverview, Health, History,
   IngestionRunRow, Market, ModelRow, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
 } from './types'
 
@@ -71,3 +71,9 @@ export const useWeather = (city: string) =>
 
 export const useCatalogOverview = () =>
   useQuery({ queryKey: ['catalog-overview'], queryFn: () => apiGet<CatalogOverview>('/catalog/overview/'), staleTime: DATA })
+
+export const useAssistantStatus = () =>
+  useQuery({ queryKey: ['assistant-status'], queryFn: () => apiGet<AssistantStatus>('/assistant/status/'), staleTime: CATALOG })
+
+export const useAskAssistant = () =>
+  useMutation({ mutationFn: (q: { query: string; language?: 'en' | 'ur' }) => apiPost<AssistantAnswer>('/assistant/query/', q) })

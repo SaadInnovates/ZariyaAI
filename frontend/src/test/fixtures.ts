@@ -74,3 +74,24 @@ export function health(mlDown: boolean): Health {
     ingestion_last_runs: {}, forecast_last_run: null,
   }
 }
+
+// AI analyst (test-only fixtures: shapes of ai.schemas.AnalystAnswer)
+export const assistantStatus = (llm: boolean) => ({
+  llm_configured: llm, model: llm ? 'groq:test-model' : null, tracing: false, prompt_version: 'test', mode: llm ? 'llm' : 'template',
+})
+
+export const assistantAnswer = {
+  text: 'Tomato in Lahore: Rs 105.50 per kg (wholesale), observed 2 Dec 2026 · AMIS Punjab.',
+  language: 'en', mode: 'template', model: null, prompt_version: 'test', numbers_verified: true,
+  flags: { has_actuals: true, has_forecast: true },
+  tools_used: [{ name: 'get_latest_price', args: { commodity: 'tomato', city: 'lahore', price_type: 'wholesale' }, planned_by: 'rules' }],
+  facts: [
+    { kind: 'actual', label: 'Tomato · Lahore', value: 105.5, unit: 'PKR per kg', date: '2026-12-02', source: 'AMIS Punjab', freshness: 'fresh', age_days: 1, note: 'wholesale' },
+    { kind: 'forecast', label: 'Tomato · Lahore · 1 wk ahead', value: 98.25, unit: 'PKR per kg', date: '2026-12-09', source: 'Zariya forecast', freshness: null, age_days: null, note: 'model chronos3_small; from prices up to 2 Dec 2026' },
+  ],
+}
+
+export const assistantAnswerUrdu = {
+  ...assistantAnswer, language: 'ur', facts: [], tools_used: [],
+  text: 'لاہور میں ٹماٹر کی تازہ ترین قیمت 105.50 روپے فی کلو ہے۔',
+}

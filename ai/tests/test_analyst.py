@@ -34,10 +34,17 @@ def test_language_detection(q, lang):
     ("How fresh is the AMIS data?", ["freshness"], None, []),
     ("Aloo ka rate Lahore mein?", ["latest_price"], "aloo", ["lahore"]),
     ("hello", ["out_of_scope"], None, []),
+    ("basmati forecast faisalabad", ["forecast"], "basmati", ["faisalabad"]),     # a word inside "Rice Basmati ..."
 ])
 def test_rules_understanding(q, intents, commodity, cities):
     u = rules_understand(q, CAT)
     assert u.intents == intents and u.commodity == commodity and sorted(u.cities) == sorted(cities)
+
+
+def test_a_word_inside_a_catalog_name_reaches_the_forecast():
+    answer, state = Analyst(FixtureGateway()).run("basmati forecast faisalabad")
+    assert state["resolved"].commodity == "rice_basmati_super"
+    assert [c.name for c in answer.tools_used] == ["get_forecast"]
 
 
 def test_commodity_matching_prefers_full_names_and_flags_ambiguity():
@@ -86,6 +93,19 @@ def test_numbers_are_checked_against_tool_results_with_formatting_tolerance():
     assert unverified("Rs 140 per kg", allowed) == ["140"]                          # invented
     assert numbers_in("قیمت ۱۰۵٫۵ روپے، 1,250.75") == ["105.5", "1,250.75"]
     assert unverified("قیمت ۱۰۵٫۵۰ روپے", allowed) == []
+
+
+
+def test_digits_in_model_names_from_the_data_are_not_invented_numbers():
+    # found on real data 2026-12-10: every forecast answer naming "chronos3_small 2026-12-04_be016995" failed the check
+    state = {"query": "potato forecast Multan", "tool_results": [ToolResult(
+        name="get_forecast", args={"commodity": "potato", "city": "multan"}, ok=True,
+        data={"forecast": {"model": {"name": "chronos3_small", "version": "2026-12-04_be016995"},
+                           "points": [{"horizon": 1, "target_week": "2026-12-16", "yhat": 39.74}]}})]}
+    allowed = allowed_numbers(state)
+    assert unverified("Rs 39.74 (model chronos3_small 2026-12-04_be016995, 1 week ahead), 16 Dec 2026.", allowed) == []
+    assert unverified("Rs 39.74, or Rs 33 next month", allowed) == ["33"]
+    assert numbers_in("be016995, then 1,250.") == ["016995", "1,250"]
 
 
 # ------------------------------------------------------------------ the whole graph

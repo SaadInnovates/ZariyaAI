@@ -140,9 +140,12 @@ def rules_understand(query: str, cat: CatalogView) -> Understanding:
     c_terms, city_idx = commodity_terms(cat), city_terms(cat)
     commodities = _find_terms(query, c_terms)
     if not commodities:
-        # a head word alone ("rice") -> resolve_entities asks which one is meant
+        # one word of a catalog name alone ("rice", "basmati") -> resolve_entities asks which one is meant;
+        # first words of names first, then other words of 4+ letters (not "new"/"old"-style qualifiers)
         heads = {norm(c.name_en).split()[0] for c in cat.commodities if norm(c.name_en)}
-        commodities = [w for w in norm(query).split() if w in heads][:1]
+        words = {w for c in cat.commodities for w in norm(re.sub(r"\(.*?\)", "", c.name_en)).split() if len(w) >= 4}
+        q_words = norm(query).split()
+        commodities = ([w for w in q_words if w in heads] or [w for w in q_words if w in words])[:1]
     cities = _find_terms(query, city_idx)
     intents = [i for i in ("forecast", "compare_markets", "statistics", "history", "freshness") if _has(query, _KW[i])]
     period = next((p for p, words in _PERIODS if _has(query, words)), None)

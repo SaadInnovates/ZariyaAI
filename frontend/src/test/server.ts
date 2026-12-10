@@ -14,6 +14,8 @@ export const handlers = [
   http.get(api('/health/'), () => HttpResponse.json(F.health(false))),
   http.get(api('/health/data/'), () => HttpResponse.json({ sources: [{ source: 'amis', status: 'fresh', age_days: 1, latest_observation_date: '2026-12-02' }], series: [] })),
   http.get(api('/ingestion/runs/'), () => HttpResponse.json({ runs: [] })),
+  http.get(api('/assistant/status/'), () => HttpResponse.json(F.assistantStatus(false))),
+  http.post(api('/assistant/query/'), () => HttpResponse.json(F.assistantAnswer)),
   http.get(api('/weather/summary/'), () => HttpResponse.json({ city: 'lahore', source: 'open_meteo', credit: 'Weather data by Open-Meteo.com (CC BY 4.0)', latest_date: null, daily: [], weekly: [], note: 'no weather data for this city yet' })),
 ]
 

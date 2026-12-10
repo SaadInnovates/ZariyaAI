@@ -1,6 +1,7 @@
 # LangSmith — Tracing & Evaluation
 
-Status: **Plan (Sprint 0).** No trace has been sent and no evaluation has been run. **No LangSmith API key
+Status: **Sprint 6: evaluation implemented and run locally (template mode, 16 / 16, 2026-12-10).** No trace has
+been sent yet. **No LangSmith API key
 exists yet (owner, 2026-11-27)** → tracing stays disabled and the evaluators in §5 run locally under pytest
 until a key is provided.
 
@@ -79,10 +80,19 @@ Fixture states are deterministic test data (labelled as fixtures), so expected o
 
 ## 6. Running evaluations (Sprint 6)
 
-A runner in `ai/evaluations/` will create/update the dataset in LangSmith and run the graph against it with the
-`FixtureGateway`. Without a LangSmith key, the same evaluators run locally under pytest. Exact commands are
-added and verified in Sprint 6.
+Runner `ai/evaluations/run.py` (graph + `FixtureGateway`, results saved to `artifacts/evaluations/<timestamp>.json`):
+
+```powershell
+uv run python -m ai.evaluations.run --no-llm          # templates only, no key needed (verified 2026-12-10)
+uv run python -m ai.evaluations.run                   # with the model from LLM_PROVIDER / LLM_MODEL (needs a key)
+uv run python -m ai.evaluations.run --langsmith       # also as a LangSmith experiment (needs LANGSMITH_API_KEY)
+uv run python -m ai.evaluations.run --only E01,E07    # a few cases
+```
 
 ## 7. Results
 
-⏳ Pending.
+| Date | Mode | Cases | Notes |
+|---|---|---|---|
+| 2026-12-10 | template (no LLM key) | **16 / 16** | every evaluator 100 %: tool selection 16/16, entities 14/14, dates 2/2, no invented numbers 16/16, stale disclosure 1/1, actual vs forecast 3/3, missing-data honesty 3/3, language 16/16, required content 5/5, clarification 1/1, no over-claiming 2/2 |
+| — | LLM | ⏳ | needs `GROQ_API_KEY` + `LLM_MODEL` |
+| — | LangSmith experiment | ⏳ | awaiting `LANGSMITH_API_KEY` |

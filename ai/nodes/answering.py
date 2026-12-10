@@ -25,7 +25,8 @@ log = logging.getLogger(__name__)
 
 MONTHS = {"en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
           "ur": ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"]}
-SOURCE_NAME = {"en": {"amis": "AMIS Punjab", "pbs": "PBS (SPI)"}, "ur": {"amis": "AMIS پنجاب", "pbs": "PBS"}}
+SOURCE_NAME = {"en": {"amis": "AMIS Punjab", "pbs": "PBS (SPI)", "open_meteo": "Open-Meteo (weather)"},
+               "ur": {"amis": "AMIS پنجاب", "pbs": "PBS", "open_meteo": "Open-Meteo (موسم)"}}
 STATUS = {"en": {"fresh": "fresh", "delayed": "delayed", "stale": "stale", "source_unavailable": "source unavailable",
                  "no_data": "no data"},
           "ur": {"fresh": "تازہ", "delayed": "تاخیر سے", "stale": "پرانا", "source_unavailable": "ذریعہ دستیاب نہیں",
@@ -63,7 +64,7 @@ def fmt_pct(v: Any) -> str:
 
 # ------------------------------------------------------------------ number verification
 
-_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_NUM = re.compile(r"\d(?:[\d,]*\d)?(?:\.\d+)?")     # no trailing comma: "16995," is "16995"
 
 
 def numbers_in(text: str) -> list[str]:
@@ -94,6 +95,12 @@ def allowed_numbers(state: AnalystState) -> set[str]:
         if isinstance(o, (int, float)):
             add(float(o))
         elif isinstance(o, str):
+            # digits inside names and labels from the data ("chronos3_small", version "2026-12-04_be016995")
+            for n in numbers_in(o):
+                try:
+                    add(float(n.replace(",", "")))
+                except ValueError:
+                    pass
             d = _d(o)
             if d:
                 for part in (d.day, d.month, d.year):

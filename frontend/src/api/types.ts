@@ -254,3 +254,36 @@ export interface CatalogOverview {
   forecast_runs: number
   admin_url: string
 }
+
+// AI market analyst (POST /assistant/query/, GET /assistant/status/) — mirrors ai.schemas.AnalystAnswer
+export interface AssistantFact {
+  kind: 'actual' | 'forecast' | 'statistic'
+  label: string
+  value: number | null
+  unit: string
+  date: string | null
+  source: string | null
+  freshness: FreshnessStatus | null
+  age_days: number | null
+  note: string | null
+}
+
+export interface AssistantAnswer {
+  text: string
+  language: 'en' | 'ur'
+  mode: 'llm' | 'template' | 'clarify' | 'error'
+  facts: AssistantFact[]
+  tools_used: Array<{ name: string; args: Record<string, unknown>; planned_by: 'llm' | 'rules' }>
+  flags: Record<string, boolean>
+  model: string | null
+  prompt_version: string | null
+  numbers_verified: boolean
+}
+
+export interface AssistantStatus {
+  llm_configured: boolean
+  model: string | null
+  tracing: boolean
+  prompt_version: string
+  mode: 'llm' | 'template'
+}
