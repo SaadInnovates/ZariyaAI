@@ -6,6 +6,8 @@ Model files per family (written by the Colab notebook 05 with the `save` helpers
     gru | lstm   state_dict.pt + rnn_config.json (torch is imported only for these families)
     foundation   foundation_config.json (pretrained Chronos / TimesFM checkpoint + pinned revision, zero-shot;
                  the weights are downloaded from Hugging Face on first load and cached)
+    foundation_ft  foundation_config.json + lora_adapter/ (Chronos-2 fine-tuned with LoRA; the adapter is applied to
+                 the pinned base checkpoint; weather variants list `wx_` features so the service passes weather)
 
 The forecast origin is the last row of the `wide` frame the caller passes (the service cuts it at the last COMPLETE
 week). Every model works on log(y / anchor), where anchor = last observed weekly value (age <= 4 weeks).
@@ -72,7 +74,21 @@ class Forecaster:
             return out
         if family == "foundation":
             return self._foundation(wide, series, horizons)
+        if family == "foundation_ft":
+            return self._finetuned(wide, series, horizons, wweather)
         return self._rnn(wide, series, horizons)
+
+    def _finetuned(self, wide, series, horizons, wweather):
+        from pipelines.forecasting.models.finetune import forecast_origin
+
+        cfg, predict = self.impl
+        if cfg["weather"] and wweather is None:
+            raise InferenceError("data_unavailable", "this model needs weather data, none was given")
+        out = forecast_origin(predict, wide[[series]], wide.index[-1], list(horizons), cfg["weather"], wweather,
+                              cfg["context_weeks"])
+        if out.empty:
+            raise InferenceError("series_not_served", f"no observed weekly price in the last {C.MAX_ANCHOR_AGE_WEEKS + 1} weeks")
+        return {int(r.horizon): float(r.q50) for r in out.itertuples()}
 
     def _foundation(self, wide, series, horizons):
         from pipelines.forecasting.models.foundation import context_at
@@ -131,6 +147,9 @@ def load_forecaster(root: Path) -> Forecaster | None:
         from pipelines.forecasting.models import foundation
         cfg = foundation.load_config(d)
         impl = (cfg, foundation.load_predictor(cfg["model"], cfg.get("revision"), batch_size=8))
+    elif family == "foundation_ft":
+        from pipelines.forecasting.models import finetune
+        impl = finetune.load(d, batch_size=8)
     elif family in ("gru", "lstm"):
         from pipelines.forecasting.models import rnn
 

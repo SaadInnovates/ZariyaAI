@@ -1,4 +1,4 @@
-"""Glue shared by the ML notebooks 01-05 (+ 04b/04c zero-shot foundation models): stored predictions, the candidate list, ranking and the final fit.
+"""Glue shared by the ML notebooks 01-05 (+ 04b/04c zero-shot foundation models, 04d Chronos-2 LoRA): stored predictions, the candidate list, ranking and the final fit.
 
 Every notebook stores its out-of-sample predictions as a long table [series, origin, horizon, <model>...] in
 `artifacts/ml/<snapshot id>/<notebook>/predictions.parquet`. Notebook 05 maps them back onto the rows of one
@@ -31,10 +31,13 @@ XGB_VARIANTS: dict[str, dict] = {
 
 
 def family_of(model: str) -> str:
+    from pipelines.forecasting.models.finetune import VARIANTS as FINETUNED
     from pipelines.forecasting.models.foundation import MODELS as FOUNDATION
 
     if model in XGB_VARIANTS:
         return "xgboost"
+    if model in FINETUNED:
+        return "foundation_ft"
     if model in FOUNDATION:
         return "foundation"
     if model in ("arima", "gru", "lstm"):
@@ -103,7 +106,7 @@ def rank_candidates(metrics: pd.DataFrame, candidates: list[str], production: di
 
 
 def fit_final(model: str, wide: pd.DataFrame, wweather: pd.DataFrame | None, directory: Path,
-              horizons=C.SERVED_HORIZONS, device: str | None = None) -> dict:
+              horizons=C.SERVED_HORIZONS, device: str | None = None, quick: bool = False) -> dict:
     """Fit the chosen model on every target known at the last week of `wide` and write its files into
     `directory` (the registry folder). Returns the metadata fields that depend on the model."""
     from pipelines.forecasting.features import build_frame
@@ -129,6 +132,18 @@ def fit_final(model: str, wide: pd.DataFrame, wweather: pd.DataFrame | None, dir
 
         cfg = foundation.save_config(directory, model, foundation.resolve_revision(foundation.MODELS[model]["repo"]))
         return {"features": [], "train_from": None, "foundation": cfg}
+    if family == "foundation_ft":                  # LoRA on everything up to the last complete week; adapter only
+        from pipelines.forecasting.models import finetune, foundation
+
+        revision = foundation.resolve_revision(foundation.MODELS[finetune.BASE]["repo"])
+        result = finetune.finetune(model, wide, wide.index[-1], wweather, revision=revision, device=device, quick=quick,
+                                   work_dir=directory / "_trainer")
+        cfg = finetune.save(result, directory, model, revision)
+        import shutil
+
+        shutil.rmtree(directory / "_trainer", ignore_errors=True)       # trainer scratch, not part of the model
+        return {"features": finetune.weather_features(model), "train_from": None, "foundation": cfg,
+                "finetune_seconds": result.seconds}
     if family == "arima":
         from pipelines.forecasting.models.arima import fit_params
 

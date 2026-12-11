@@ -22,7 +22,7 @@ OUT = Path(__file__).resolve().parents[1] / "machine_learning"
 META = {"kernelspec": {"name": "python3", "display_name": "Python 3 (ipykernel)", "language": "python"},
         "language_info": {"name": "python"}, "colab": {"provenance": []}}
 REPO_URL = "https://github.com/SaadInnovates/ZariyaAI.git"
-FOUNDATION_PIP = '"chronos-forecasting>=3.0", "timesfm[torch]>=3.0.2"'
+FOUNDATION_PIP = '"chronos-forecasting>=3.0", "timesfm[torch]>=3.0.2", "peft>=0.17"'
 PIP = '"pandas>=3.1.1", "pyarrow>=26", "python-dotenv>=1.2", "boto3>=1.35", "xgboost>=3", "statsmodels>=0.14", "scikit-learn>=1.5"'
 
 
@@ -34,7 +34,7 @@ def colab_badge(name: str) -> str:
 
 SETUP = f'''
 # ---- Settings for this run --------------------------------------------------------------------------
-BRANCH = "sprint-4"      # git branch with the code (switch to "main" after sprint-4 is merged)
+BRANCH = "sprint-6"      # git branch with the code (switch to "main" after sprint-6 is merged)
 SNAPSHOT = "latest"      # dataset snapshot id from ml-dataset.yml, or "latest"
 QUICK = False            # True = small smoke run (few folds, tiny models) to test the notebook end to end
 # ------------------------------------------------------------------------------------------------------
@@ -133,7 +133,7 @@ NB["00_run_all_on_colab"] = [
 
 {colab_badge("00_run_all_on_colab")}
 
-Runs notebooks **01 → 04, 04b, 04c → 05** one after another on the newest dataset snapshot. After each notebook its results and
+Runs notebooks **01 → 04, 04b, 04c, 04d → 05** one after another on the newest dataset snapshot. After each notebook its results and
 its executed copy (all cell outputs) go to the private bucket (`exports/ml_runs/<snapshot>/`), so they can be
 reviewed without downloading anything by hand. Stops at the first notebook that fails.
 
@@ -142,12 +142,12 @@ snapshot are skipped; once one notebook runs, all later ones run too, so 05 alwa
 (`FORCE = True` in the second code cell runs everything again).
 
 **Before *Run all*:**
-1. *Runtime → Change runtime type → **T4 GPU*** (GRU/LSTM in 04, Chronos/TimesFM in 04b/04c).
+1. *Runtime → Change runtime type → **T4 GPU*** (GRU/LSTM in 04, Chronos/TimesFM in 04b/04c, LoRA fine-tuning in 04d).
 2. Once only: Colab Secrets (key icon, left bar) `RAW_S3_ENDPOINT`, `RAW_S3_REGION`, `RAW_S3_BUCKET`,
    `RAW_S3_ACCESS_KEY_ID`, `RAW_S3_SECRET_ACCESS_KEY` (values from `.env`), *Notebook access* ON.
 
 Then *Runtime → Run all*. If the first cell restarts the runtime (new pandas), *Run all* once more.
-Full run: about 40–70 minutes (04b/04c download ~2 GB of pretrained weights from Hugging Face). `QUICK = True` = 2-minute smoke test (never promotes a model).
+Full run: about 60–100 minutes (04b/04c download ~2 GB of pretrained weights from Hugging Face). `QUICK = True` = 2-minute smoke test (never promotes a model).
 """),
     ("code", SETUP),
     ("code", """
@@ -163,7 +163,7 @@ print("snapshot:", snap_dir.name, "| QUICK =", QUICK)
 FORCE = False     # True = run every notebook again, even those already finished for this snapshot
 
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "05_model_comparison_and_selection"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "05_model_comparison_and_selection"]
 from zariya_common.config.settings import get_settings
 RESULTS = get_settings().artifacts_dir / "ml" / snap_dir.name
 status, ran = {}, False
@@ -521,6 +521,117 @@ NB["04c_timesfm_zero_shot"] = foundation_notebook(
     "non-commercial, non-production use only.",
     "GPU recommended (T4): about 5–10 minutes incl. ~0.9 GB download; CPU: much longer")
 
+# ================================================================================================ 04d
+NB["04d_chronos2_lora"] = [
+    ("md", header("04d — Chronos-2 fine-tuned with LoRA", "04d_chronos2_lora",
+                  "Adapt Amazon's pretrained Chronos-2 (120 M parameters) to our weekly AMIS prices with **LoRA** "
+                  "(low-rank adapters: the pretrained weights stay frozen, ~1 % new parameters are trained). Two "
+                  "variants: `chronos2_lora` (prices only) and `chronos2_lora_wx` (+ past weekly temperature and "
+                  "rainfall of the city as covariates). **Leak-free**: ONE fine-tune on the prices up to the first "
+                  "walk-forward origin (2023-01-04); every scored forecast is after it. Same origins, horizons and "
+                  "pairs as every other model; zero-shot Chronos-2 is scored next to it as the reference",
+                  "dataset snapshot; pretrained `amazon/chronos-2` weights from Hugging Face (Apache-2.0, pinned "
+                  "revision recorded)",
+                  "`artifacts/ml/<snapshot>/04d_chronos2_lora/`: `predictions.parquet` (median, both LoRA variants), "
+                  "`quantiles.parquet`, `metrics.csv`, `interval_coverage.csv`, `training_loss.csv`, "
+                  "`lora_adapters/` (evaluation adapters, a few MB each — not the served model)",
+                  "**T4 GPU required**: about 15–30 minutes (2 fine-tunes of 1000 steps + walk-forward); "
+                  "QUICK: a few minutes. CPU: not practical")),
+    ("code", SETUP),
+    ("code", FOUNDATION_SETUP),
+    ("code", common_start("04d_chronos2_lora", ', "torch", "transformers", "chronos-forecasting", "peft"')),
+    ("md", "## 1. Training data: only weeks up to the first test origin\nEvery series' weekly prices up to and "
+           "including the cutoff (gaps stay missing). Nothing after the cutoff is given to the fine-tune."),
+    ("code", '''
+import gc
+import torch
+from pipelines.forecasting.models import finetune as FT
+from pipelines.forecasting.models import foundation as F
+from pipelines.forecasting.models.arima import attach
+
+FT.require_peft()                       # without peft the library would silently do FULL fine-tuning
+device = "cuda" if torch.cuda.is_available() else "cpu"
+if device == "cpu" and not QUICK:
+    print("WARNING: no GPU - Runtime -> Change runtime type -> T4 GPU (CPU would take many hours)")
+CUTOFF = walk_forward(wide.index)[0].start          # = first walk-forward origin (C.FIRST_ORIGIN)
+assert CUTOFF <= min(o for f in folds for o in f.test_origins)
+revision = F.resolve_revision(F.MODELS[FT.BASE]["repo"])
+inputs, used = FT.training_inputs(wide, CUTOFF)
+print("device:", device, "| base:", F.MODELS[FT.BASE]["repo"], "revision", (revision or "unknown")[:10])
+print(f"cutoff {CUTOFF.date()} | {len(used)} series | {sum(int(np.isfinite(i['target']).sum()) for i in inputs):,} observed weeks")
+print("LoRA:", FT.LORA); print("training:", FT.QUICK_TRAINING if QUICK else FT.TRAINING)
+'''),
+    ("md", "## 2. Fine-tune (LoRA) and walk-forward\nOne fine-tune per variant, then one forecast call per test "
+           "origin (context = the series' own prices up to the origin; weather only for past weeks). "
+           "Zero-shot Chronos-2 runs on the same origins as the reference."),
+    ("code", '''
+frame = build_frame(wide, wweather=wweather)
+preds, quantiles, losses, info = {}, [], [], {}
+variants = list(FT.VARIANTS)
+for name in variants:
+    weather = FT.VARIANTS[name]["weather"]
+    if weather and wweather is None:
+        print(name, ": skipped, the snapshot has no weather"); continue
+    t0 = time.time()
+    res = FT.finetune(name, wide, CUTOFF, wweather, revision=revision, device=device, quick=QUICK,
+                      work_dir=OUTDIR / "_trainer")
+    FT.save(res, OUTDIR / "lora_adapters" / name, name, revision)
+    predict = FT.make_predict(res.pipeline)
+    long = FT.walk_forward_finetuned(predict, wide, folds, weather, wweather)
+    preds[name] = attach(frame, long.rename(columns={"q50": name}), name)
+    quantiles.append(long.assign(model=name))
+    losses += [{"model": name, **l} for l in res.losses]
+    info[name] = {"fine_tune_seconds": res.seconds, "total_seconds": round(time.time() - t0),
+                  "trainable_parameters": res.trainable_parameters, "total_parameters": res.total_parameters,
+                  "series_trained": len(res.series)}
+    print(f"{name}: {info[name]} | {int(preds[name].notna().sum()):,} forecasts")
+    del res, predict; gc.collect()
+    if device == "cuda":
+        torch.cuda.empty_cache()
+import shutil; shutil.rmtree(OUTDIR / "_trainer", ignore_errors=True)
+
+# reference: the same base checkpoint zero-shot (scored here only; notebook 04b stores it for notebook 05)
+zs = F.load_predictor(FT.BASE, revision, device=device)
+ref_long = F.walk_forward_foundation(wide, folds, zs)
+reference = {"chronos2_zero_shot": attach(frame, ref_long.rename(columns={"q50": "z"}), "z")}
+quantiles.append(ref_long.assign(model="chronos2_zero_shot"))
+del zs; gc.collect()
+
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet")      # LoRA variants only (candidates for 05)
+qtab = pd.concat(quantiles, ignore_index=True)
+qtab.to_parquet(OUTDIR / "quantiles.parquet", index=False)
+loss_tab = pd.DataFrame(losses); loss_tab.to_csv(OUTDIR / "training_loss.csv", index=False)
+if len(loss_tab):
+    ax = loss_tab.pivot_table(index="step", columns="model", values="loss").plot(figsize=(7, 3), title="LoRA training loss")
+    plt.tight_layout(); plt.show()
+'''),
+    ("md", "## 3. Scores against the naive baseline and zero-shot Chronos-2 (same pairs)\nMASE < 1 = better than "
+           "naive. If the LoRA rows are not below the zero-shot row, fine-tuning did not help on our data."),
+    ("code", '''
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds, **reference})
+metrics = metrics_table(pairs, list(preds) + list(reference))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+'''),
+    ("md", "## 4. Do the 80 % ranges hold?\nShare of actual prices inside [q10, q90]; well calibrated = close to 0.80."),
+    ("code", '''
+scored = pairs[["series", "origin", "horizon", "y_true"]].merge(qtab, on=["series", "origin", "horizon"])
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+'''),
+    ("md", "## 5. Run summary and upload"),
+    ("code", finish("04d_chronos2_lora", '''{
+    "device": device, "base": F.MODELS[FT.BASE], "revision": revision, "cutoff": str(CUTOFF.date()),
+    "lora": FT.LORA, "training": FT.QUICK_TRAINING if QUICK else FT.TRAINING, "variants": info,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in list(preds) + list(reference)},
+    "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
+}''')),
+]
+
 # ================================================================================================ 05
 NB["05_model_comparison_and_selection"] = [
     ("md", header("05 — Model comparison, selection and promotion", "05_model_comparison_and_selection",
@@ -528,17 +639,17 @@ NB["05_model_comparison_and_selection"] = [
                   "horizon, group and series; pick the best model that passes the promotion gate (MASE < 1 vs naive at "
                   "h = 1, 2, 4 — ADR-0012 §6); refit it on all data; write it to the model registry and promote it. "
                   "If no model passes, nothing is promoted and the app keeps showing 'no model promoted yet'",
-                  "dataset snapshot + the results of notebooks 01–04c for the same snapshot (downloaded from the bucket)",
+                  "dataset snapshot + the results of notebooks 01–04d for the same snapshot (downloaded from the bucket)",
                   "`artifacts/ml/<snapshot>/05_model_comparison_and_selection/` (`metrics_all.csv`, `metrics_by_series.csv`, "
                   "`ranking.csv`); `artifacts/models/<model>/<snapshot>/` + `artifacts/models/production.json`",
                   "about 2–10 minutes (final fit of one model)")),
     ("code", SETUP),
     ("code", FOUNDATION_SETUP),
     ("code", common_start("05_model_comparison_and_selection", ', "xgboost", "statsmodels"')),
-    ("md", "## 1. Collect the predictions of notebooks 01–04c"),
+    ("md", "## 1. Collect the predictions of notebooks 01–04d"),
     ("code", '''
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "04b_chronos_zero_shot", "04c_timesfm_zero_shot"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora"]
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}
 for nb in STEPS:
@@ -627,7 +738,7 @@ else:
     version = snap.id + ("-quick" if QUICK else "")
     t0 = time.time()
     d = registry.model_dir(MODEL_ROOT, name, version)
-    extra = X.fit_final(name, wide, wweather, d)
+    extra = X.fit_final(name, wide, wweather, d, quick=QUICK)
     meta = {"name": name, "version": version, "family": X.family_of(name), "horizons": list(C.SERVED_HORIZONS),
             "data_snapshot_id": snap.id, "data_snapshot_sha256": snap.manifest["files_sha256"]["weekly.parquet"],
             "trained_until": str(wide.index[-1].date()), "code_commit": environment_info()["git_commit"],
@@ -674,8 +785,16 @@ if promoted:
 
 
 def main() -> None:
+    """Write every notebook, or only those named on the command line (so finished notebooks are not rewritten):
+    uv run python notebooks/_build/build_ml_notebooks.py 00_run_all_on_colab 04d_chronos2_lora"""
+    import sys
+
+    wanted = sys.argv[1:] or list(NB)
+    unknown = set(wanted) - set(NB)
+    if unknown:
+        raise SystemExit(f"unknown notebooks: {sorted(unknown)}")
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, cells in NB.items():
+    for name, cells in ((n, NB[n]) for n in wanted):
         nb_cells = [new_markdown_cell(src.strip()) if kind == "md" else new_code_cell(src.strip()) for kind, src in cells]
         nbformat.write(new_notebook(cells=nb_cells, metadata=META), OUT / f"{name}.ipynb")
         print("wrote", f"{name}.ipynb", len(nb_cells), "cells")
