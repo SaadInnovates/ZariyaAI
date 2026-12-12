@@ -14,6 +14,7 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     04e_timesfm3_benchmark              pretrained TimesFM 3.0, zero-shot - BENCHMARK ONLY (non-commercial weights)
     04f_tirex2_zero_shot                pretrained TiRex-2 (NX-AI), zero-shot
     04g_chronos2_lora_v2                Chronos-2 + LoRA v2: all series from 2015, yearly adapters, validation-picked
+    04h_chronos3_correction             Chronos-3 small + a trained XGBoost correction (stacking), evaluation only
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -813,6 +814,108 @@ coverage
     "lora": FT.LORA, "training": FT.training_settings(NAME, QUICK), "adapters": info,
     "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in list(preds) + list(ref) + list(diagnostic)},
     "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
+}""")),
+]
+
+# ================================================================================================ 04h
+NB["04h_chronos3_correction"] = [
+    ("md", header("04h — Chronos-3 small + a trained correction model", "04h_chronos3_correction",
+                  "Chronos-3 cannot be fine-tuned (the library and the model card say so, checked 2026-12-13), so a "
+                  "small model is **trained on our prices to correct it**: one global XGBoost per horizon learns how "
+                  "far Chronos-3 small's median usually is from the real weekly price, from what is known at the "
+                  "origin (recent prices, momentum, volatility, the season of the target week, commodity, city) plus "
+                  "what Chronos said (its forecast move and its uncertainty). Corrected forecast = Chronos x the "
+                  "learnt factor. **Leak-free**: the correction for each fold is trained only on weeks that ended "
+                  "before that fold starts. This notebook only measures; it is not yet a candidate for notebook 05 "
+                  "(serving it needs code that is written only if it wins)",
+                  "dataset snapshot; notebook 04b's Chronos-3 small forecasts and quantiles for the same snapshot "
+                  "(downloaded from the bucket)",
+                  "`artifacts/ml/<snapshot>/04h_chronos3_correction/`: `evaluation_predictions.parquet`, `metrics.csv`, "
+                  "`metrics_by_year.csv`, `interval_coverage.csv`, `fit_log.csv`, `feature_importance.csv`",
+                  "**CPU is enough** (no GPU needed): about 10–20 minutes (52 folds x 5 horizons of small XGBoost fits)")),
+    ("code", SETUP),
+    ("code", common_start("04h_chronos3_correction", ', "xgboost"')),
+    ("md", "## 1. Chronos-3 small's walk-forward forecasts (from notebook 04b)"),
+    ("code", """
+from pipelines.forecasting.models import correction as K
+
+tag04b = colab.results_tag("04b_chronos_zero_shot", QUICK)
+d04b = settings.artifacts_dir / "ml" / snap.id / tag04b
+if not (d04b / "quantiles.parquet").exists():
+    colab.download_results(snap.id, tag04b)
+q = pd.read_parquet(d04b / "quantiles.parquet")
+q = q[q.model == K.BASE_MODEL].drop(columns=["model"])
+frame = build_frame(wide, wweather=wweather)
+cf = K.correction_frame(frame, q)
+print(f"{K.BASE_MODEL}: {int(cf.q50.notna().sum()):,} forecasts on {cf.loc[cf.q50.notna(), 'origin'].nunique()} origins "
+      f"({cf.loc[cf.q50.notna(), 'origin'].min().date()} -> {cf.loc[cf.q50.notna(), 'origin'].max().date()})")
+print("correction features:", K.FEATURES)
+"""),
+    ("md", "## 2. Train the correction fold by fold (walk-forward)\nAt every fold: one XGBoost per horizon on all "
+           "earlier pairs whose target week has already happened. The first months have too little history "
+           f"(< {2000} pairs per horizon) and keep Chronos unchanged."),
+    ("code", """
+t0 = time.time()
+corrected, fit_log = K.walk_forward_correction(cf, folds)
+fit_log = pd.DataFrame(fit_log); fit_log.to_csv(OUTDIR / "fit_log.csv", index=False)
+seconds = round(time.time() - t0)
+print(f"{len(fit_log)} fits in {seconds} s; corrected folds per horizon:",
+      fit_log[fit_log.corrected].groupby("horizon").fold.count().to_dict())
+preds = {K.NAME: corrected.q50, K.BASE_MODEL: cf.q50}
+X.store_predictions(frame, {K.NAME: corrected.q50}, OUTDIR / "evaluation_predictions.parquet")   # not read by 05
+fit_log[fit_log.corrected].pivot_table(index="fold", columns="horizon", values="median_factor").round(3).tail(8)
+"""),
+    ("md", "## 3. Same pairs: corrected vs Chronos-3 small (production) vs naive\nMASE < 1 = better than naive. The "
+           "correction is worth serving only if its row is below chronos3_small at 1, 2 and 4 weeks."),
+    ("code", """
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds})
+pairs = pairs[pairs[K.BASE_MODEL].notna()]
+metrics = metrics_table(pairs, list(preds))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+"""),
+    ("md", "### Is the gain the same every year? (a correction that only helps in one year is luck)"),
+    ("code", """
+from pipelines.forecasting.metrics import summarise
+
+by_year = summarise(pairs[pairs.horizon.isin(C.SERVED_HORIZONS)].assign(year=pairs.origin.dt.year), list(preds), by=("year", "horizon"))
+by_year.to_csv(OUTDIR / "metrics_by_year.csv", index=False)
+by_year.pivot_table(index=["year", "horizon"], columns="model", values="mase").round(3)
+"""),
+    ("md", "## 4. Do the 80 % ranges hold? (target 0.80)"),
+    ("code", """
+qtab = pd.concat([cf.loc[pairs.index, ["series", "origin", "horizon", "q10", "q90"]].assign(model=K.BASE_MODEL),
+                  pd.concat([cf.loc[pairs.index, ["series", "origin", "horizon"]], corrected.loc[pairs.index, ["q10", "q90"]]], axis=1).assign(model=K.NAME)])
+scored = pairs[["series", "origin", "horizon", "y_true"]].merge(qtab, on=["series", "origin", "horizon"])
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+"""),
+    ("md", "## 5. What does the correction look at? (feature importance, fitted on all pairs, 1 week ahead)"),
+    ("code", """
+final = K.fit_final(cf, [1])
+imp = final[1].importance().rename("importance").to_frame()
+imp.to_csv(OUTDIR / "feature_importance.csv")
+imp.head(12).round(3)
+"""),
+    ("md", "## 6. Verdict and run summary"),
+    ("code", """
+m = metrics[metrics.group == "all"].pivot_table(index="horizon", columns="model", values="mase")
+served = [h for h in C.SERVED_HORIZONS if h in m.index]
+better = {int(h): bool(m.loc[h, K.NAME] < m.loc[h, K.BASE_MODEL]) for h in served}
+gain = {int(h): round(float(1 - m.loc[h, K.NAME] / m.loc[h, K.BASE_MODEL]) * 100, 2) for h in served}
+print("corrected better than Chronos-3 small at", better, "| error change % (positive = better):", gain)
+print("VERDICT:", "worth building into serving" if all(better.values()) and min(gain.values()) >= 1
+      else "not worth it - keep Chronos-3 small alone")
+"""),
+    ("code", finish("04h_chronos3_correction", """{
+    "base_model": K.BASE_MODEL, "features": K.FEATURES, "params": K.PARAMS, "min_train_pairs": K.MIN_TRAIN_PAIRS,
+    "seconds": seconds, "better_than_base": better, "error_change_pct": gain,
+    "mase_all_by_horizon": {mm: X.gate_metrics(metrics, mm, C.EVALUATED_HORIZONS) for mm in preds},
+    "interval_coverage_80": {mm: {str(h): float(v) for h, v in row.items()} for mm, row in coverage.iterrows()},
 }""")),
 ]
 
