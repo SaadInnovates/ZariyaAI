@@ -164,5 +164,15 @@ uv run --group api --group ml --group dl python scripts/publish_model.py
 ```
 Do not commit executed ML notebooks, `data/ml_snapshots/` or `artifacts/models/` (rule 10).
 
+**ADR-0015 re-run (all forecast-enabled commodities, 2026-12-12):** first apply the migrations
+(`uv run python backend/django_core/manage.py migrate`), then step 1 (the snapshot now holds `scope.json` with every
+forecast-enabled commodity). Push the branch `forecast-all-commodities` (the notebooks' `BRANCH`). In Colab open and run
+**one at a time** `01_dataset_and_baselines` → `03_xgboost_global` → `04b_chronos_zero_shot` →
+`05_model_comparison_and_selection` from
+`https://colab.research.google.com/github/SaadInnovates/ZariyaAI/blob/forecast-all-commodities/notebooks/machine_learning/<name>.ipynb`
+(not `00_run_all`). Then step 4. Notebook 05 saves `series_metrics.json` next to the model; the app serves a horizon
+of a series only where that file says MASE < 1 over at least 20 past forecasts. To take a commodity out of (or into)
+the forecast scope: Django Admin → Commodities → "Forecast enabled".
+
 Smoke test without Colab: `ZARIYA_ML_QUICK=1` (or `QUICK = True`) runs the same pipeline on the last 3 folds with
 tiny models in ~2 minutes; it never promotes a model.

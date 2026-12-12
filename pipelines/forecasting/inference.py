@@ -38,6 +38,30 @@ class InferenceError(Exception):
 class Forecaster:
     metadata: dict[str, Any]
     impl: Any
+    # ADR-0015: walk-forward accuracy of this model per series, {series: {"1": {"mase": .., "n": ..}, ...}}, from
+    # `series_metrics.json` next to the model. None for models saved before ADR-0015.
+    series_metrics: dict[str, dict[str, dict[str, float]]] | None = None
+
+    def allowed_horizons(self, series: str, horizons: list[int]) -> tuple[list[int], dict[int, str]]:
+        """Horizons this model may serve for `series` (ADR-0015 per-series check) and why the others may not.
+        A horizon is served only if the model's MASE on this series and horizon is < 1 over >= SERIES_MIN_PAIRS
+        scored forecasts. Models without per-series metrics serve the core commodities only (as before ADR-0015)."""
+        commodity, _ = C.split_series_id(series)
+        if self.series_metrics is None:
+            if commodity in C.CORE_COMMODITIES:
+                return list(horizons), {}
+            return [], {h: "not_evaluated" for h in horizons}
+        per_h = self.series_metrics.get(series) or {}
+        ok, why = [], {}
+        for h in horizons:
+            m = per_h.get(str(h)) or per_h.get(h)
+            if not m or m.get("n", 0) < C.SERIES_MIN_PAIRS or m.get("mase") is None or np.isnan(m["mase"]):
+                why[h] = "too_few_checks" if m else "not_evaluated"
+            elif m["mase"] >= 1:
+                why[h] = "not_better_than_naive"
+            else:
+                ok.append(h)
+        return ok, why
 
     @property
     def horizons(self) -> list[int]:
@@ -156,7 +180,9 @@ def load_forecaster(root: Path) -> Forecaster | None:
         impl = rnn.load(d)
     else:
         raise InferenceError("model_error", f"unknown model family {family!r}")
-    return Forecaster(meta, impl)
+    sm = d / "series_metrics.json"
+    series_metrics = json.loads(sm.read_text(encoding="utf-8")) if sm.exists() else None
+    return Forecaster(meta, impl, series_metrics)
 
 
 def complete_weeks(wide: pd.DataFrame, as_of) -> pd.DataFrame:

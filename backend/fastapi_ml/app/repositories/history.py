@@ -1,5 +1,6 @@
 """Read-only access to price and weather history through the SQL views Django creates (ARCHITECTURE §4):
-`v_price_observation` and `v_weather_daily`. The ML service never touches business tables directly."""
+`v_price_observation`, `v_weather_daily` and `v_forecast_scope` (ADR-0015). The ML service never touches business
+tables directly."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ class RepositoryError(Exception):
 
 
 class HistoryRepository(Protocol):
+    def forecast_scope(self) -> list[str]: ...
     def observations(self, commodities: list[str]) -> pd.DataFrame: ...
     def weather(self) -> pd.DataFrame: ...
     def ping(self) -> bool: ...
@@ -40,6 +42,11 @@ class PostgresRepository:
             if c.endswith("_std") or c in ("temp_mean_c", "precipitation_mm"):
                 df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
         return df
+
+    def forecast_scope(self) -> list[str]:
+        """Codes of the commodities the catalog marks as forecast-enabled (ADR-0015), sorted."""
+        df = self._query("SELECT commodity FROM v_forecast_scope ORDER BY commodity", [], ["commodity"])
+        return df["commodity"].tolist()
 
     def observations(self, commodities: list[str]) -> pd.DataFrame:
         sql = (f"SELECT {', '.join(OBS_COLUMNS)} FROM v_price_observation "

@@ -158,3 +158,60 @@ def test_health_and_models(api):
                  "model": {"name": "xgboost_global", "version": "v1", "family": "xgboost",
                            "trained_until": "2024-12-25", "data_snapshot": None}}
     assert api.get("/v1/models", headers=H).json()["production"]["version"] == "v1"
+
+
+# --------------------------------------------------------------------------------------------- ADR-0015
+def seasonal(commodity, weeks, seed):
+    """Daily prices that exist only in the given weeks-of-year (a commodity AMIS publishes in season only)."""
+    from pipelines.forecasting.season import week_of_year
+
+    d = daily(commodity, "lahore_amis", "lahore", "2014-01-01", "2026-12-02", 40, seed)
+    week_end = d.price_date + pd.to_timedelta((2 - d.price_date.dt.day_of_week) % 7, unit="D")
+    return d[[week_of_year(t) in weeks for t in week_end]]
+
+
+class ScopeRepo(FakeRepo):
+    """Forecast scope from the catalog view: the core tomato/wheat + carrot (winter) + okra (summer)."""
+
+    def forecast_scope(self):
+        return ["carrot", "okra", "tomato", "wheat"]
+
+    def observations(self, commodities):
+        assert set(commodities) == {"carrot", "okra", "tomato", "wheat"}
+        winter, summer = set(range(1, 18)) | set(range(45, 53)), set(range(18, 41))
+        return pd.concat([super().observations(commodities), seasonal("carrot", winter, 7),
+                          seasonal("okra", summer, 8)], ignore_index=True)
+
+
+def test_out_of_season_is_a_typed_answer(model_dir):
+    api = client(ScopeRepo(), load_forecaster(model_dir))
+    r = api.post("/v1/forecast", json={"commodity": "okra", "market": "lahore_amis"}, headers=H)
+    assert r.status_code == 409
+    e = ErrorResponse.model_validate(r.json())
+    assert e.code == "out_of_season" and e.detail == "out of season: AMIS usually publishes it May–Sep"
+
+
+def test_new_commodities_need_their_own_accuracy_check(model_dir, tmp_path):
+    import json
+    import shutil
+
+    # the fixture model has no per-series metrics: like the pre-ADR-0015 model, it serves core commodities only
+    api = client(ScopeRepo(), load_forecaster(model_dir))
+    r = api.post("/v1/forecast", json={"commodity": "carrot", "market": "lahore_amis"}, headers=H)
+    assert r.status_code == 409 and "not been evaluated" in r.json()["detail"]
+    assert api.post("/v1/forecast", json={"commodity": "tomato", "market": "lahore_amis"}, headers=H).status_code == 200
+
+    # with per-series metrics: carrot h1/h2 beat naive, h4 did not; tomato is now checked too
+    root = tmp_path / "models"
+    shutil.copytree(model_dir, root)
+    version_dir = next(p.parent for p in root.glob("*/*/metadata.json"))
+    (version_dir / "series_metrics.json").write_text(json.dumps({
+        "carrot|lahore_amis": {"1": {"mase": 0.9, "n": 60}, "2": {"mase": 0.95, "n": 60}, "4": {"mase": 1.1, "n": 60}},
+        "tomato|lahore_amis": {"1": {"mase": 1.3, "n": 60}, "2": {"mase": 1.2, "n": 60}, "4": {"mase": 1.4, "n": 60}},
+    }), encoding="utf-8")
+    api = client(ScopeRepo(), load_forecaster(root))
+    body = ForecastResponse.model_validate(
+        api.post("/v1/forecast", json={"commodity": "carrot", "market": "lahore_amis"}, headers=H).json())
+    assert [p.horizon for p in body.points] == [1, 2] and "h4_not_better_than_naive" in body.warnings
+    r = api.post("/v1/forecast", json={"commodity": "tomato", "market": "lahore_amis"}, headers=H)
+    assert r.status_code == 409 and "not better than last week's price" in r.json()["detail"]

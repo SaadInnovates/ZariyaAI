@@ -3,6 +3,8 @@ import { modelLabel } from '../lib/brand'
 import { formatDate, formatDateTime, formatPrice } from '../lib/format'
 import { unavailableText, warningText } from '../lib/forecastText'
 
+const HORIZONS = [1, 2, 4]
+
 /** Google-Weather-style strip: one column per horizon, in the forecast colour and clearly labelled as a forecast.
  *  Columns are split by dashed rules (dashed = forecast everywhere in Zariya). */
 export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface' }: {
@@ -19,13 +21,22 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
   return (
     <div>
       <ul className="grid grid-cols-3 divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-surface/80" aria-label="Forecast of the weekly average price">
-        {block.points.map((p) => (
-          <li key={p.horizon} className="px-2 py-3 text-center sm:px-3">
-            <p className="text-xs font-medium text-forecast-text">In {p.horizon} week{p.horizon > 1 ? 's' : ''}</p>
-            <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-forecast-text sm:text-2xl">{formatPrice(p.yhat)}</p>
-            <p className="mt-0.5 text-[0.75rem] text-muted">week to {formatDate(p.target_week)}</p>
-          </li>
-        ))}
+        {HORIZONS.map((h) => {
+          const p = block.points.find((x) => x.horizon === h)
+          return p ? (
+            <li key={h} className="px-2 py-3 text-center sm:px-3">
+              <p className="text-xs font-medium text-forecast-text">In {h} week{h > 1 ? 's' : ''}</p>
+              <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-forecast-text sm:text-2xl">{formatPrice(p.yhat)}</p>
+              <p className="mt-0.5 text-[0.75rem] text-muted">week to {formatDate(p.target_week)}</p>
+            </li>
+          ) : (
+            <li key={h} className="px-2 py-3 text-center sm:px-3">
+              <p className="text-xs font-medium text-muted">In {h} week{h > 1 ? 's' : ''}</p>
+              <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-muted sm:text-2xl" aria-label="not forecast">—</p>
+              <p className="mt-0.5 text-[0.75rem] text-muted">not forecast</p>
+            </li>
+          )
+        })}
       </ul>
       <p className="mt-2.5 text-xs text-muted">
         Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}

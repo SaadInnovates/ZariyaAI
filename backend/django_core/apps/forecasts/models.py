@@ -83,12 +83,13 @@ class SeriesForecastStatus(models.Model):
 
     class Status(models.TextChoices):
         SERVED = "served"
-        UNAVAILABLE = "unavailable"   # refused by the ADR-0012 serving gate (reason says why)
+        UNAVAILABLE = "unavailable"   # refused by the ADR-0012 serving gate or the ADR-0015 per-series check (reason)
+        OUT_OF_SEASON = "out_of_season"   # seasonal commodity outside the weeks AMIS usually publishes it (ADR-0015)
         FAILED = "failed"             # model/data error on the last run; the last good forecast stays listed
 
     commodity = models.ForeignKey(Commodity, on_delete=models.PROTECT, related_name="+")
     market = models.ForeignKey(Market, on_delete=models.PROTECT, related_name="+")
-    status = models.CharField(max_length=12, choices=Status.choices)
+    status = models.CharField(max_length=16, choices=Status.choices)
     reason = models.TextField(blank=True)
     last_observation_date = models.DateField(null=True, blank=True)
     last_run = models.ForeignKey(ForecastRun, on_delete=models.SET_NULL, null=True, related_name="+")

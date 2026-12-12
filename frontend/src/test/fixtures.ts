@@ -2,9 +2,11 @@
 import type { Dashboard, ForecastBlock, ForecastOverview, Health, SeriesForecast } from '../api/types'
 
 export const commodities = [
-  { code: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', category: 'vegetable', default_unit: 'pkr_per_kg' },
-  { code: 'onion', name_en: 'Onion', name_ur: 'پیاز', category: 'vegetable', default_unit: 'pkr_per_kg' },
-  { code: 'sugar', name_en: 'Sugar', name_ur: 'چینی', category: 'staple', default_unit: 'pkr_per_kg' },
+  { code: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', category: 'vegetable', default_unit: 'pkr_per_kg', forecast_enabled: true, group: 'perishable' as const },
+  { code: 'onion', name_en: 'Onion', name_ur: 'پیاز', category: 'vegetable', default_unit: 'pkr_per_kg', forecast_enabled: true, group: 'perishable' as const },
+  { code: 'sugar', name_en: 'Sugar', name_ur: 'چینی', category: 'staple', default_unit: 'pkr_per_kg', forecast_enabled: true, group: 'staple' as const },
+  { code: 'okra', name_en: 'Okra (lady finger)', name_ur: 'بھنڈی توری', category: 'vegetable', default_unit: 'pkr_per_kg', forecast_enabled: true, group: 'perishable' as const },
+  { code: 'chicken_broiler_live', name_en: 'Chicken broiler (live)', name_ur: 'برائلر مرغی', category: 'poultry', default_unit: 'pkr_per_kg', forecast_enabled: false, group: 'staple' as const },
 ]
 export const cities = [
   { code: 'lahore', name_en: 'Lahore', name_ur: 'لاہور', province: 'Punjab' },
@@ -65,6 +67,17 @@ export const overview: ForecastOverview = {
   production_model: null,
   last_run: { id: 1, started_at: '2026-12-02T15:00:00Z', finished_at: '2026-12-02T15:00:05Z', status: 'failed', model: null, n_served: 0, n_unavailable: 0, n_failed: 0, error_summary: 'no production model' },
   series: [{ commodity: 'tomato', market: 'lahore_amis', status: 'no_forecast', reason: 'no production model', last_observation_date: null, forecast: null }],
+}
+
+/** ADR-0015: a served series, a seasonal one out of season and one refused by the per-series check. */
+export const overviewAll: ForecastOverview = {
+  production_model: null,
+  last_run: { id: 2, started_at: '2026-12-12T15:00:00Z', finished_at: '2026-12-12T15:01:00Z', status: 'success', model: null, n_served: 1, n_unavailable: 2, n_failed: 0, error_summary: '' },
+  series: [
+    { commodity: 'tomato', market: 'lahore_amis', name_en: 'Tomato', category: 'vegetable', group: 'perishable', status: 'served', reason: '', last_observation_date: '2026-12-02', forecast: forecastBlock },
+    { commodity: 'okra', market: 'faisalabad_amis', name_en: 'Okra (lady finger)', category: 'vegetable', group: 'perishable', status: 'out_of_season', reason: 'out of season: AMIS usually publishes it Feb–Nov', last_observation_date: '2026-11-25', forecast: null },
+    { commodity: 'sugar', market: 'multan_amis', name_en: 'Sugar', category: 'sugar', group: 'staple', status: 'unavailable', reason: "the model was not better than last week's price for this series in past weeks", last_observation_date: '2026-12-02', forecast: null },
+  ],
 }
 
 export function health(mlDown: boolean): Health {

@@ -56,3 +56,24 @@ def metrics_table(pairs: pd.DataFrame, models: list[str]) -> pd.DataFrame:
     overall = summarise(pairs, models, by=("horizon",)).assign(group="all")
     by_group = summarise(pairs, models, by=("group", "horizon"))
     return pd.concat([overall, by_group], ignore_index=True)[["group", "horizon", "model", "n", "mae", "rmse", "smape", "mase"]]
+
+
+def series_metrics(pairs: pd.DataFrame, model: str, horizons=C.SERVED_HORIZONS) -> dict:
+    """ADR-0015 per-series accuracy of one model: {series: {"h": {"mase", "n"}}} at the served horizons, over every
+    walk-forward pair where the model and the naive forecast exist. Saved as `series_metrics.json` next to the model;
+    the ML service serves a horizon of a series only if mase < 1 with n >= SERIES_MIN_PAIRS."""
+    s = summarise(pairs[pairs.horizon.isin(horizons)], [model], by=("series", "horizon"))
+    s = s[s.model == model]
+    out: dict = {}
+    for r in s.itertuples():
+        m = float(r.mase)
+        out.setdefault(r.series, {})[str(int(r.horizon))] = {"mase": round(m, 4) if np.isfinite(m) else None,
+                                                             "n": int(r.n)}
+    return out
+
+
+def series_served_count(sm: dict, min_pairs: int = C.SERIES_MIN_PAIRS) -> dict[str, int]:
+    """How many series pass the per-series check at each horizon (for the run summary)."""
+    hs = sorted({h for v in sm.values() for h in v}, key=int)
+    return {h: sum(1 for v in sm.values() if v.get(h) and v[h]["mase"] is not None and v[h]["mase"] < 1
+                   and v[h]["n"] >= min_pairs) for h in hs}

@@ -1,6 +1,11 @@
-// The forecasting scope (ADR-0012 §8): 7 commodities x the AMIS markets of Lahore, Faisalabad and Multan.
-// Shown as picker defaults; names and markets themselves always come from the catalog API.
-export const SCOPE_COMMODITIES = ['onion', 'tomato', 'potato', 'rice_basmati_super', 'rice_irri', 'sugar', 'wheat']
+// The forecast scope comes from the catalog API (`forecast_enabled`, ADR-0015). These 7 "core" commodities
+// (ADR-0012 §8) are only an ordering hint: they are listed first in pickers and on the landing field.
+export const FEATURED_COMMODITIES = ['onion', 'tomato', 'potato', 'rice_basmati_super', 'rice_irri', 'sugar', 'wheat']
+const rank = (code: string) => (FEATURED_COMMODITIES.includes(code) ? FEATURED_COMMODITIES.indexOf(code) : FEATURED_COMMODITIES.length)
+/** Featured commodities first, then the rest by English name. */
+export function byFeatured<T extends { code: string; name_en: string }>(a: T, b: T): number {
+  return rank(a.code) - rank(b.code) || a.name_en.localeCompare(b.name_en)
+}
 export const SCOPE_CITIES = ['lahore', 'faisalabad', 'multan']
 export const marketOf = (city: string) => `${city}_amis`
 export const cityOf = (market: string) => market.replace(/_amis$/, '')

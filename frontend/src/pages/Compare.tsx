@@ -3,7 +3,7 @@ import { useCities, useCommodities, useCompare } from '../api/hooks'
 import { MultiLineChart } from '../components/charts'
 import { Card, ChartOrTable, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table, UrduName } from '../components/ui'
 import { formatDate, formatPrice, weeksAgo } from '../lib/format'
-import { marketOf, SCOPE_CITIES, SCOPE_COMMODITIES } from '../lib/scope'
+import { byFeatured, marketOf, SCOPE_CITIES } from '../lib/scope'
 
 type Mode = 'cities' | 'commodities'
 
@@ -33,7 +33,7 @@ export function Compare() {
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
     set(list.includes(v) ? list.filter((x) => x !== v) : list.length < 6 ? [...list, v] : list)
-  const scopeC = (commodities.data ?? []).filter((c) => SCOPE_COMMODITIES.includes(c.code))
+  const scopeC = (commodities.data ?? []).filter((c) => c.forecast_enabled).sort(byFeatured)   // AMIS city-market commodities
 
   return (
     <div>

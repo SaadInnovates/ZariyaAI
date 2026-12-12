@@ -133,10 +133,10 @@ def dashboard(city: str, today: date | None = None) -> dict:
     if hit is not None:
         return hit
     market = f"{city}{C.MARKET_SUFFIX}"
-    names = {c.code: c for c in Commodity.objects.filter(code__in=C.COMMODITIES)}
+    names = {c.code: c for c in Commodity.objects.filter(code__in=C.CORE_COMMODITIES)}
     fc = {(s["commodity"], s["market"]): s for s in F.overview()["series"]}
     items = []
-    for code in C.COMMODITIES:
+    for code in C.CORE_COMMODITIES:                          # the dashboard lists the core 7 (ADR-0015 keeps them)
         c = names.get(code)
         item = {"commodity": code, "name_en": c.name_en if c else code, "name_ur": c.name_ur if c else "",
                 "market": market, "unit": "pkr_per_kg", "latest": None, "change_7d": None, "freshness": None}

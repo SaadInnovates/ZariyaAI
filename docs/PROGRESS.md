@@ -24,7 +24,7 @@ Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-1
 | 14 | Wed 9 Dec | S6 | ⏳ | |
 | 15 | Thu 10 Dec | S4 done · S6 | 🟡 | Sprint 4 merged to `main` (CI green); assistant runs on real tools in template mode (no LLM key yet). **Checkpoint: assistant on real tools** |
 | 16 | Fri 11 Dec | S7 | ⏳ | |
-| 17 | Sat 12 Dec | S7 | ⏳ | |
+| 17 | Sat 12 Dec | S7 → **ADR-0015** | 🟡 | Owner: forecast every commodity that can be forecast honestly (ADR-0015); **Sprint 7 (deployment) moves after the MVP stop**. Code + tests done; Colab re-run pending |
 | 18 | Sun 13 Dec | S7 done — **MVP target** | ⏳ | Local production-like deployment (no VPS) |
 | 19–21 | 14–16 Dec | Buffer | ⏳ | P0 slippage only |
 
@@ -246,6 +246,21 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | R12 | AMIS HTTP only (no TLS) | Certain | Low | Public data, no credentials; sha256 provenance | Accepted |
 | R13 | No chicken history in Punjab sources | Certain | Medium | Retail display only; no chicken forecast in MVP | Open — owner decision |
 | R14 | Commodity × city gaps (e.g. Lahore wheat/sugar on probes) | High | Medium | Forecast only pairs with sufficient coverage | Open |
+
+## ADR-0015 checklist — forecast every commodity (owner 2026-12-12), branch `forecast-all-commodities`
+
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | ADR-0015 written; ADR-0012 §8 points to it; DECISIONS index | ✅ | `docs/decisions/ADR-0015-forecast-all-commodities.md` |
+| 2 | Scope from the catalog: `Commodity.forecast_enabled` (Admin list-editable), migration `catalog 0003` turns it on where AMIS city-market prices exist; seed flags 41 commodities; view `v_forecast_scope` (`forecasts 0003`) for the ML service; `/commodities/` returns `forecast_enabled` + `group` | ✅ code + tests · ⏳ **migration not yet applied to Supabase** | Django tests |
+| 3 | Seasons (`pipelines/forecasting/season.py`, leak-free) + season-aware serving gate: in-season coverage, `out_of_season` status, horizons cut at the season end | ✅ | `pipelines/tests/test_forecasting_season.py` (14 tests incl. a leakage test) |
+| 4 | Per-series check: model folder `series_metrics.json` (MASE < 1, n ≥ 20 per series and horizon); old models without it serve the core 7 only | ✅ | ML service tests (`test_new_commodities_need_their_own_accuracy_check`) |
+| 5 | ML service, Django store, overview (batched queries for ~120 rows), snapshot `scope.json`; dashboard keeps the core 7 | ✅ | pipelines + ML **133 passed**; Django **89 passed** |
+| 6 | Notebooks 01 / 03 / 04b / 05 regenerated (05 writes `series_metrics.json` and `series_served_count`); `BRANCH = "forecast-all-commodities"` | ✅ code · ⏳ **owner runs them on Colab** | `notebooks/_build/build_ml_notebooks.py` |
+| 7 | Frontend: picker + compare from `forecast_enabled`; forecasts page count from the API, search + group + "forecast shown" filters; "Out of season" pill (neutral grey); "—" for horizons not forecast, with the reason | ✅ | Vitest **27 passed**; oxlint + `tsc -b` clean; build ok |
+| 8 | Assistant: Roman Urdu names for the new commodities in the seed (gobhi, bhindi, gajar, …); out-of-season answers state the months; evaluation cases E17 (gobhi forecast), E18 (okra out of season) | ✅ | `ai.evaluations.run --no-llm` **18 / 18**; AI + assistant tests 71 passed |
+| 9 | Read-only gate preview on real data (as of 2026-12-12) | ✅ | 41 commodities, 123 series: **99 pass** the data gate (old rules: 93), 2 out of season (okra Faisalabad, ginger China Multan), 22 unavailable (mostly < 80 % coverage or no price since Aug); 14 seasonal series |
+| 10 | Colab run → `publish_model.py` → every served series has MASE < 1 | ⏳ pending owner | |
 
 ## Evidence log
 

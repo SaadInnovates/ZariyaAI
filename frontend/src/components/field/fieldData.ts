@@ -4,7 +4,7 @@
 import { useCommodities, useCompare, useForecastOverview } from '../../api/hooks'
 import type { ForecastOverview } from '../../api/types'
 import { weeksAgo } from '../../lib/format'
-import { cityOf, SCOPE_CITIES, SCOPE_COMMODITIES } from '../../lib/scope'
+import { cityOf, FEATURED_COMMODITIES, SCOPE_CITIES } from '../../lib/scope'
 
 export const FIELD_WEEKS = 104
 export const MAX_ROWS = 6
@@ -44,7 +44,7 @@ export function pickSeries(overview: ForecastOverview | undefined): { market: st
     .sort((a, b) => b[1].length - a[1].length || SCOPE_CITIES.indexOf(cityOf(a[0])) - SCOPE_CITIES.indexOf(cityOf(b[0])))
   const top = ranked[0]
   if (!top || top[1].length < 2) return null
-  const order = (c: string) => (SCOPE_COMMODITIES.includes(c) ? SCOPE_COMMODITIES.indexOf(c) : 99)
+  const order = (c: string) => (FEATURED_COMMODITIES.includes(c) ? FEATURED_COMMODITIES.indexOf(c) : 99)
   return { market: top[0], commodities: [...top[1]].sort((a, b) => order(a) - order(b)).slice(0, MAX_ROWS) }
 }
 

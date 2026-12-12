@@ -42,7 +42,7 @@ def ok_response(commodity, market, based_on=date(2026, 11, 30), origin=date(2026
 
 
 class FakeML:
-    """tomato@lahore served; tomato@multan model error; everything else refused by the serving gate."""
+    """tomato@lahore served; tomato@multan model error; carrot out of season; everything else refused by the gate."""
 
     def __init__(self, down=False, no_model=False, based_on=date(2026, 11, 30)):
         self.down, self.no_model, self.based_on, self.calls = down, no_model, based_on, 0
@@ -57,6 +57,9 @@ class FakeML:
             return ForecastResult(ok=ok_response(commodity, market, self.based_on))
         if (commodity, market) == ("tomato", "multan_amis"):
             return ForecastResult(error=ErrorResponse(code="model_error", detail="ValueError: boom"))
+        if commodity == "carrot":
+            return ForecastResult(error=ErrorResponse(code="out_of_season", detail="out of season: AMIS usually "
+                                                      "publishes it Nov–Apr", last_observation_date=date(2026, 5, 6)))
         return ForecastResult(error=ErrorResponse(code="series_not_served", detail="no AMIS data for this market"))
 
     def health(self, timeout=2.0):
@@ -76,7 +79,9 @@ def test_before_any_run_the_page_says_so(client, data):  # noqa: F811
 def test_regenerate_stores_served_unavailable_and_failed(client, data, monkeypatch):  # noqa: F811
     monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))       # week ending 12-02 still running
     run = F.regenerate_forecasts(FakeML())
-    assert run.status == "partial" and (run.n_served, run.n_failed, run.n_unavailable) == (1, 1, 19)
+    n = len(F.scope_ids())
+    assert n == 41 * 3                    # the catalog seed enables the 41 commodities with AMIS prices (ADR-0015)
+    assert run.status == "partial" and (run.n_served, run.n_failed, run.n_unavailable) == (1, 1, n - 2)
     assert "tomato|multan_amis: model_error" in run.error_summary
 
     body = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()
@@ -93,7 +98,29 @@ def test_regenerate_stores_served_unavailable_and_failed(client, data, monkeypat
     assert multan["status"] == "failed" and multan["forecast"] is None       # never had a good forecast
 
     ov = client.get("/api/v1/forecasts/overview/").json()
-    assert len(ov["series"]) == 21 and ov["last_run"]["status"] == "partial"
+    assert len(ov["series"]) == n and ov["last_run"]["status"] == "partial"
+    assert [s["commodity"] for s in ov["series"][:3]] == ["onion"] * 3        # core commodities first (ADR-0012 order)
+
+
+def test_out_of_season_and_scope_from_the_catalog(client, data):  # noqa: F811
+    from apps.catalog.models import Commodity
+
+    F.regenerate_forecasts(FakeML())
+    carrot = client.get("/api/v1/forecasts/", {"commodity": "carrot", "market": "lahore_amis"}).json()
+    assert carrot["status"] == "out_of_season" and carrot["forecast"] is None
+    assert "Nov–Apr" in carrot["reason"] and carrot["last_observation_date"] == "2026-05-06"
+    row = next(s for s in client.get("/api/v1/forecasts/overview/").json()["series"]
+               if (s["commodity"], s["market"]) == ("carrot", "lahore_amis"))
+    assert row["status"] == "out_of_season" and row["name_en"] == "Carrot" and row["group"] == "perishable"
+    assert row["category"] == "vegetable"
+
+    Commodity.objects.filter(code="carrot").update(forecast_enabled=False)     # an admin takes it out of scope
+    cache.clear()
+    assert client.get("/api/v1/forecasts/", {"commodity": "carrot", "market": "lahore_amis"}).status_code == 404
+    assert all(s["commodity"] != "carrot" for s in client.get("/api/v1/forecasts/overview/").json()["series"])
+    com = {c["code"]: c for c in client.get("/api/v1/commodities/").json()}
+    assert com["carrot"]["forecast_enabled"] is False and com["tomato"]["forecast_enabled"] is True
+    assert com["masoor_whole_imported"]["group"] == "staple"
 
 
 def test_stale_forecast_is_flagged(client, data, monkeypatch):  # noqa: F811

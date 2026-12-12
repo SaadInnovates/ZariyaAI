@@ -47,7 +47,6 @@ def build_frame(wide: pd.DataFrame, horizons=C.EVALUATED_HORIZONS, wweather: pd.
                 for w in WEATHER_WINDOWS:
                     wx[(city, f"wx_{name}_anom_{w}")] = s.rolling(w, min_periods=max(1, w // 2)).mean()
 
-    commodity_ids = {c: i for i, c in enumerate(C.COMMODITIES)}
     city_ids = {c: i for i, c in enumerate(C.CITIES)}
     frames = []
     for sid in wide.columns:
@@ -73,8 +72,8 @@ def build_frame(wide: pd.DataFrame, horizons=C.EVALUATED_HORIZONS, wweather: pd.
             f["woy_sin"], f["woy_cos"] = np.sin(2 * np.pi * woy / 52.18), np.cos(2 * np.pi * woy / 52.18)
             f["series"], f["commodity"], f["market"], f["city"] = sid, commodity, market, city
             f["group"] = C.group_of(commodity)
-            f["commodity_id"], f["city_id"] = commodity_ids.get(commodity, -1), city_ids.get(city, -1)
-            f["perishable"] = float(commodity in C.PERISHABLES)
+            f["commodity_id"], f["city_id"] = C.commodity_index(commodity), city_ids.get(city, -1)
+            f["perishable"] = float(C.group_of(commodity) == "perishable")
             f["origin"], f["horizon"], f["target_week"] = wide.index, h, target_week
             f["anchor"], f["y_true"] = a.to_numpy(), y_true
             f["target"] = np.log(y_true / a.to_numpy())

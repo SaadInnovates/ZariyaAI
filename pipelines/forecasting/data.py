@@ -53,9 +53,11 @@ def to_wide(weekly: pd.DataFrame) -> pd.DataFrame:
     return wide
 
 
-def scope_series(available: list[str] | None = None) -> list[str]:
-    """The 21 in-scope series ids (ADR-0012 §8); with `available`, only those that have any data."""
-    ids = [C.series_id(c, f"{city}{C.MARKET_SUFFIX}") for c in C.COMMODITIES for city in C.CITIES]
+def scope_series(available: list[str] | None = None, commodities=None) -> list[str]:
+    """Series ids of the forecast scope: `commodities` (default: the core 7, ADR-0012 §8; ADR-0015 passes the
+    catalog's forecast-enabled commodities) x the three city AMIS markets. With `available`, only those with data."""
+    commodities = C.CORE_COMMODITIES if commodities is None else commodities
+    ids = [C.series_id(c, f"{city}{C.MARKET_SUFFIX}") for c in commodities for city in C.CITIES]
     return [s for s in ids if available is None or s in set(available)]
 
 
@@ -67,28 +69,61 @@ class GateStatus:
     recent_share: float
     passes: bool
     reason: str
+    status: str = "ok"                       # ok | unavailable | out_of_season (ADR-0015)
+    seasonal: bool = False
+    season: str = ""                         # in-season months of a seasonal series, e.g. "Nov–Apr"
+    horizons: tuple[int, ...] = C.SERVED_HORIZONS   # served horizons whose target week is in season
 
 
-def serving_gate(wide: pd.DataFrame, last_obs_dates: dict[str, date | None], as_of: date) -> list[GateStatus]:
-    """ADR-0012 §8 serving gate for every in-scope series (also those without data: reason says so)."""
+def last_complete_week(as_of: date) -> pd.Timestamp:
+    """End (Wednesday) of the last W-WED week that had ended on `as_of`: the forecast origin."""
+    t = pd.Timestamp(as_of)
+    return t - pd.Timedelta(days=(t.weekday() - 2) % 7)
+
+
+def serving_gate(wide: pd.DataFrame, last_obs_dates: dict[str, date | None], as_of: date,
+                 commodities=None, seasons: dict | None = None) -> list[GateStatus]:
+    """ADR-0012 §8 serving gate with the ADR-0015 season rules, for every series in scope (also those without data:
+    the reason says so). Seasonal series: coverage counts in-season weeks only; out of season -> `out_of_season`."""
+    from pipelines.forecasting.season import SeasonProfile, season_profile
+
+    origin = last_complete_week(as_of)
     out = []
-    for sid in scope_series():
+    for sid in scope_series(commodities=commodities):
         col = wide[sid] if sid in wide else pd.Series(dtype="float64")
         weeks = int(col.notna().sum())
-        recent = col.loc[:pd.Timestamp(as_of)].tail(C.GATE_RECENT_WEEKS)
-        share = float(recent.notna().mean()) if len(recent) else 0.0
         last = last_obs_dates.get(sid)
         if last is None or weeks == 0:
-            out.append(GateStatus(sid, None, 0, 0.0, False, "no AMIS data for this market"))
+            out.append(GateStatus(sid, None, 0, 0.0, False, "no AMIS data for this market", status="unavailable",
+                                  horizons=()))
+            continue
+        prof = (seasons or {}).get(sid) or (season_profile(col, as_of) if len(col) else SeasonProfile())
+        horizons = tuple(h for h in C.SERVED_HORIZONS if prof.contains(origin + pd.Timedelta(weeks=h)))
+        season = prof.months()
+        recent = col.loc[:pd.Timestamp(as_of)].tail(C.GATE_RECENT_WEEKS)
+        if prof.seasonal:
+            recent = recent[[prof.contains(t) for t in recent.index]]
+        share = float(recent.notna().mean()) if len(recent) else 0.0
+        if not horizons:
+            out.append(GateStatus(sid, last, weeks, round(share, 4), False,
+                                  f"out of season: AMIS usually publishes it {season}", status="out_of_season",
+                                  seasonal=True, season=season, horizons=()))
             continue
         reasons = []
         if (as_of - last).days > C.GATE_MAX_AGE_DAYS:
-            reasons.append(f"no AMIS price since {last.isoformat()}")
+            # in season, but the last price is from an earlier season (> 8 weeks ago): prices have not resumed yet
+            resumed = not (prof.seasonal and (as_of - last).days > 56)
+            reasons.append(f"no AMIS price since {last.isoformat()}" if resumed else
+                           f"in season ({season}) but no AMIS price yet this season (last {last.isoformat()})")
         if weeks < C.GATE_MIN_WEEKS:
             reasons.append(f"only {weeks} weeks of history (< {C.GATE_MIN_WEEKS})")
         if share < C.GATE_MIN_RECENT_SHARE:
-            reasons.append(f"{share:.1%} of the last {C.GATE_RECENT_WEEKS} weeks observed (< {C.GATE_MIN_RECENT_SHARE:.0%})")
-        out.append(GateStatus(sid, last, weeks, round(share, 4), not reasons, "; ".join(reasons) or "ok"))
+            scope_words = "in-season weeks" if prof.seasonal else "weeks"
+            reasons.append(f"{share:.1%} of the {scope_words} in the last {C.GATE_RECENT_WEEKS} weeks observed "
+                           f"(< {C.GATE_MIN_RECENT_SHARE:.0%})")
+        out.append(GateStatus(sid, last, weeks, round(share, 4), not reasons, "; ".join(reasons) or "ok",
+                              status="ok" if not reasons else "unavailable", seasonal=prof.seasonal, season=season,
+                              horizons=horizons if not reasons else ()))
     return out
 
 
@@ -143,6 +178,7 @@ class Snapshot:
     weather_daily: pd.DataFrame
     wweather: pd.DataFrame          # weekly weather per city (weekly_weather)
     gate: pd.DataFrame              # serving-gate status as of the snapshot date
+    scope: tuple[str, ...] = C.CORE_COMMODITIES   # forecast-enabled commodities (scope.json; core 7 before ADR-0015)
 
 
 def read_snapshot(directory) -> Snapshot:
@@ -154,9 +190,12 @@ def read_snapshot(directory) -> Snapshot:
     weekly = pd.read_parquet(d / "weekly.parquet")
     weekly["week_end"] = pd.to_datetime(weekly["week_end"]).astype("datetime64[ns]")
     full = to_wide(weekly)
+    scope_file = d / "scope.json"
+    scope = (tuple(c["commodity"] for c in json.loads(scope_file.read_text(encoding="utf-8")))
+             if scope_file.exists() else C.CORE_COMMODITIES)
     # only weeks that had ended on the snapshot date: a running week is a partial mean (same cut as serving)
-    wide = full[scope_series(list(full.columns))].loc[:pd.Timestamp(manifest["as_of"])]
+    wide = full[scope_series(list(full.columns), commodities=scope)].loc[:pd.Timestamp(manifest["as_of"])]
     daily = pd.read_parquet(d / "weather_daily.parquet")
     wweather = weekly_weather(daily) if len(daily) else None
     gate = pd.DataFrame(json.loads((d / "series.json").read_text(encoding="utf-8")))
-    return Snapshot(manifest["snapshot_id"], manifest, weekly, wide, daily, wweather, gate)
+    return Snapshot(manifest["snapshot_id"], manifest, weekly, wide, daily, wweather, gate, scope)

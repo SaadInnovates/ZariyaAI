@@ -11,6 +11,7 @@ from apps.analytics import services as S
 from apps.catalog.models import City, Commodity, Market
 from apps.sources.freshness_service import series_freshness, source_freshness
 from apps.sources.models import DataSource
+from pipelines.forecasting import config as C
 
 
 # ------------------------------------------------------------------ query parameters
@@ -125,7 +126,8 @@ class CompareView(AnalyticsView):
 class CommodityList(APIView):
     def get(self, request):
         return Response([{"code": c.code, "name_en": c.name_en, "name_ur": c.name_ur, "category": c.category,
-                          "default_unit": c.default_unit.code}
+                          "default_unit": c.default_unit.code, "forecast_enabled": c.forecast_enabled,
+                          "group": C.group_of(c.code, c.category)}
                          for c in Commodity.objects.filter(is_active=True).select_related("default_unit").order_by("name_en")])
 
 

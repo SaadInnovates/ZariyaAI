@@ -23,7 +23,7 @@ from zariya_common.schemas.forecast import ErrorResponse, ForecastRequest, Forec
 
 log = logging.getLogger("zariya.ml")
 
-STATUS = {"no_production_model": 503, "series_not_served": 409, "unknown_series": 404, "bad_horizon": 422,
+STATUS = {"no_production_model": 503, "series_not_served": 409, "out_of_season": 409, "unknown_series": 404, "bad_horizon": 422,
           "bad_request": 422, "model_error": 500, "data_unavailable": 503, "unauthorized": 401}
 
 

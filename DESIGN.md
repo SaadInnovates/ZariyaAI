@@ -133,6 +133,7 @@ Zariya shows Punjab's official wholesale mandi prices to traders who check them 
 
 - Radius follows hierarchy: `control` for inputs and buttons, `card` for panels, `hero` for the price card, `pill` only for status pills and example-question chips.
 - Dashed borders mean forecast or "nothing here yet" (empty states); solid borders mean observed data.
+- "Out of season" (a seasonal commodity AMIS does not publish now, ADR-0015) uses the neutral grey pill, never amber, and names the usual months. A horizon that is not forecast shows "—" with "not forecast" and the reason below the strip.
 
 ## Components
 

@@ -52,6 +52,13 @@ CASES: list[dict] = [
                 "must_include": ["62.00"]}},
     {"id": "E16", "query": "Tomato price in Lahore", "fixture": {"fail": True},
      "expect": {"tools": ["get_latest_price"], "commodity": "tomato", "tool_error": True, "language": "en"}},
+    # ADR-0015: a newly forecast commodity (Roman Urdu name) and a seasonal one out of season
+    {"id": "E17", "query": "gobhi ka forecast Lahore", "fixture": {},
+     "expect": {"tools": ["get_forecast"], "commodity": "cauliflower", "cities": ["lahore"], "has_forecast": True,
+                "language": "en", "must_include": ["75.48"]}},
+    {"id": "E18", "query": "Forecast okra price in Faisalabad", "fixture": {},
+     "expect": {"tools": ["get_forecast"], "commodity": "okra", "cities": ["faisalabad"], "forecast_unavailable": True,
+                "language": "en", "must_include": ["out of season", "May–Sep"]}},
 ]
 
 

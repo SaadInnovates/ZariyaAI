@@ -15,8 +15,9 @@ class MarketAliasInline(admin.TabularInline):
 
 @admin.register(Commodity)
 class CommodityAdmin(admin.ModelAdmin):
-    list_display = ("code", "name_en", "name_ur", "category", "default_unit", "is_active")
-    list_filter = ("category", "is_active")
+    list_display = ("code", "name_en", "name_ur", "category", "default_unit", "is_active", "forecast_enabled")
+    list_editable = ("forecast_enabled",)
+    list_filter = ("category", "is_active", "forecast_enabled")
     search_fields = ("code", "name_en", "name_ur", "aliases__alias")
     inlines = [CommodityAliasInline]
 

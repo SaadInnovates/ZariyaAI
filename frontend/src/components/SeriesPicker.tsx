@@ -1,16 +1,16 @@
 import { useCities, useCommodities } from '../api/hooks'
-import { SCOPE_CITIES, SCOPE_COMMODITIES } from '../lib/scope'
+import { byFeatured, SCOPE_CITIES } from '../lib/scope'
 import { Segmented, UrduName } from './ui'
 
 /** Commodity picker (native select: best on phones) with the Urdu name beside it, and the city as a segmented
  *  control (three cities: one tap, no dropdown).
- *  `scopeOnly` limits the lists to the 21 forecast series (ADR-0012). */
+ *  `scopeOnly` limits the list to forecast-enabled commodities (catalog flag, ADR-0015). */
 export function SeriesPicker({ commodity, city, onChange, scopeOnly = false }: {
   commodity: string; city: string; onChange: (patch: Partial<{ commodity: string; city: string }>) => void; scopeOnly?: boolean
 }) {
   const commodities = useCommodities()
   const cities = useCities()
-  const cList = (commodities.data ?? []).filter((c) => !scopeOnly || SCOPE_COMMODITIES.includes(c.code))
+  const cList = (commodities.data ?? []).filter((c) => !scopeOnly || c.forecast_enabled).sort(byFeatured)
   const cityList = (cities.data ?? []).filter((c) => SCOPE_CITIES.includes(c.code))
     .sort((a, b) => SCOPE_CITIES.indexOf(a.code) - SCOPE_CITIES.indexOf(b.code))
   const selectedC = cList.find((c) => c.code === commodity)

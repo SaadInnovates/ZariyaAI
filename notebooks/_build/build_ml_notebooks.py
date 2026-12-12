@@ -34,7 +34,7 @@ def colab_badge(name: str) -> str:
 
 SETUP = f'''
 # ---- Settings for this run --------------------------------------------------------------------------
-BRANCH = "sprint-6"      # git branch with the code (switch to "main" after sprint-6 is merged)
+BRANCH = "forecast-all-commodities"   # git branch with the code (ADR-0015; switch to "main" after it is merged)
 SNAPSHOT = "latest"      # dataset snapshot id from ml-dataset.yml, or "latest"
 QUICK = False            # True = small smoke run (few folds, tiny models) to test the notebook end to end
 # ------------------------------------------------------------------------------------------------------
@@ -697,6 +697,9 @@ by_series = summarise(served, candidates, by=("series",))
 by_series.to_csv(OUTDIR / "metrics_by_series.csv", index=False)
 by_series.pivot_table(index="series", columns="model", values="mase").round(2)
 '''),
+    ("md", "Per-series accuracy check (ADR-0015): after selection, the winner's MASE per series and horizon (over every "
+           "pair where it and the naive forecast exist) is saved as `series_metrics.json` next to the model. The app "
+           "serves a horizon of a series only if that MASE is < 1 with at least 20 pairs."),
     ("md", "## 4. Ranking and the promotion gate"),
     ("code", '''
 from pipelines.forecasting import registry
@@ -727,10 +730,11 @@ ranking
            "(data snapshot + sha256, code commit, walk-forward metrics), then `registry.promote` applies the gate "
            "again and writes `production.json`. A QUICK run never promotes."),
     ("code", '''
+from pipelines.forecasting.evaluate import series_metrics, series_served_count
 from pipelines.forecasting.inference import load_forecaster
 
 winner = ranking[ranking.passes_gate].head(1)
-promoted, gate_result = None, None
+promoted, gate_result, series_served = None, None, None
 if winner.empty:
     print("No model passed the gate — nothing is promoted. Reasons:"); print(ranking[["model", "reasons"]].to_string(index=False))
 else:
@@ -747,7 +751,12 @@ else:
                            "candidates": candidates, "notebook_run": ctx.run_id},
             **extra}
     registry.save_metadata(MODEL_ROOT, meta)
+    sm = series_metrics(pairs, name)
+    (d / "series_metrics.json").write_text(json.dumps(sm, indent=1), encoding="utf-8")
+    series_served = series_served_count(sm)
     print(f"saved {name} {version} in {time.time() - t0:.0f} s ->", d)
+    print(f"series passing the per-series check (MASE < 1, n >= {C.SERIES_MIN_PAIRS}) by horizon:", series_served,
+          f"of {len(sm)} evaluated")
     if QUICK:
         print("QUICK run: saved for testing, NOT promoted")
     else:
@@ -776,6 +785,8 @@ else:
     "gate_reasons": dict(zip(ranking.model, ranking.reasons)),
     "promoted": promoted, "version": (snap.id if promoted else None),
     "pairs_per_horizon": metrics[(metrics.group == "all") & (metrics.model == "naive")].set_index("horizon").n.astype(int).to_dict(),
+    "scope_commodities": len(snap.scope), "series_in_scope": int(wide.shape[1]),
+    "series_served_count": series_served,
 }''') + '''
 if promoted:
     colab.upload_results(snap.id, "models", [MODEL_ROOT])

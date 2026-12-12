@@ -2,7 +2,8 @@
 
     <out>/weekly.parquet          long weekly AMIS wholesale panel of the in-scope commodities (all AMIS markets)
     <out>/weather_daily.parquet   Open-Meteo daily weather per city (ADR-0013; credit: Open-Meteo.com, CC BY 4.0)
-    <out>/series.json             ADR-0012 §8 serving-gate status of the 21 in-scope series as of the snapshot date
+    <out>/scope.json              the forecast scope from the catalog (ADR-0015): commodity, name, category, group
+    <out>/series.json             serving-gate status (ADR-0012 §8 + ADR-0015 seasons) of every in-scope series
     <out>/manifest.json           snapshot id, sha256 of every file, row counts, date ranges, code commit
 
 The snapshot id is `<as_of>_<sha8 of weekly.parquet>`, so the same data always gets the same id and every model's
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from apps.catalog.models import Commodity
 from apps.prices.models import PriceObservation
 from apps.weather.models import WeatherDaily
 from pipelines.forecasting import config as C
@@ -48,8 +50,13 @@ def code_commit() -> str:
 
 
 def build_snapshot(out_root: Path, as_of: date) -> Path:
+    scope = [{"commodity": c.code, "name_en": c.name_en, "category": c.category, "group": C.group_of(c.code, c.category)}
+             for c in Commodity.objects.filter(forecast_enabled=True, is_active=True).order_by("code")]
+    if not scope:
+        raise ValueError("no commodity has forecast_enabled in the catalog (ADR-0015) - run load_catalog_seed")
+    codes = [c["commodity"] for c in scope]
     qs = (PriceObservation.objects.filter(source__code="amis", price_type="wholesale",
-                                          commodity__code__in=C.COMMODITIES).exclude(quality_status="invalid"))
+                                          commodity__code__in=codes).exclude(quality_status="invalid"))
     obs = frame(qs, *OBS).rename(columns={"commodity__code": "commodity", "market__code": "market",
                                           "market__city__code": "city"})
     if obs.empty:
@@ -65,12 +72,13 @@ def build_snapshot(out_root: Path, as_of: date) -> Path:
         weather[c] = pd.to_numeric(weather[c], errors="coerce").astype("float64")
     weather["weather_date"] = pd.to_datetime(weather["weather_date"])
 
-    gate = serving_gate(to_wide(weekly), last_obs, as_of)
+    gate = serving_gate(to_wide(weekly), last_obs, as_of, commodities=codes)
 
     tmp = out_root / "_building"
     tmp.mkdir(parents=True, exist_ok=True)
     weekly.to_parquet(tmp / "weekly.parquet", index=False)
     weather.to_parquet(tmp / "weather_daily.parquet", index=False)
+    (tmp / "scope.json").write_text(json.dumps(scope, indent=2, ensure_ascii=False), encoding="utf-8")
     (tmp / "series.json").write_text(json.dumps([{**asdict(g), "last_obs_date": g.last_obs_date and g.last_obs_date.isoformat()}
                                                  for g in gate], indent=2), encoding="utf-8")
     snapshot_id = f"{as_of.isoformat()}_{_sha(tmp / 'weekly.parquet')[:8]}"
@@ -85,6 +93,8 @@ def build_snapshot(out_root: Path, as_of: date) -> Path:
                     "to": weather.weather_date.max().date().isoformat() if len(weather) else None,
                     "credit": "Weather data by Open-Meteo.com (CC BY 4.0)"},
         "serving_gate_passes": sum(g.passes for g in gate), "scope_series": len(gate),
+        "scope_commodities": len(codes),
+        "out_of_season": sum(g.status == "out_of_season" for g in gate),
         "rules": "AMIS wholesale FQP PKR/kg; invalid rows excluded; isolated spikes excluded; W-WED weekly mean; "
                  "empty weeks NaN (ADR-0012)",
     }

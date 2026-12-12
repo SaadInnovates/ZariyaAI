@@ -87,6 +87,35 @@ describe('Forecasting', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Show as table' })[0])
     expect(screen.getByRole('table', { name: 'Actual and forecast' })).toBeInTheDocument()
   })
+
+  it('lists only forecast-enabled commodities in the picker (ADR-0015)', async () => {
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    const picker = await screen.findByRole('combobox', { name: /Commodity/ })
+    await waitFor(() => expect(within(picker).getByRole('option', { name: 'Okra (lady finger)' })).toBeInTheDocument())
+    expect(within(picker).queryByRole('option', { name: /Chicken/ })).toBeNull()
+  })
+
+  it('shows out-of-season series with their months, and filters the series table', async () => {
+    server.use(http.get(api('/forecasts/overview/'), () => HttpResponse.json(F.overviewAll)))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    const table = await screen.findByRole('table', { name: 'Forecast status per series' }, { timeout: 15000 })
+    expect(within(table).getByText('Out of season')).toBeInTheDocument()
+    expect(within(table).getByText(/AMIS usually publishes it Feb–Nov/)).toBeInTheDocument()
+    expect(screen.getByText(/1 of 3 series forecast now/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Forecast shown' }))
+    expect(screen.getByText('1 of 3 series')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'All' , checked: false }))
+    await userEvent.type(screen.getByRole('searchbox', { name: /Search/ }), 'okra')
+    expect(within(screen.getByRole('table', { name: 'Forecast status per series' })).queryByText('Sugar')).toBeNull()
+  })
+
+  it('marks horizons that are not forecast with a dash and says why', async () => {
+    const partial = { ...F.forecastBlock, points: F.forecastBlock.points.filter((p) => p.horizon !== 4), warnings: ['h4_out_of_season'] }
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...F.seriesForecast(true), forecast: partial })))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    expect(await screen.findByText('not forecast')).toBeInTheDocument()
+    expect(screen.getByText(/No 4-week forecast: it falls outside the months AMIS usually publishes/)).toBeInTheDocument()
+  })
 })
 
 describe('Data health', () => {

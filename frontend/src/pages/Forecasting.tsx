@@ -1,12 +1,13 @@
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useCommodities, useForecast, useForecastOverview } from '../api/hooks'
-import type { ForecastModel } from '../api/types'
+import type { ForecastModel, ForecastOverviewRow } from '../api/types'
 import { ForecastChart } from '../components/charts'
 import { ForecastStrip } from '../components/forecast'
 import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Table } from '../components/ui'
+import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Segmented, Table } from '../components/ui'
 import { formatDate, formatDateTime, formatPrice, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
@@ -20,7 +21,7 @@ export function Forecasting() {
 
   return (
     <div>
-      <PageHeader title="Forecasts" intro="Expected weekly average wholesale price 1, 2 and 4 weeks ahead, for the 21 series with enough recent AMIS data. Forecasts are estimates — always shown apart from observed prices." />
+      <PageHeader title="Forecasts" intro={`Expected weekly average wholesale price 1, 2 and 4 weeks ahead at the Lahore, Faisalabad and Multan mandis${overview.data ? ` — ${overview.data.series.filter((s) => s.status === 'served').length} of ${overview.data.series.length} series forecast now` : ''}. A series is forecast only where recent AMIS prices exist and the model beat last week's price on it. Forecasts are estimates, always shown apart from observed prices.`} />
       <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></Card>
 
       {q.isLoading && <Card><Loading lines={6} /></Card>}
@@ -61,23 +62,57 @@ export function Forecasting() {
                 ? <>Last forecast run {formatDateTime(overview.data.last_run.finished_at ?? overview.data.last_run.started_at)}: {overview.data.last_run.status} ({overview.data.last_run.n_served} served, {overview.data.last_run.n_unavailable} not forecast, {overview.data.last_run.n_failed} failed).</>
                 : 'No forecast run yet.'}
             </p>
-            <div className="max-h-96 overflow-auto">
-              <Table className="min-w-[680px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', 'Why / note']}
-                align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
-                rows={overview.data.series.map((s) => [
-                  <Link className="font-medium text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{cName(s.commodity)}</Link>,
-                  titleCase(cityOf(s.market)), <ForecastStatusPill status={s.status} />,
-                  ...[1, 2, 4].map((h) => {
-                    const p = s.forecast?.points.find((x) => x.horizon === h)
-                    return p ? <span className="text-forecast-text">{formatPrice(p.yhat)}</span> : '—'
-                  }),
-                  <span className="text-muted">{s.forecast ? `from prices up to ${formatDate(s.forecast.based_on_last_observation_date)}` : unavailableText(s.status, s.reason, s.last_observation_date)}</span>,
-                ])} />
-            </div>
+            <SeriesTable rows={overview.data.series} cName={cName} />
           </>
         )}
       </Card>
     </div>
+  )
+}
+
+type Show = 'all' | 'served' | 'not'
+
+/** Every series in scope (~120 rows): search by name, filter by group and by whether a forecast is shown. */
+function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (code: string) => string }) {
+  const [query, setQuery] = useState('')
+  const [group, setGroup] = useState<'all' | 'perishable' | 'staple'>('all')
+  const [show, setShow] = useState<Show>('all')
+  const name = (s: ForecastOverviewRow) => s.name_en ?? cName(s.commodity)
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return rows.filter((s) =>
+      (group === 'all' || s.group === group) &&
+      (show === 'all' || (show === 'served') === (s.status === 'served')) &&
+      (!q || (s.name_en ?? cName(s.commodity)).toLowerCase().includes(q) || (s.name_ur ?? '').includes(q) || cityOf(s.market).includes(q)))
+  }, [rows, query, group, show, cName])
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+        <label className="block min-w-[12rem] flex-1 text-sm font-medium sm:max-w-xs">Search
+          <input type="search" className="field mt-1.5" placeholder="Commodity or city" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <Segmented size="sm" label="Group" value={group} onChange={setGroup}
+          options={[{ value: 'all', label: 'All' }, { value: 'perishable', label: 'Vegetables & fruit' }, { value: 'staple', label: 'Grains, pulses & more' }]} />
+        <Segmented size="sm" label="Forecast" value={show} onChange={setShow}
+          options={[{ value: 'all', label: 'All' }, { value: 'served', label: 'Forecast shown' }, { value: 'not', label: 'Not shown' }]} />
+      </div>
+      <p className="mb-2 text-xs text-muted" aria-live="polite">{shown.length} of {rows.length} series</p>
+      <div className="max-h-[32rem] overflow-auto">
+        <Table className="min-w-[680px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', 'Why / note']}
+          align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
+          rows={shown.map((s) => [
+            <Link className="font-medium text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{name(s)}</Link>,
+            titleCase(cityOf(s.market)), <ForecastStatusPill status={s.status} />,
+            ...[1, 2, 4].map((h) => {
+              const p = s.forecast?.points.find((x) => x.horizon === h)
+              return p ? <span className="text-forecast-text">{formatPrice(p.yhat)}</span> : <span className="text-muted">—</span>
+            }),
+            <span className="text-muted">{s.forecast ? `from prices up to ${formatDate(s.forecast.based_on_last_observation_date)}` : unavailableText(s.status, s.reason, s.last_observation_date)}</span>,
+          ])} />
+        {shown.length === 0 && <p className="py-6 text-center text-sm text-muted">No series match. Clear the search or pick "All".</p>}
+      </div>
+    </>
   )
 }
 

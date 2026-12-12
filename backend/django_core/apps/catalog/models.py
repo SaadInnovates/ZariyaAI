@@ -42,6 +42,9 @@ class Commodity(TimeStamped):
     category = models.CharField(max_length=40)
     default_unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="+")
     is_active = models.BooleanField(default=True, help_text="Inactive commodities are not ingested or forecast")
+    forecast_enabled = models.BooleanField(
+        default=False, help_text="In the forecast scope (ADR-0015): forecast at the Lahore, Faisalabad and Multan AMIS "
+                                 "markets when the serving gate and the per-series accuracy check pass")
 
     class Meta:
         ordering = ["category", "name_en"]

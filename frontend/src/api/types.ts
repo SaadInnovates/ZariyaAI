@@ -15,6 +15,9 @@ export interface Commodity {
   name_ur: string
   category: string
   default_unit: string
+  /** In the forecast scope (ADR-0015; set in Django Admin). */
+  forecast_enabled?: boolean
+  group?: 'perishable' | 'staple'
 }
 
 export interface Market {
@@ -117,7 +120,7 @@ export interface DataHealth {
 
 // ------------------------------------------------------------------ forecasts (Sprint 5)
 
-export type ForecastStatus = 'served' | 'unavailable' | 'failed' | 'no_forecast'
+export type ForecastStatus = 'served' | 'unavailable' | 'out_of_season' | 'failed' | 'no_forecast'
 
 export interface ForecastPoint {
   horizon: number
@@ -183,7 +186,20 @@ export interface ForecastRunRow {
 export interface ForecastOverview {
   production_model: ModelRow | null
   last_run: ForecastRunRow | null
-  series: Array<{ commodity: string; market: string; status: ForecastStatus; reason: string; last_observation_date: string | null; forecast: ForecastBlock | null }>
+  series: ForecastOverviewRow[]
+}
+
+export interface ForecastOverviewRow {
+  commodity: string
+  market: string
+  name_en?: string
+  name_ur?: string
+  category?: string
+  group?: 'perishable' | 'staple'
+  status: ForecastStatus
+  reason: string
+  last_observation_date: string | null
+  forecast: ForecastBlock | null
 }
 
 export interface DashboardItem {

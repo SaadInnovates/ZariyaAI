@@ -53,6 +53,10 @@ definition. What the data shows (notebook 05):
    ADR-0006.)
 7. **Isolated spikes** are excluded from training targets and from all analytics statistics; their raw values stay
    in the database unchanged and are marked in the daily history (`isolated_spike: true`).
+> **Superseded in part by ADR-0015 (2026-12-12):** the scope is now every catalog commodity with
+> `forecast_enabled`, the coverage rule counts in-season weeks for seasonal series, and each series needs its own
+> MASE < 1. The 7 commodities below remain the "core" list.
+
 8. **Series in scope: every forecast commodity × all three cities (Lahore, Faisalabad, Multan)** — owner decision
    2026-12-02. Onion, tomato, potato, basmati super, IRRI rice, sugar, wheat × 3 cities = **21 series**.
    - **Training / evaluation:** every in-scope series with history is used (global models learn from all of them);

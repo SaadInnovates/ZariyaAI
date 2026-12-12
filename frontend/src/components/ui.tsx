@@ -88,7 +88,7 @@ export function Change({ pct, label }: { pct: number | null | undefined; label?:
 }
 
 const FORECAST_LABEL: Record<ForecastStatus, string> = {
-  served: 'Forecast available', unavailable: 'Not forecast', failed: 'Last run failed', no_forecast: 'No forecast yet',
+  served: 'Forecast available', unavailable: 'Not forecast', out_of_season: 'Out of season', failed: 'Last run failed', no_forecast: 'No forecast yet',
 }
 
 export function ForecastStatusPill({ status }: { status: ForecastStatus }) {

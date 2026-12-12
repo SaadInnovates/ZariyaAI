@@ -36,11 +36,11 @@ def build_sequences(wide: pd.DataFrame, horizons=C.EVALUATED_HORIZONS, window: i
     for sid in wide.columns:
         commodity, market = C.split_series_id(sid)
         city = market.removesuffix(C.MARKET_SUFFIX)
-        st = np.zeros(len(C.COMMODITIES) + len(C.CITIES), dtype="float32")
-        if commodity in C.COMMODITIES:
-            st[C.COMMODITIES.index(commodity)] = 1
+        st = np.zeros(len(C.CORE_COMMODITIES) + len(C.CITIES), dtype="float32")
+        if commodity in C.CORE_COMMODITIES:
+            st[C.CORE_COMMODITIES.index(commodity)] = 1
         if city in C.CITIES:
-            st[len(C.COMMODITIES) + C.CITIES.index(city)] = 1
+            st[len(C.CORE_COMMODITIES) + C.CITIES.index(city)] = 1
         v = value[sid].to_numpy()
         obs = wide[sid].notna().to_numpy()
         a_age = age[sid].to_numpy()
@@ -206,7 +206,7 @@ def load(directory):
 
     d = Path(directory)
     config = json.loads((d / "rnn_config.json").read_text(encoding="utf-8"))
-    model = _net(config["kind"], config["hidden"], len(C.COMMODITIES) + len(C.CITIES), len(config["horizons"]))
+    model = _net(config["kind"], config["hidden"], len(C.CORE_COMMODITIES) + len(C.CITIES), len(config["horizons"]))
     model.load_state_dict(torch.load(d / "state_dict.pt", map_location="cpu", weights_only=True))
     model.eval()
     return model, config

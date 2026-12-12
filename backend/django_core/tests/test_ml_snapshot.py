@@ -31,7 +31,10 @@ def test_snapshot_files_manifest_and_weekly_values(data, tmp_path):  # noqa: F81
     assert onion.tolist() == [52.5]                  # (50 + 55) / 2 in one W-WED week; the invalid 999 never used
 
     gate = {g["series"]: g for g in json.loads((out / "series.json").read_text(encoding="utf-8"))}
-    assert len(gate) == 21
+    assert len(gate) == 41 * 3 == manifest["scope_series"]           # every forecast-enabled commodity (ADR-0015)
+    scope = {c["commodity"]: c for c in json.loads((out / "scope.json").read_text(encoding="utf-8"))}
+    assert len(scope) == 41 == manifest["scope_commodities"]
+    assert scope["radish"]["group"] == "perishable" and scope["mash"]["group"] == "staple"
     assert not gate["tomato|lahore_amis"].get("passes") and "weeks of history" in gate["tomato|lahore_amis"]["reason"]
     assert gate["sugar|lahore_amis"]["reason"] == "no AMIS data for this market"
     assert manifest["weather"]["rows"] == 0 and "Open-Meteo" in manifest["weather"]["credit"]

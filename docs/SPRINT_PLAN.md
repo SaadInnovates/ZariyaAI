@@ -231,6 +231,9 @@ P1/P2 work never starts while a P0 item on the critical path is open.
 
 ## Sprint 7 — Days 16–18 (11–13 Dec): Integration, testing, deployment
 
+> **Moved after the MVP stop (owner, 2026-12-12).** Days 17–21 go to ADR-0015 (forecast every commodity that can be
+> forecast honestly). Deployment starts after the owner's MVP review.
+
 1. **Objective:** A tested, Dockerised MVP deployed (or a documented deployment blocker).
 2. **Scope:** P0; CI is P1.
 3. **Tasks:** Dockerfiles; full `docker-compose.yml` with health checks, volumes, logging; production settings;

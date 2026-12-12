@@ -32,6 +32,8 @@ COMMODITIES = [
     CatalogCommodity("rice_irri", "Rice IRRI", "چاول اری", "grain", ()),
     CatalogCommodity("rice_basmati_super", "Rice Basmati Super (new)", "باسمتی سپر", "grain", ()),
     CatalogCommodity("chicken_broiler_live", "Chicken (broiler, live)", "مرغی", "poultry", ("murghi",)),
+    CatalogCommodity("cauliflower", "Cauliflower", "پھول گوبھی", "vegetable", ("gobhi", "phool gobhi")),
+    CatalogCommodity("okra", "Okra (lady finger)", "بھنڈی توری", "vegetable", ("bhindi",)),
 ]
 CITIES = [CatalogCity("lahore", "Lahore", "لاہور"), CatalogCity("faisalabad", "Faisalabad", "فیصل آباد"),
           CatalogCity("multan", "Multan", "ملتان")]
@@ -43,10 +45,14 @@ BASE: dict[tuple[str, str], float] = {
     ("tomato", "lahore"): 105.5, ("tomato", "faisalabad"): 98.0, ("tomato", "multan"): 92.25,
     ("onion", "lahore"): 120.0, ("onion", "faisalabad"): 116.5, ("onion", "multan"): 111.0,
     ("potato", "lahore"): 62.0, ("potato", "faisalabad"): 58.5, ("potato", "multan"): 55.0,
-    ("sugar", "lahore"): 148.0, ("rice_irri", "lahore"): 210.0,
+    ("sugar", "lahore"): 148.0, ("rice_irri", "lahore"): 210.0, ("cauliflower", "lahore"): 74.0,
 }
 RETAIL_BASE: dict[tuple[str, str], float] = {("chicken_broiler_live", "lahore"): 520.0}
-FORECAST_SCOPE = {"tomato", "onion", "potato", "wheat", "sugar", "rice_irri", "rice_basmati_super"}
+# ADR-0015: forecast-enabled commodities (fixture). Okra is seasonal and out of season on the fixture "today";
+# cauliflower is served at 1 and 2 weeks only (its 4-week forecast did not beat the naive one on this series).
+FORECAST_SCOPE = {"tomato", "onion", "potato", "wheat", "sugar", "rice_irri", "rice_basmati_super", "cauliflower", "okra"}
+OUT_OF_SEASON = {"okra": ("May–Sep", date(2026, 9, 30))}
+PARTIAL_HORIZONS = {"cauliflower": ((1, 1.02), (2, 0.97))}
 
 
 def _price(base: float, day_offset: int) -> float:
@@ -163,17 +169,22 @@ class FixtureGateway:
         last = self._last_date(commodity, city, "amis") if base else None
         out = {"fixture": True, "commodity": commodity, "market": market, "unit": "pkr_per_kg", "source": "amis",
                "last_observation_date": last}
+        if commodity in OUT_OF_SEASON and not self.no_model:
+            months, last_seen = OUT_OF_SEASON[commodity]
+            return {**out, "status": "out_of_season", "last_observation_date": last_seen, "forecast": None,
+                    "reason": f"out of season: AMIS usually publishes it {months}"}
         if self.no_model or base is None:
             reason = ("no forecasting model has passed the evaluation gate yet" if self.no_model
                       else "no recent AMIS prices for this series")
             return {**out, "status": "unavailable", "reason": reason, "forecast": None}
         origin = TODAY - timedelta(days=(TODAY.weekday() - 2) % 7)        # last Wednesday (W-WED week end)
+        steps = PARTIAL_HORIZONS.get(commodity, ((1, 1.03), (2, 1.05), (4, 0.98)))
         points = [{"horizon": h, "target_week": origin + timedelta(weeks=h), "yhat": round(base * f, 2)}
-                  for h, f in ((1, 1.03), (2, 1.05), (4, 0.98))]
+                  for h, f in steps]
         return {**out, "status": "served", "reason": "",
                 "forecast": {"generated_at": "2026-12-02T15:00", "model": {"name": "fixture_model", "version": "v1"},
                              "origin_week": origin, "based_on_last_observation_date": last, "points": points,
-                             "warnings": []}}
+                             "warnings": ["h4_not_better_than_naive"] if commodity in PARTIAL_HORIZONS else []}}
 
     def data_freshness(self, source: str | None = None, commodity: str | None = None,
                        market: str | None = None) -> dict[str, Any]:
