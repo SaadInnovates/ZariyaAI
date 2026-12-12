@@ -44,6 +44,9 @@ def sync_model_registry(root: Path | None = None) -> dict:
     seen = []
     for meta_path in sorted(root.glob("*/*/metadata.json")):
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        sm_path = meta_path.parent / "series_metrics.json"       # per-series check (ADR-0015), shown per series
+        if sm_path.exists():
+            meta["series_metrics"] = json.loads(sm_path.read_text(encoding="utf-8"))
         is_prod = bool(pointer and pointer["name"] == meta["name"] and pointer["version"] == meta["version"])
         mv, _ = ModelVersion.objects.update_or_create(name=meta["name"], version=meta["version"], defaults=dict(
             family=meta.get("family", ""), horizons=meta.get("horizons", []),
@@ -150,13 +153,19 @@ def _set_status(commodity, market, run, status, reason, last_obs, success=False)
 
 # ------------------------------------------------------------------ read side
 
-def _model_out(run: ForecastRun | None) -> dict | None:
+def _model_out(run: ForecastRun | None, series: str | None = None) -> dict | None:
+    """Model facts for a forecast. `metrics_by_horizon` is pooled over every evaluated series; `series_metrics` is the
+    walk-forward check of THIS series ({h: {mase, n}}, None when the model has no per-series file)."""
     if run is None:
         return None
     mv = run.model_version
+    per_series = (mv.metadata or {}).get("series_metrics") if mv else None
     return {"name": run.model_name, "version": run.model_version_label, "family": mv.family if mv else None,
             "trained_until": mv.trained_until if mv else None,
-            "metrics_by_horizon": mv.metrics_by_horizon if mv else None}
+            "metrics_by_horizon": mv.metrics_by_horizon if mv else None,
+            "series_metrics": per_series.get(series) if per_series and series else None,
+            "series_evaluated": len(per_series) if per_series else None,
+            "series_min_checks": C.SERIES_MIN_PAIRS}
 
 
 def _latest_obs(commodity: str, market: str) -> date | None:
@@ -187,7 +196,8 @@ def _forecast_block(status: SeriesForecastStatus, points: list | None = None, la
         warnings.append("stale_forecast")       # a newer COMPLETE week of prices exists than the forecast's origin week
     if status.status == SeriesForecastStatus.Status.FAILED:
         warnings.append("last_run_failed")
-    return {"generated_at": run.finished_at or run.started_at, "model": _model_out(run),
+    sid = C.series_id(status.commodity.code, status.market.code)
+    return {"generated_at": run.finished_at or run.started_at, "model": _model_out(run, sid),
             "origin_week": pts[0].origin_week, "based_on_last_observation_date": pts[0].based_on_last_observation_date,
             "points": [{"horizon": p.horizon, "target_week": p.target_week, "yhat": float(p.yhat)} for p in pts],
             "warnings": warnings}

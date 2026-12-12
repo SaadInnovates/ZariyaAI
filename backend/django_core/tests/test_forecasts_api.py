@@ -268,3 +268,20 @@ def test_anonymous_cannot_mutate(client, url):
     for method in (client.post, client.put, client.patch, client.delete):
         assert method(url, {}).status_code == 405
     assert not SeriesForecastStatus.objects.exists()
+
+
+def test_forecast_carries_its_own_series_check(tmp_path, client, data, monkeypatch):  # noqa: F811
+    """ADR-0015: the forecast of a series shows that series' walk-forward check, not only the pooled figure."""
+    import json
+    registry.save_metadata(tmp_path, _meta("v1"))
+    (tmp_path / "xgb_global" / "v1" / "series_metrics.json").write_text(json.dumps({
+        "tomato|lahore_amis": {"1": {"mase": 0.71, "n": 180}, "2": {"mase": 0.8, "n": 178}, "4": {"mase": 1.04, "n": 175}}}))
+    assert registry.promote(tmp_path, "xgb_global", "v1", by="test").passed
+    F.sync_model_registry(tmp_path)
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))
+    F.regenerate_forecasts(FakeML())
+    m = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]["model"]
+    assert m["series_metrics"]["1"] == {"mase": 0.71, "n": 180} and m["series_metrics"]["4"]["mase"] == 1.04
+    assert m["series_evaluated"] == 1 and m["series_min_checks"] == 20
+    assert m["metrics_by_horizon"]["1"]["mase"] == 0.9                      # the pooled figure is still there
+    assert "series_metrics" not in client.get("/api/v1/models/").json()["models"][0]   # not leaked into the model list

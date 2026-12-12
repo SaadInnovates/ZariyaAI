@@ -47,7 +47,8 @@ export function Forecasting() {
               />
             </div>
           </Card>
-          <ModelCard model={q.data.forecast?.model ?? overview.data?.production_model ?? null} loading={overview.isLoading} />
+          <ModelCard model={q.data.forecast?.model ?? overview.data?.production_model ?? null} loading={overview.isLoading}
+            seriesName={`${cName(sel.commodity)}, ${titleCase(sel.city)}`} />
         </div>
       )}
 
@@ -116,7 +117,7 @@ function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (cod
   )
 }
 
-function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: string }) | null; loading: boolean }) {
+function ModelCard({ model, loading, seriesName }: { model: (ForecastModel & { stage?: string }) | null; loading: boolean; seriesName: string }) {
   return (
     <Card aria-labelledby="model-h">
       <h2 id="model-h" className="section-title">The forecasting model</h2>
@@ -134,7 +135,9 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
           ) : model.trained_until && <div className="flex justify-between gap-3 py-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
         </dl>
       )}
-      {model?.metrics_by_horizon && (
+      {model?.series_metrics ? (
+        <SeriesCheck name={seriesName} model={model} />
+      ) : model?.metrics_by_horizon && (
         <>
           <h3 className="mt-6 text-sm font-semibold">How reliable is this forecast?</h3>
           <ul className="mt-2 space-y-2 text-sm">
@@ -146,7 +149,7 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
+          <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen, over all forecast series together. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
           <h3 className="mt-5 mb-1 text-sm font-semibold">Exact figures</h3>
           <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']} align={['left', 'right', 'right']}
             rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, m.mase?.toFixed(2) ?? '—', m.mae?.toFixed(2) ?? '—'])} />
@@ -158,6 +161,67 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
 }
 
 const horizons = (m: NonNullable<ForecastModel['metrics_by_horizon']>) => Object.entries(m).sort(([a], [b]) => Number(a) - Number(b))
+
+/** This series' own walk-forward check, one plain line per horizon, with a small meter against "same as last week". */
+function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
+  const sm = model.series_metrics ?? {}
+  const pooled = model.metrics_by_horizon ?? {}
+  const min = model.series_min_checks ?? 20
+  const hs = ['1', '2', '4']
+  return (
+    <>
+      <h3 className="mt-6 text-sm font-semibold">How reliable is this forecast?</h3>
+      <p className="mt-1 text-sm text-muted">Tested on {name}: the model forecast past weeks it had not seen, and each forecast was compared with simply repeating last week's price.</p>
+      <ul className="mt-3 space-y-3">
+        {hs.map((h) => {
+          const m = sm[h]
+          const served = m != null && m.mase < 1 && m.n >= min
+          const gain = m ? Math.round((1 - m.mase) * 100) : null
+          return (
+            <li key={h} className="text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-medium">{h} week{h === '1' ? '' : 's'} ahead</span>
+                <span className={`text-xs font-medium ${served ? 'text-fresh' : 'text-muted'}`}>{served ? 'Shown' : 'Not shown'}</span>
+              </div>
+              {m ? (
+                <>
+                  <p className="mt-0.5 text-muted">
+                    {served
+                      ? <>Error <span className="num font-medium text-text">{gain} % smaller</span> than last week's price</>
+                      : m.n < min ? <>Too few past forecasts to judge ({m.n}; needs {min})</>
+                        : <>Not better than last week's price here (error {Math.abs(gain ?? 0)} % larger)</>}
+                    <span> · {m.n} past weeks checked</span>
+                  </p>
+                  <ErrorMeter mase={m.mase} />
+                </>
+              ) : <p className="mt-0.5 text-muted">Not evaluated for this series.</p>}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-3 text-xs text-muted">Bar: the model's average error, where the grey line is "same as last week" (100). Shorter is better; only horizons left of the line are shown.</p>
+      <details className="mt-4 text-sm">
+        <summary className="cursor-pointer font-medium text-primary">Exact figures</summary>
+        <Table caption="Accuracy of this series and of all series" head={['Weeks', 'MASE here', 'Checks', 'All series']} align={['left', 'right', 'right', 'right']}
+          rows={hs.map((h) => [h, sm[h]?.mase.toFixed(2) ?? '—', sm[h]?.n ?? '—', pooled[h]?.mase?.toFixed(2) ?? '—'])} />
+        <p className="mt-2 text-xs text-muted">MASE = the model's average error divided by the error of repeating last week's price (below 1 is better). "All series" pools the {model.series_evaluated ?? ''} series the model was tested on. A horizon is shown only with MASE below 1 over at least {min} past forecasts.
+          {pooled['1']?.mae != null && <> Across all series the average error is {hs.map((h) => pooled[h]?.mae != null ? `${formatPrice(pooled[h]!.mae)} (${h} wk)` : null).filter(Boolean).join(', ')} per kg.</>}</p>
+      </details>
+    </>
+  )
+}
+
+function ErrorMeter({ mase }: { mase: number }) {
+  const scale = 1.5                                   // the meter spans 0 .. 150 % of the naive error
+  const w = Math.min(mase / scale, 1) * 100
+  const line = (1 / scale) * 100
+  return (
+    <div className="relative mt-1.5 h-2 rounded-full bg-sunken" aria-hidden>
+      <div className={`h-2 rounded-full ${mase < 1 ? 'bg-primary' : 'bg-primary-line'}`} style={{ width: `${w}%` }} />
+      <div className="absolute -top-1 h-4 w-px bg-muted" style={{ left: `${line}%` }} />
+    </div>
+  )
+}
 
 /** MASE in words: the model's error relative to repeating last week's price. */
 function versusNaive(mase: number): string {

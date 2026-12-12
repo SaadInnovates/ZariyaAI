@@ -309,3 +309,18 @@ describe('Market report (2026-12-12)', () => {
     expect(screen.getByText(/Not financial advice/)).toBeInTheDocument()
   })
 })
+
+describe('Per-series accuracy (2026-12-12)', () => {
+  it('the model card explains this series\' own check, per horizon, in words', async () => {
+    const fc = F.seriesForecast(true)
+    const model = { ...fc.forecast!.model!, series_metrics: { '1': { mase: 0.77, n: 205 }, '2': { mase: 0.9, n: 204 }, '4': { mase: 1.05, n: 202 } }, series_evaluated: 119, series_min_checks: 20 }
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...fc, forecast: { ...fc.forecast!, model } })))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    expect(await screen.findByText(/Tested on Tomato, Lahore/)).toBeInTheDocument()
+    expect(screen.getByText('23 % smaller')).toBeInTheDocument()
+    expect(screen.getByText(/Not better than last week's price here \(error 5 % larger\)/)).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'The forecasting model' })
+    expect(within(card).getAllByText('Shown')).toHaveLength(2)
+    expect(within(card).getByText('Not shown')).toBeInTheDocument()
+  })
+})

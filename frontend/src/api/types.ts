@@ -134,6 +134,10 @@ export interface ForecastModel {
   family: string | null
   trained_until: string | null
   metrics_by_horizon: Record<string, { mase?: number; mae?: number; rmse?: number; smape?: number }> | null
+  /** walk-forward check of THIS series (ADR-0015); absent for models without a per-series file */
+  series_metrics?: Record<string, { mase: number; n: number }> | null
+  series_evaluated?: number | null
+  series_min_checks?: number
 }
 
 export interface ForecastBlock {
