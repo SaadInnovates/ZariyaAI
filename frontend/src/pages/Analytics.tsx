@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useSeasonality, useTrends } from '../api/hooks'
+import { useInsights, useSeasonality, useTrends } from '../api/hooks'
+import { PriceContext, SameMonthYears, VolatilityPanel, YearMonthHeatmap } from '../components/insights'
 import { MultiLineChart, SeasonalityChart } from '../components/charts'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
@@ -16,12 +17,30 @@ export function Analytics() {
   const trends = useTrends(s, freq, weeksAgo(freq === 'W' ? 104 : 260))
   const monthly = useTrends(s, 'M', weeksAgo(260))   // same query as the "Monthly" view, so it is cached
   const season = useSeasonality(s)
+  const insights = useInsights(s)
   const periodName = freq === 'W' ? 'week' : 'month'
 
   return (
     <div>
-      <PageHeader title="Price analytics" intro="Trends with a moving average and year-on-year change, and the typical price pattern across the months of the year." />
+      <PageHeader title="Price analytics" intro="Today's price against its whole history, trends with a moving average, the typical pattern across the year, and how jumpy the price is." />
       <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
+
+      <section aria-labelledby="context-h" className="mb-5">
+        <h2 id="context-h" className="section-title mb-3">Today's price in context</h2>
+        {insights.isLoading && <Card><Loading lines={3} /></Card>}
+        {insights.isError && <ErrorState error={insights.error} onRetry={() => insights.refetch()} />}
+        {insights.data && (
+          <>
+            <PriceContext data={insights.data} />
+            <p className="mt-2 text-xs text-muted">
+              Latest AMIS price {formatPrice(insights.data.position.latest)} on {formatDate(insights.data.position.latest_date)} ({insights.data.freshness.status.replace('_', ' ')}).
+              History {formatDate(insights.data.history.first_date)} – {formatDate(insights.data.history.last_date)}, {insights.data.history.n_obs.toLocaleString('en-GB')} observed days;
+              record high {formatPrice(insights.data.history.all_time_high)} ({formatDate(insights.data.history.all_time_high_date)}), record low {formatPrice(insights.data.history.all_time_low)} ({formatDate(insights.data.history.all_time_low_date)}).
+              {insights.data.isolated_spikes_excluded > 0 && ` ${insights.data.isolated_spikes_excluded} likely data-entry spikes left out.`}
+            </p>
+          </>
+        )}
+      </section>
 
       <Card className="mb-5">
         <div className="mb-5"><Segmented size="sm" label="Trend frequency" value={freq} onChange={setFreq} options={[{ value: 'W', label: 'Weekly (2 years)' }, { value: 'M', label: 'Monthly (5 years)' }]} /></div>
@@ -65,6 +84,22 @@ export function Analytics() {
           ))}
         </Card>
       </div>
+
+      {insights.data && (
+        <>
+          <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <Card aria-labelledby="same-month-h">
+              <h2 id="same-month-h" className="section-title mb-3">
+                {insights.data.same_month.month ? `${MONTHS[insights.data.same_month.month - 1]} in every year` : 'This month in every year'}
+              </h2>
+              <SameMonthYears data={insights.data} />
+              <p className="mt-3 border-t border-border pt-3 text-xs text-muted">Average of observed days in that month; the dark bar is this year, month to date.</p>
+            </Card>
+            <Card><VolatilityPanel data={insights.data} /></Card>
+          </div>
+          <Card className="mt-5"><YearMonthHeatmap data={insights.data} /></Card>
+        </>
+      )}
     </div>
   )
 }

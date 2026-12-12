@@ -303,3 +303,38 @@ export interface AssistantStatus {
   prompt_version: string
   mode: 'llm' | 'template'
 }
+
+// ---------------------------------------------------------------- detailed analysis (insights, movers)
+
+export interface Insights extends SeriesLabel {
+  freshness: Freshness
+  history: { first_date: string; last_date: string; n_obs: number; all_time_low: number | null; all_time_low_date: string; all_time_high: number | null; all_time_high_date: string }
+  position: { years: number; latest_date: string | null; latest: number | null; percentile: number | null; window_from: string | null; n_obs: number; low: number | null; low_date: string | null; high: number | null; high_date: string | null; median: number | null }
+  same_month: { month: number | null; rank: number | null; n_years: number; vs_past_mean_pct: number | null; years: Array<{ year: number; mean: number | null; n_obs: number; to_date: boolean }> }
+  year_month: Array<{ year: number; month: number; mean: number | null; n_obs: number; index: number | null }>
+  volatility: {
+    by_year: Array<{ year: number; volatility_pct: number | null; n_moves: number }>
+    recent: { weeks: number; volatility_pct: number | null; n_moves: number; typical_pct: number | null; ratio: number | null }
+  }
+  isolated_spikes_excluded: number
+  method: Record<string, string>
+}
+
+export interface MoverRow {
+  commodity: string
+  name_en: string
+  name_ur: string
+  category: string
+  source: string
+  latest: { date: string; price: number | null }
+  change_pct: Record<'7d' | '30d' | '365d', number | null>
+  week52: { low: number | null; high: number | null; n_obs: number; position: number | null }
+  freshness: { status: FreshnessStatus; age_days: number | null }
+}
+
+export interface Movers {
+  market: string
+  price_type: 'wholesale' | 'retail'
+  rows: MoverRow[]
+  note: string
+}

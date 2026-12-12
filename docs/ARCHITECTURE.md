@@ -137,6 +137,8 @@ such series) with `{"detail": "..."}`. Prices are PKR/kg (`unit` field), rounded
 | `GET /analytics/trends/?…&freq=W\|M&ma=4` | ✅ S3 | Per period: price, `n_obs`, % change vs previous period, moving average, year-over-year % |
 | `GET /analytics/seasonality/?…` | ✅ S3 | Monthly seasonal index (100 = yearly average), full years only, with `n_years` |
 | `GET /analytics/compare/?commodity=&markets=a,b` or `?market=&commodities=a,b` | ✅ S3 | 2–6 series of one price type and unit on one date axis + latest/freshness of each |
+| `GET /analytics/insights/?commodity=&market=` | ✅ 2026-12-12 | One series in its history (old + live): percentile of the latest price in 5 years, this month in every year, year x month table (index vs that year's mean), weekly volatility per year and last 52 weeks vs usual; spikes excluded |
+| `GET /analytics/movers/?market=` | ✅ 2026-12-12 | Every active commodity at one market: latest price, change over 7 / 30 / 365 days, position in the 52-week range, freshness |
 | `GET /health/data/` | ✅ S3 | Freshness per source and per series |
 | `GET /forecasts/?commodity=&market=` | ✅ S5 | Stored forecast (points h = 1/2/4, model, `based_on_last_observation_date`, warnings incl. `stale_forecast`) + 26 weeks of weekly actuals; `status` = served / unavailable (gate reason) / failed / no_forecast |
 | `GET /forecasts/overview/` | ✅ S5 | Status of all 21 in-scope series, production model, last forecast run |

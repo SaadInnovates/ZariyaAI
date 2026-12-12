@@ -16,6 +16,10 @@ export const handlers = [
   http.get(api('/ingestion/runs/'), () => HttpResponse.json({ runs: [] })),
   http.get(api('/assistant/status/'), () => HttpResponse.json(F.assistantStatus(false))),
   http.post(api('/assistant/query/'), () => HttpResponse.json(F.assistantAnswer)),
+  http.get(api('/analytics/movers/'), () => HttpResponse.json(F.movers)),
+  http.get(api('/analytics/insights/'), () => HttpResponse.json(F.insights)),
+  http.get(api('/analytics/trends/'), () => HttpResponse.json({ commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale', freq: 'W', moving_average_periods: 4, points: [] })),
+  http.get(api('/analytics/seasonality/'), () => HttpResponse.json({ commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale', method: '', months: [], note: 'fewer than 3 full years' })),
   http.get(api('/weather/summary/'), () => HttpResponse.json({ city: 'lahore', source: 'open_meteo', credit: 'Weather data by Open-Meteo.com (CC BY 4.0)', latest_date: null, daily: [], weekly: [], note: 'no weather data for this city yet' })),
 ]
 

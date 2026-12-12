@@ -19,10 +19,12 @@ from datetime import date
 
 import pandas as pd
 
+from apps.catalog.models import Market
 from apps.prices.models import PriceObservation, QualityStatus
 from apps.sources.freshness import compute_freshness
 from apps.sources.freshness_service import consecutive_failed_runs
 from apps.sources.models import DataSource
+from zariya_common.analytics import insights as I
 from zariya_common.analytics import series as A
 from zariya_common.utilities.timeutils import today_pkt
 
@@ -220,3 +222,90 @@ def compare(keys: list[SeriesKey], freq: str = "W", date_from: date | None = Non
     period = "period_end" if freq == "W" else "period_start"
     return {"freq": freq, "series": members,
             "points": [{period: d.date(), **{c: _num(row[c]) for c in table.columns}} for d, row in table.iterrows()]}
+
+
+# ---------------------------------------------------------------- detailed analysis (price in context, movers)
+
+def insights(key: SeriesKey, today: date | None = None, years: int = 5) -> dict:
+    """One series in its historical context: percentile of today's price, this month in other years, the
+    year x month table and volatility. Computed on the whole history (old + live), isolated spikes left out."""
+    data = load_series(key)
+    s = data.series
+    if s.empty:
+        raise AnalyticsError(f"no usable prices for {key.commodity} @ {key.market}", status=404)
+    pos = I.price_position(s, years)
+    month = I.same_month_history(s)
+    table = I.year_month_table(s)
+    vol = I.volatility_by_year(s)
+    rv = I.recent_volatility(s)
+    return {
+        **key.label(), "source": data.source, "unit": data.unit,
+        "freshness": _freshness(data.source, data.rows.price_date.iloc[-1].date(), today),
+        "history": {"first_date": s.index[0].date(), "last_date": s.index[-1].date(), "n_obs": int(len(s)),
+                    "all_time_low": _num(s.min()), "all_time_low_date": s.idxmin().date(),
+                    "all_time_high": _num(s.max()), "all_time_high_date": s.idxmax().date()},
+        "position": {**{k: (_num(v, 1) if k == "percentile" else _num(v) if isinstance(v, float) else v)
+                        for k, v in pos.items()}},
+        "same_month": {"month": month["month"], "rank": month["rank"], "n_years": month["n_years"],
+                       "vs_past_mean_pct": _num(month["vs_past_mean_pct"], 1),
+                       "years": [{**y, "mean": _num(y["mean"])} for y in month["years"]]},
+        "year_month": [{"year": int(r["year"]), "month": int(r["month"]), "mean": _num(r["mean"]),
+                        "n_obs": int(r["n_obs"]), "index": _num(r["index"], 1)} for r in table.to_dict("records")],
+        "volatility": {"by_year": [{"year": int(r.year), "volatility_pct": _num(r.volatility_pct, 1),
+                                    "n_moves": int(r.n_moves)} for r in vol.itertuples()],
+                       "recent": {k: (_num(v, 2) if isinstance(v, float) else v) for k, v in rv.items()}},
+        "isolated_spikes_excluded": int(data.rows.isolated_spike.sum()),
+        "method": {"position": f"share of observed prices in the last {years} years at or below the latest price",
+                   "year_month": "monthly mean of observed days; index = month mean / mean of that year's observed months x 100",
+                   "volatility": "standard deviation of week-to-week changes of the weekly (W-WED) mean, consecutive "
+                                 f"observed weeks only; a year needs {I.MIN_WEEKLY_MOVES} moves"},
+    }
+
+
+MOVER_FIELDS = ["commodity__code", "commodity__name_en", "commodity__name_ur", "commodity__category", "source__code",
+                "price_date", "min_price_std", "max_price_std", "avg_price_std", "fqp_price_std"]
+
+
+def movers(market: str, price_type: str = "wholesale", today: date | None = None) -> dict:
+    """Every active commodity at one market: latest price, change over 7 / 30 / 365 days and position in its
+    52-week range. One query for the market; spikes are detected per series exactly as in `load_series` (the
+    rule only looks at direct neighbours, so the 30-day padding before the window is enough)."""
+    if not Market.objects.filter(code=market).exists():
+        raise AnalyticsError(f"unknown market {market}", status=404)
+    since = (pd.Timestamp(today or today_pkt()) - pd.Timedelta(days=365 + 3 + 30)).date()
+    qs = (PriceObservation.objects.filter(market__code=market, price_type=price_type, price_date__gte=since,
+                                          commodity__is_active=True)
+          .exclude(quality_status=QualityStatus.INVALID).order_by("price_date"))
+    df = pd.DataFrame.from_records(qs.values(*MOVER_FIELDS), columns=MOVER_FIELDS)
+    rows, fresh_cache = [], {}
+    if not df.empty:
+        for c in PRICE_COLS:
+            df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
+        df["price_date"] = pd.to_datetime(df["price_date"])
+        df["price"] = A.representative_price(df)
+        for (code, src), g in df.groupby(["commodity__code", "source__code"], sort=False):
+            full = A.to_series(g, price_col="price")
+            s = full[~A.isolated_spikes(full)]
+            if s.empty:
+                continue
+            last = s.index[-1]
+            year = s[s.index > last - pd.Timedelta(weeks=52)]
+            ch = {f"{d}d": _num(A.change_over(s, d)["pct_change"], 1) for d in (7, 30, 365)}
+            if src not in fresh_cache:
+                fresh_cache[src] = DataSource.objects.get(code=src)
+            srow = fresh_cache[src]
+            f = compute_freshness(latest_observation_date=last.date(), today=today or today_pkt(),
+                                  delayed_after_days=srow.delayed_after_days, stale_after_days=srow.stale_after_days)
+            first = g.iloc[0]
+            rows.append({"commodity": code, "name_en": first["commodity__name_en"], "name_ur": first["commodity__name_ur"],
+                         "category": first["commodity__category"], "source": src,
+                         "latest": {"date": last.date(), "price": _num(s.iloc[-1])},
+                         "change_pct": ch,
+                         "week52": {"low": _num(year.min()), "high": _num(year.max()), "n_obs": int(len(year)),
+                                    "position": _num(I.range_position(float(year.min()), float(year.max()),
+                                                                      float(s.iloc[-1])), 1)},
+                         "freshness": {"status": f.status, "age_days": f.age_days}})
+    rows.sort(key=lambda r: r["name_en"])
+    return {"market": market, "price_type": price_type, "rows": rows,
+            "note": "change = latest observed price vs the observation nearest to 7 / 30 / 365 days before it (null if "
+                    "none within 3 days); isolated spikes excluded; position: 0 = 52-week low, 100 = 52-week high"}

@@ -153,3 +153,43 @@ def test_catalog_and_health(client, data):
     health = client.get("/api/v1/health/data/").json()
     assert {s["source"] for s in health["sources"]} >= {"amis"}
     assert any(r["commodity"] == "tomato" for r in health["series"])
+
+
+# ------------------------------------------------------------------ detailed analysis (insights, movers)
+
+def test_insights_match_the_shared_functions(client, data):
+    from zariya_common.analytics import insights as I
+    r = client.get("/api/v1/analytics/insights/", {"commodity": "tomato", "market": "lahore_amis"})
+    assert r.status_code == 200
+    body = r.json()
+    s = expected_series(data)
+    pos = I.price_position(s, 5)
+    assert body["position"]["percentile"] == pytest.approx(round(pos["percentile"], 1))
+    assert body["history"]["all_time_high"] == pytest.approx(round(s.max(), 2))   # the x4 spike is not the high
+    assert body["isolated_spikes_excluded"] == 1
+    assert body["same_month"]["month"] == 11 and body["same_month"]["n_years"] == 4
+    cells = {(c["year"], c["month"]): c for c in body["year_month"]}
+    assert cells[(2024, 6)]["mean"] == pytest.approx(round(s["2024-06"].mean(), 2))
+    vol = {v["year"]: v for v in body["volatility"]["by_year"]}
+    assert vol[2024]["n_moves"] == 52 and vol[2024]["volatility_pct"] is not None
+
+
+def test_insights_unknown_series_is_404(client, data):
+    assert client.get("/api/v1/analytics/insights/", {"commodity": "tomato", "market": "faisalabad_amis"}).status_code == 404
+
+
+def test_movers_lists_every_commodity_at_the_market(client, data, monkeypatch):
+    monkeypatch.setattr("apps.analytics.services.today_pkt", lambda: TODAY)
+    body = client.get("/api/v1/analytics/movers/", {"market": "lahore_amis"}).json()
+    rows = {r["commodity"]: r for r in body["rows"]}
+    assert set(rows) == {"tomato", "onion"}
+    s = expected_series(data)
+    t = rows["tomato"]
+    assert t["latest"] == {"date": "2026-11-30", "price": pytest.approx(round(s.iloc[-1], 2))}
+    for d in (7, 30, 365):
+        assert t["change_pct"][f"{d}d"] == pytest.approx(round(A.change_over(s, d)["pct_change"], 1))
+    year = s[s.index > s.index[-1] - pd.Timedelta(weeks=52)]
+    assert t["week52"]["high"] == pytest.approx(round(year.max(), 2))     # spike excluded
+    assert rows["onion"]["latest"]["price"] == 55.0                        # invalid 999 never used
+    assert rows["onion"]["change_pct"]["7d"] is None
+    assert client.get("/api/v1/analytics/movers/", {"market": "nowhere"}).status_code == 404

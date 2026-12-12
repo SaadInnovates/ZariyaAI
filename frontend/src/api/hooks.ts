@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiGet, apiPost } from './client'
 import type {
   AssistantAnswer, AssistantStatus, CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, ForecastOverview, Health, History,
-  IngestionRunRow, Market, ModelRow, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
+  IngestionRunRow, Insights, Market, ModelRow, Movers, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
 } from './types'
 
 // Catalog changes rarely: cache for 10 minutes. Prices update twice a day: 5 minutes is plenty.
@@ -41,6 +41,12 @@ export const useTrends = (s: SeriesSel, freq: 'W' | 'M', from?: string) =>
 
 export const useSeasonality = (s: SeriesSel) =>
   useQuery({ queryKey: ['seasonality', s], queryFn: () => apiGet<Seasonality>('/analytics/seasonality/', { ...s }), enabled: ready(s), staleTime: DATA })
+
+export const useInsights = (s: SeriesSel) =>
+  useQuery({ queryKey: ['insights', s], queryFn: () => apiGet<Insights>('/analytics/insights/', { ...s }), enabled: ready(s), staleTime: DATA })
+
+export const useMovers = (market: string) =>
+  useQuery({ queryKey: ['movers', market], queryFn: () => apiGet<Movers>('/analytics/movers/', { market }), staleTime: DATA })
 
 export const useCompare = (params: Record<string, string | undefined>, enabled: boolean) =>
   useQuery({ queryKey: ['compare', params], queryFn: () => apiGet<Compare>('/analytics/compare/', params), enabled, staleTime: DATA })

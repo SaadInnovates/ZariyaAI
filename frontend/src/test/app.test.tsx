@@ -273,3 +273,26 @@ describe('Segmented control', () => {
     expect(screen.getByRole('radio', { name: 'Faisalabad' })).toHaveFocus()
   })
 })
+
+describe('Detailed analysis (2026-12-12)', () => {
+  it('movers ranks rises and falls, and never counts a stale series as a move', async () => {
+    renderApp('/movers?city=lahore')
+    const rises = await screen.findByRole('region', { name: /Biggest rises, past week/ })
+    expect(within(rises).getByText('Tomato')).toBeInTheDocument()
+    expect(within(rises).queryByText('Wheat')).not.toBeInTheDocument()           // stale: +30 % ignored
+    const falls = screen.getByRole('region', { name: /Biggest falls, past week/ })
+    expect(within(falls).getByText('Onion')).toBeInTheDocument()
+    const all = screen.getByRole('region', { name: /All commodities/ })
+    expect(within(all).getByText('Wheat')).toBeInTheDocument()                    // still listed, with its freshness
+    expect(within(all).getByText(/Stale/i)).toBeInTheDocument()
+  })
+
+  it('analytics puts today\'s price in its historical context', async () => {
+    renderApp('/analytics?commodity=tomato&city=lahore')
+    expect(await screen.findByText('Higher than 72 %')).toBeInTheDocument()
+    expect(screen.getByText('2nd dearest of 3 years')).toBeInTheDocument()
+    expect(screen.getByText('Bigger swings than usual')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Dec in every year' })).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Average price by year and month' })).toBeInTheDocument()
+  })
+})

@@ -97,6 +97,25 @@ export function SeasonalityChart({ months, label }: { months: Array<{ month: num
   )
 }
 
+/** Week-to-week price swings per year; the last 52 weeks drawn darker. Years with too few weeks are left out. */
+export function VolatilityChart({ years, label }: { years: Array<{ year: number; volatility_pct: number | null }>; label: string }) {
+  const data = years.filter((y) => y.volatility_pct != null).map((y) => ({ x: String(y.year), v: y.volatility_pct }))
+  const last = data.length ? data[data.length - 1].x : ''
+  return (
+    <ChartBox label={label} height={220}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={C.grid} vertical={false} />
+        <XAxis dataKey="x" minTickGap={8} {...axis} />
+        <YAxis width={40} tickFormatter={(v: number) => `${Math.round(v)}%`} {...axis} />
+        <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} formatter={(v) => [`${Number(v).toFixed(1)} %`, 'Typical weekly move']} />
+        <Bar dataKey="v" radius={2} isAnimationActive={false}>
+          {data.map((d) => <Cell key={d.x} fill={d.x === last ? C.primaryDeep : C.below} />)}
+        </Bar>
+      </BarChart>
+    </ChartBox>
+  )
+}
+
 type SeriesDef = { key: string; name: string; color?: string; width?: number }
 
 /** Several series on one weekly/monthly axis. Every line is solid: a dashed line means "forecast" everywhere in Zariya. */

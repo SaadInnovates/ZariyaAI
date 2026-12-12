@@ -21,6 +21,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/dashboard', element: <Dashboard /> },
       { path: '/explorer', lazy: lazy(() => import('../pages/Explorer'), 'Explorer') },
+      { path: '/movers', lazy: lazy(() => import('../pages/Movers'), 'Movers') },
       { path: '/analytics', lazy: lazy(() => import('../pages/Analytics'), 'Analytics') },
       { path: '/compare', lazy: lazy(() => import('../pages/Compare'), 'Compare') },
       { path: '/forecasting', lazy: lazy(() => import('../pages/Forecasting'), 'Forecasting') },

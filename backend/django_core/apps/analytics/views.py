@@ -93,6 +93,21 @@ class SeasonalityView(AnalyticsView):
         return Response(S.seasonality(_params(SeriesParams, request).key()))
 
 
+class InsightsView(AnalyticsView):
+    def get(self, request):
+        return Response(S.insights(_params(SeriesParams, request).key()))
+
+
+class MoversView(AnalyticsView):
+    def get(self, request):
+        class P(serializers.Serializer):
+            market = serializers.SlugField()
+            price_type = serializers.ChoiceField(choices=["wholesale", "retail"], default="wholesale")
+
+        d = _params(P, request).validated_data
+        return Response(S.movers(d["market"], d["price_type"]))
+
+
 class CompareParams(serializers.Serializer):
     """Either one commodity across several markets, or one market across several commodities."""
     commodity = serializers.SlugField(required=False)

@@ -108,3 +108,28 @@ export const assistantAnswerUrdu = {
   ...assistantAnswer, language: 'ur', facts: [], tools_used: [],
   text: 'لاہور میں ٹماٹر کی تازہ ترین قیمت 105.50 روپے فی کلو ہے۔',
 }
+
+export const movers = {
+  market: 'lahore_amis', price_type: 'wholesale' as const, note: '',
+  rows: [
+    { commodity: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', category: 'vegetable', source: 'amis', latest: { date: '2026-12-02', price: 105.5 },
+      change_pct: { '7d': 12.4, '30d': -3.1, '365d': 20.0 }, week52: { low: 60, high: 180, n_obs: 300, position: 38.0 }, freshness: { status: 'fresh' as const, age_days: 1 } },
+    { commodity: 'onion', name_en: 'Onion', name_ur: 'پیاز', category: 'vegetable', source: 'amis', latest: { date: '2026-12-02', price: 80.0 },
+      change_pct: { '7d': -6.5, '30d': 2.0, '365d': null }, week52: { low: 50, high: 120, n_obs: 300, position: 43.0 }, freshness: { status: 'fresh' as const, age_days: 1 } },
+    { commodity: 'wheat', name_en: 'Wheat', name_ur: 'گندم', category: 'grain', source: 'amis', latest: { date: '2026-08-02', price: 90.0 },
+      change_pct: { '7d': 30.0, '30d': null, '365d': null }, week52: { low: 80, high: 95, n_obs: 100, position: 66.0 }, freshness: { status: 'stale' as const, age_days: 132 } },
+  ],
+}
+
+export const insights = {
+  commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale' as const, source: 'amis', unit: 'pkr_per_kg',
+  freshness: { status: 'fresh' as const, age_days: 1, latest_observation_date: '2026-12-02', source: 'amis' },
+  history: { first_date: '2008-01-02', last_date: '2026-12-02', n_obs: 4000, all_time_low: 8, all_time_low_date: '2009-03-04', all_time_high: 400, all_time_high_date: '2023-09-10' },
+  position: { years: 5, latest_date: '2026-12-02', latest: 105.5, percentile: 72.4, window_from: '2021-12-03', n_obs: 1700, low: 30, low_date: '2022-04-01', high: 400, high_date: '2023-09-10', median: 90 },
+  same_month: { month: 12, rank: 2, n_years: 3, vs_past_mean_pct: 8.2, years: [
+    { year: 2024, mean: 90, n_obs: 26, to_date: false }, { year: 2025, mean: 110, n_obs: 26, to_date: false }, { year: 2026, mean: 105.5, n_obs: 2, to_date: true }] },
+  year_month: [{ year: 2025, month: 12, mean: 110, n_obs: 26, index: 130.5 }, { year: 2026, month: 1, mean: 70, n_obs: 26, index: 80.1 }],
+  volatility: { by_year: [{ year: 2025, volatility_pct: 9.5, n_moves: 52 }, { year: 2026, volatility_pct: 14.2, n_moves: 48 }],
+    recent: { weeks: 52, volatility_pct: 14.2, n_moves: 52, typical_pct: 9.0, ratio: 1.58 } },
+  isolated_spikes_excluded: 1, method: {},
+}

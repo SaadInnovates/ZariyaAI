@@ -37,3 +37,5 @@ export const IconChart = (p: P) => <Icon {...p}><path d="M3 16.5h14" /><path d="
 export const IconSend = (p: P) => <Icon {...p}><path d="M10 16V4.5M5 9l5-5 5 5" /></Icon>
 export const IconRetry = (p: P) => <Icon {...p}><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" /><path d="M15.5 3.5v3h-3" /></Icon>
 export const IconInfo = (p: P) => <Icon {...p}><circle cx="10" cy="10" r="7" /><path d="M10 9v4.5M10 6.6v.1" /></Icon>
+/** Movers: one arrow up, one down. */
+export const IconMovers = (p: P) => <Icon {...p}><path d="M6 15.5v-11M3 7.5l3-3 3 3" /><path d="M14 4.5v11M11 12.5l3 3 3-3" /></Icon>
