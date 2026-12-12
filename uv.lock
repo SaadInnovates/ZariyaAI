@@ -3196,6 +3196,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "requests" },
+    { name = "statsmodels" },
 ]
 
 [package.dev-dependencies]
@@ -3251,6 +3252,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "requests", specifier = ">=2.34.2" },
+    { name = "statsmodels", specifier = ">=0.14" },
 ]
 
 [package.metadata.requires-dev]

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiGet, apiPost } from './client'
 import type {
-  AssistantAnswer, AssistantStatus, CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, ForecastOverview, Health, History,
+  AssistantAnswer, AssistantStatus, CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, Decomposition, ForecastOverview, Health, History,
   IngestionRunRow, Insights, Market, MarketReport, ModelRow, Movers, SeriesReport, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
 } from './types'
 
@@ -49,6 +49,9 @@ export const useMovers = (market: string) =>
   useQuery({ queryKey: ['movers', market], queryFn: () => apiGet<Movers>('/analytics/movers/', { market }), staleTime: DATA })
 
 // The market report reads 18 years of prices for every commodity: the server caches it; keep it for 30 minutes here.
+export const useDecomposition = (s: SeriesSel) =>
+  useQuery({ queryKey: ['decomposition', s], queryFn: () => apiGet<Decomposition>('/analytics/decomposition/', { ...s }), enabled: ready(s), staleTime: DATA })
+
 export const useMarketReport = (market: string) =>
   useQuery({ queryKey: ['report-market', market], queryFn: () => apiGet<MarketReport>('/analytics/report/market/', { market }), staleTime: 30 * 60_000 })
 

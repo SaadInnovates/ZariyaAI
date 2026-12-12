@@ -158,3 +158,15 @@ export const seriesReport = {
   min_max_spread: { points: [{ month: '2026-11-01', spread_pct: 8.1 }], median_pct: 7.5 },
   method: {},
 }
+
+export const decomposition = {
+  commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale' as const, source: 'amis', unit: 'pkr_per_kg',
+  freshness: { status: 'fresh' as const, age_days: 1, latest_observation_date: '2026-12-02', source: 'amis' },
+  ok: true, note: null, weeks: 260, bridged_weeks: 2, from: '2021-12-08', to: '2026-12-02',
+  trend_strength: 0.71, seasonal_strength: 0.64, seasonal_range: 82.4,
+  points: [
+    { week_end: '2026-11-25', price: 90, trend: 95, seasonal: -8, remainder: 3, bridged: false },
+    { week_end: '2026-12-02', price: null, trend: 96, seasonal: -6, remainder: 0, bridged: true },
+  ],
+  method: '',
+}

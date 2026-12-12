@@ -491,3 +491,22 @@ def series_report(key: SeriesKey, today: date | None = None) -> dict:
             "min_max_spread": "(AMIS max - min) / FQP per day, monthly mean, last 5 years",
         },
     }
+
+
+def decomposition(key: SeriesKey, today: date | None = None) -> dict:
+    """STL split of the weekly price into trend, seasonal pattern and the rest (statsmodels; see insights.stl_decompose)."""
+    data = load_series(key)
+    out = I.stl_decompose(data.series)
+    return {
+        **key.label(), "source": data.source, "unit": data.unit,
+        "freshness": _freshness(data.source, data.rows.price_date.iloc[-1].date(), today),
+        "ok": out["ok"], "note": out["note"], "weeks": out["weeks"], "bridged_weeks": out["bridged_weeks"],
+        "from": out["from"], "to": out["to"],
+        "trend_strength": _num(out["trend_strength"], 3), "seasonal_strength": _num(out["seasonal_strength"], 3),
+        "seasonal_range": _num(out["seasonal_range"]),
+        "points": [{**p, "price": _num(p["price"]), "trend": _num(p["trend"]), "seasonal": _num(p["seasonal"]),
+                    "remainder": _num(p["remainder"])} for p in out["points"]],
+        "method": f"STL (statsmodels, robust, period {I.STL_PERIOD} weeks, seasonal_deg 0) of the weekly (W-WED) mean over the last "
+                  f"{I.STL_YEARS} years; gaps of up to {I.STL_MAX_BRIDGE_WEEKS} weeks bridged by a straight line for the "
+                  "calculation only (never shown as prices); a longer gap ends the window; isolated spikes excluded",
+    }

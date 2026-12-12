@@ -3,7 +3,7 @@ import {
 } from 'recharts'
 import type { ForecastBlock } from '../api/types'
 import { axis, C, legend, tip } from '../lib/chartTheme'
-import { formatDate, formatPrice, formatShortDate } from '../lib/format'
+import { formatDate, formatMonth, formatPrice, formatShortDate } from '../lib/format'
 
 const priceTick = (v: number) => `${Math.round(v)}`
 
@@ -114,12 +114,12 @@ export function VolatilityChart({ years, label }: { years: Array<{ year: number;
 type SeriesDef = { key: string; name: string; color?: string; width?: number }
 
 /** Several series on one weekly/monthly axis. Every line is solid: a dashed line means "forecast" everywhere in Zariya. */
-export function MultiLineChart({ data, series, label }: { data: Pt[]; series: SeriesDef[]; label: string }) {
+export function MultiLineChart({ data, series, label, longRange = false }: { data: Pt[]; series: SeriesDef[]; label: string; longRange?: boolean }) {
   return (
     <ChartBox label={label} height={300}>
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.grid} vertical={false} />
-        <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
+        <XAxis dataKey="x" tickFormatter={longRange ? formatMonth : formatShortDate} minTickGap={longRange ? 40 : 28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} {...axis} />
         <Tooltip {...tip} formatter={(v, n) => [formatPrice(Number(v)), series.find((s) => s.key === n)?.name ?? String(n)]} labelFormatter={(l) => formatDate(String(l))} />
         <Legend {...legend} verticalAlign="top" align="right" height={28} formatter={(v) => series.find((s) => s.key === v)?.name ?? v} />

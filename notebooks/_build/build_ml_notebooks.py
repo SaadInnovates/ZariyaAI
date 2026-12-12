@@ -13,6 +13,7 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     04c_timesfm_zero_shot               pretrained TimesFM 2.5, zero-shot
     04e_timesfm3_benchmark              pretrained TimesFM 3.0, zero-shot - BENCHMARK ONLY (non-commercial weights)
     04f_tirex2_zero_shot                pretrained TiRex-2 (NX-AI), zero-shot
+    04g_chronos2_lora_v2                Chronos-2 + LoRA v2: all series from 2015, yearly adapters, validation-picked
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -135,7 +136,7 @@ NB["00_run_all_on_colab"] = [
 
 {colab_badge("00_run_all_on_colab")}
 
-Runs notebooks **01 → 04, 04b, 04c, 04d, 04e, 04f → 05** one after another on the newest dataset snapshot. After each notebook its results and
+Runs notebooks **01 → 04, 04b–04g → 05** one after another on the newest dataset snapshot. After each notebook its results and
 its executed copy (all cell outputs) go to the private bucket (`exports/ml_runs/<snapshot>/`), so they can be
 reviewed without downloading anything by hand. Stops at the first notebook that fails.
 
@@ -166,7 +167,7 @@ FORCE = False     # True = run every notebook again, even those already finished
 
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
          "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04e_timesfm3_benchmark",
-         "04f_tirex2_zero_shot", "05_model_comparison_and_selection"]
+         "04f_tirex2_zero_shot", "04g_chronos2_lora_v2", "05_model_comparison_and_selection"]
 from zariya_common.config.settings import get_settings
 RESULTS = get_settings().artifacts_dir / "ml" / snap_dir.name
 status, ran = {}, False
@@ -628,7 +629,7 @@ print("LoRA:", FT.LORA); print("training:", FT.QUICK_TRAINING if QUICK else FT.T
     ("code", '''
 frame = build_frame(wide, wweather=wweather)
 preds, quantiles, losses, info = {}, [], [], {}
-variants = list(FT.VARIANTS)
+variants = ["chronos2_lora", "chronos2_lora_wx"]          # 04d's own variants (v2 lives in notebook 04g)
 for name in variants:
     weather = FT.VARIANTS[name]["weather"]
     if weather and wweather is None:
@@ -693,6 +694,128 @@ coverage
 }''')),
 ]
 
+# ================================================================================================ 04g
+NB["04g_chronos2_lora_v2"] = [
+    ("md", header("04g — Chronos-2 fine-tuned with LoRA, version 2 (yearly adapters)", "04g_chronos2_lora_v2",
+                  "A second, better-planned LoRA fine-tune of Chronos-2 (04d did not beat zero-shot). Changes, each "
+                  "from a lesson of 04d: (1) trained on **every in-scope series** (122, not 20) and only on prices "
+                  "**from 2015** (daily AMIS era); (2) **one adapter per year**: the folds of 2023 are scored with an "
+                  "adapter trained up to the first week of 2023, the folds of 2024 with one trained up to 2024, and so "
+                  "on - still leak-free, but each year's forecasts come from a model that has seen the latest price "
+                  "levels; (3) the loss targets the **served horizons** (8 steps = up to 4 weeks ahead + an anchor up to "
+                  "4 weeks old); (4) the last 8 weeks before each cutoff are held out and the **best checkpoint on "
+                  "them** is kept (04d over-fitted). Scored on the same pairs as Chronos-3 small (production) and "
+                  "zero-shot Chronos-2 from notebook 04b; an average of v2 and Chronos-3 small is shown as a "
+                  "diagnostic only (not a candidate)",
+                  "dataset snapshot; pretrained `amazon/chronos-2` (Apache-2.0, pinned revision); notebook 04b's "
+                  "predictions for the same snapshot (downloaded from the bucket) for the comparison",
+                  "`artifacts/ml/<snapshot>/04g_chronos2_lora_v2/`: `predictions.parquet` (median, the candidate for "
+                  "05), `quantiles.parquet`, `metrics.csv`, `interval_coverage.csv`, `training_loss.csv`, "
+                  "`lora_adapters/<year>/` (evaluation adapters, not the served model)",
+                  "**T4 GPU required**: about 2 hours (4 yearly fine-tunes of 800 steps + walk-forward); A100: "
+                  "under 1 hour; QUICK: a few minutes. CPU: not practical")),
+    ("code", SETUP),
+    ("code", FOUNDATION_SETUP),
+    ("code", common_start("04g_chronos2_lora_v2", ', "torch", "transformers", "chronos-forecasting", "peft"')),
+    ("md", "## 1. Plan: one adapter per year\nEach adapter sees prices from 2015 up to its cutoff only (the last 8 "
+           "weeks of that are its validation block) and scores only the folds that start on or after its cutoff."),
+    ("code", """
+import gc
+import torch
+from pipelines.forecasting.models import finetune as FT
+from pipelines.forecasting.models import foundation as F
+from pipelines.forecasting.models.arima import attach
+
+NAME = "chronos2_lora_v2"
+FT.require_peft()                       # without peft the library would silently do FULL fine-tuning
+device = "cuda" if torch.cuda.is_available() else "cpu"
+if device == "cpu" and not QUICK:
+    print("WARNING: no GPU - Runtime -> Change runtime type -> T4 GPU (CPU would take many hours)")
+revision = F.resolve_revision(F.MODELS[FT.BASE]["repo"])
+CUTS = FT.yearly_cutoffs(folds)
+spec = FT.VARIANTS[NAME]
+plan = pd.DataFrame([{"adapter": c.year, "trained_on_prices": f"{spec['train_from']} -> {(c - pd.Timedelta(weeks=spec['validation_weeks'])).date()}",
+                      "validation_weeks_up_to": str(c.date()), "folds_scored": len(FT.folds_of(folds, CUTS, k))}
+                     for k, c in enumerate(CUTS)])
+print("device:", device, "| base:", F.MODELS[FT.BASE]["repo"], "revision", (revision or "unknown")[:10])
+print("LoRA:", FT.LORA, "| training:", FT.training_settings(NAME, QUICK), "| prediction length:", FT.prediction_length(NAME))
+plan
+"""),
+    ("md", "## 2. Fine-tune each year's adapter and forecast its folds"),
+    ("code", """
+frame = build_frame(wide, wweather=wweather)
+parts, losses, info = [], [], {}
+for k, cut in enumerate(CUTS):
+    mine = FT.folds_of(folds, CUTS, k)
+    t0 = time.time()
+    res = FT.finetune(NAME, wide, cut, None, revision=revision, device=device, quick=QUICK, work_dir=OUTDIR / "_trainer")
+    FT.save(res, OUTDIR / "lora_adapters" / str(cut.year), NAME, revision)
+    predict = FT.make_predict(res.pipeline)
+    long = FT.walk_forward_finetuned(predict, wide, mine, False, None)
+    parts.append(long)
+    losses += [{"adapter": cut.year, **l} for l in res.losses]
+    info[str(cut.year)] = {"cutoff": str(cut.date()), "series_trained": len(res.series), "validation": res.validation,
+                           "fine_tune_seconds": res.seconds, "total_seconds": round(time.time() - t0),
+                           "folds": len(mine), "forecasts": len(long)}
+    print(f"adapter {cut.year}: {info[str(cut.year)]}")
+    del res, predict; gc.collect()
+    if device == "cuda":
+        torch.cuda.empty_cache()
+import shutil; shutil.rmtree(OUTDIR / "_trainer", ignore_errors=True)
+
+long = pd.concat(parts, ignore_index=True)
+preds = {NAME: attach(frame, long.rename(columns={"q50": NAME}), NAME)}
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet")        # the candidate for notebook 05
+qtab = long.assign(model=NAME)
+loss_tab = pd.DataFrame(losses); loss_tab.to_csv(OUTDIR / "training_loss.csv", index=False)
+if "eval_loss" in loss_tab:
+    fig, ax = plt.subplots(1, 2, figsize=(10, 3))
+    loss_tab.dropna(subset=["loss"]).pivot_table(index="step", columns="adapter", values="loss").plot(ax=ax[0], title="training loss")
+    loss_tab.dropna(subset=["eval_loss"]).pivot_table(index="step", columns="adapter", values="eval_loss").plot(ax=ax[1], title="validation loss (best step is kept)")
+    plt.tight_layout(); plt.show()
+"""),
+    ("md", "## 3. Same pairs as Chronos-3 small (production) and zero-shot Chronos-2\nMASE < 1 = better than "
+           "naive. v2 is worth promoting only if it is below **chronos3_small**; notebook 05 decides."),
+    ("code", """
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+ref = {}
+tag04b = colab.results_tag("04b_chronos_zero_shot", QUICK)
+p04b = settings.artifacts_dir / "ml" / snap.id / tag04b / "predictions.parquet"
+if not p04b.exists():
+    try:
+        colab.download_results(snap.id, tag04b)
+    except Exception as e:
+        print("04b not run for this snapshot:", type(e).__name__)
+if p04b.exists():
+    got = X.align(frame, pd.read_parquet(p04b))
+    ref = {k: v for k, v in got.items() if k in ("chronos3_small", "chronos2")}
+diagnostic = {}
+if "chronos3_small" in ref:      # average of the two medians: a diagnostic only, never a candidate
+    diagnostic["avg_v2_chronos3_small"] = (preds[NAME] + ref["chronos3_small"]) / 2
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds, **ref, **diagnostic})
+metrics = metrics_table(pairs, list(preds) + list(ref) + list(diagnostic))
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3)
+"""),
+    ("md", "## 4. Do the 80 % ranges hold?\nShare of actual prices inside [q10, q90]; well calibrated = close to 0.80 "
+           "(04d's adapters held only 0.72-0.78)."),
+    ("code", """
+scored = pairs[["series", "origin", "horizon", "y_true"]].merge(qtab, on=["series", "origin", "horizon"])
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+"""),
+    ("md", "## 5. Run summary and upload"),
+    ("code", finish("04g_chronos2_lora_v2", """{
+    "device": device, "base": F.MODELS[FT.BASE], "revision": revision, "variant": FT.VARIANTS[NAME],
+    "lora": FT.LORA, "training": FT.training_settings(NAME, QUICK), "adapters": info,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in list(preds) + list(ref) + list(diagnostic)},
+    "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
+}""")),
+]
+
 # ================================================================================================ 05
 NB["05_model_comparison_and_selection"] = [
     ("md", header("05 — Model comparison, selection and promotion", "05_model_comparison_and_selection",
@@ -710,7 +833,8 @@ NB["05_model_comparison_and_selection"] = [
     ("md", "## 1. Collect the predictions of notebooks 01–04d"),
     ("code", '''
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04f_tirex2_zero_shot"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04f_tirex2_zero_shot",
+         "04g_chronos2_lora_v2"]
 # 04e (TimesFM 3.0) writes benchmark_predictions.parquet only: non-commercial weights are never a candidate
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}

@@ -38,6 +38,12 @@ BASE = "chronos2"                                   # foundation.MODELS entry: a
 VARIANTS: dict[str, dict[str, Any]] = {
     "chronos2_lora": {"weather": False},
     "chronos2_lora_wx": {"weather": True},
+    # v2 (notebook 04g, 2026-12-12): lessons from 04d - train on every in-scope series from 2015 (daily AMIS era is
+    # more like today than the 2008-2018 Wednesday sample), aim the loss at the served horizons (1-4 weeks + an anchor
+    # up to 4 weeks old = 8 steps), and pick the best checkpoint on a held-out validation block (the last 8 weeks
+    # before the cutoff) instead of always keeping the last step - 04d over-fitted (80 % ranges held only 72-78 %).
+    "chronos2_lora_v2": {"weather": False, "train_from": "2015-01-01", "prediction_length": 8,
+                         "validation_weeks": 8, "num_steps": 800, "eval_steps": 100},
 }
 WEATHER_VARS = ("temp_mean_c", "precip_mm")         # weekly mean temperature, weekly rainfall (data.weekly_weather)
 # longest step ever needed: an anchor up to MAX_ANCHOR_AGE_WEEKS old + the longest evaluated horizon
@@ -49,6 +55,17 @@ LORA = {"r": 8, "lora_alpha": 16, "target_modules": ["self_attention.q", "self_a
 TRAINING = {"learning_rate": 1e-5, "num_steps": 1000, "batch_size": 256, "context_length": F.CONTEXT_WEEKS}
 QUICK_TRAINING = {**TRAINING, "num_steps": 10, "batch_size": 16}
 MIN_TRAIN_WEEKS = 2 * PREDICTION_LENGTH            # a series needs at least this many observed weeks to be trained on
+
+
+def prediction_length(model: str) -> int:
+    return int(VARIANTS[model].get("prediction_length", PREDICTION_LENGTH))
+
+
+def training_settings(model: str, quick: bool = False) -> dict[str, Any]:
+    t = dict(QUICK_TRAINING if quick else TRAINING)
+    if not quick and "num_steps" in VARIANTS[model]:
+        t["num_steps"] = int(VARIANTS[model]["num_steps"])
+    return t
 
 
 def is_finetuned(model: str) -> bool:
@@ -81,17 +98,19 @@ def _entry(values: np.ndarray, dates: pd.DatetimeIndex, series: str, weather: bo
 
 
 def training_inputs(wide: pd.DataFrame, cutoff: pd.Timestamp, weather: bool = False,
-                    wweather: pd.DataFrame | None = None) -> tuple[list[dict[str, Any]], list[str]]:
-    """One input per series: its weekly prices up to and including `cutoff` (leading weeks before the first price
-    removed; gaps stay NaN = missing). Series with fewer than MIN_TRAIN_WEEKS observed weeks are left out."""
+                    wweather: pd.DataFrame | None = None, train_from: str | None = None,
+                    min_weeks: int = MIN_TRAIN_WEEKS) -> tuple[list[dict[str, Any]], list[str]]:
+    """One input per series: its weekly prices from `train_from` (default: the start) up to and including `cutoff`
+    (leading weeks before the first price removed; gaps stay NaN = missing). Series with fewer than `min_weeks`
+    observed weeks are left out."""
     inputs, used = [], []
     for sid in wide.columns:
-        s = wide[sid].loc[:cutoff]
+        s = wide[sid].loc[pd.Timestamp(train_from) if train_from else None:cutoff]
         first = s.first_valid_index()
         if first is None:
             continue
         s = s.loc[first:]
-        if int(s.notna().sum()) < MIN_TRAIN_WEEKS:
+        if int(s.notna().sum()) < min_weeks:
             continue
         inputs.append(_entry(s.to_numpy(dtype="float64"), s.index, sid, weather, wweather))
         used.append(sid)
@@ -112,6 +131,7 @@ class FineTuneResult:
     cutoff: pd.Timestamp
     training: dict[str, Any]
     losses: list[dict[str, float]]
+    validation: dict[str, Any] | None
     trainable_parameters: int | None
     total_parameters: int | None
     seconds: float
@@ -120,7 +140,11 @@ class FineTuneResult:
 def finetune(model: str, wide: pd.DataFrame, cutoff: pd.Timestamp, wweather: pd.DataFrame | None = None,
              revision: str | None = None, device: str | None = None, quick: bool = False,
              work_dir: str | Path = "chronos2-finetune") -> FineTuneResult:
-    """LoRA fine-tune of the pinned Chronos-2 checkpoint on every series' prices up to `cutoff`."""
+    """LoRA fine-tune of the pinned Chronos-2 checkpoint on every series' prices up to `cutoff`.
+
+    Variants with `validation_weeks` hold out the last weeks before `cutoff`: the model trains on prices up to
+    cutoff - validation_weeks, is scored every `eval_steps` on forecasting those held-out weeks, and the best
+    checkpoint is kept. Everything used is <= cutoff, so the evaluation stays leak-free."""
     import time
 
     import torch
@@ -129,11 +153,26 @@ def finetune(model: str, wide: pd.DataFrame, cutoff: pd.Timestamp, wweather: pd.
 
     require_peft()
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    weather = VARIANTS[model]["weather"]
-    inputs, used = training_inputs(wide, cutoff, weather, wweather)
+    spec = VARIANTS[model]
+    weather = spec["weather"]
+    plen = prediction_length(model)
+    min_weeks = 2 * plen
+    val_weeks = int(spec.get("validation_weeks", 0))
+    train_cut = cutoff - pd.Timedelta(weeks=val_weeks) if val_weeks else cutoff
+    inputs, used = training_inputs(wide, train_cut, weather, wweather, spec.get("train_from"), min_weeks)
     if not inputs:
-        raise ValueError(f"no series has {MIN_TRAIN_WEEKS} observed weeks up to {cutoff.date()}")
-    training = dict(QUICK_TRAINING if quick else TRAINING)
+        raise ValueError(f"no series has {min_weeks} observed weeks up to {train_cut.date()}")
+    validation = None
+    extra: dict[str, Any] = {}
+    if val_weeks:
+        val_inputs, val_used = training_inputs(wide, cutoff, weather, wweather, spec.get("train_from"), min_weeks)
+        # only series with a price in the held-out block say anything about it
+        keep = [i for i, sid in enumerate(val_used) if wide[sid].loc[train_cut:cutoff].iloc[1:].notna().any()]
+        val_inputs = [val_inputs[i] for i in keep]
+        validation = {"weeks": val_weeks, "train_until": str(train_cut.date()), "series": len(val_inputs)}
+        eval_steps = 5 if quick else int(spec.get("eval_steps", 100))
+        extra = {"validation_inputs": val_inputs, "eval_steps": eval_steps, "save_steps": eval_steps}
+    training = training_settings(model, quick)
 
     losses: list[dict[str, float]] = []
 
@@ -141,15 +180,17 @@ def finetune(model: str, wide: pd.DataFrame, cutoff: pd.Timestamp, wweather: pd.
         def on_log(self, args, state, control, logs=None, **kwargs):
             if logs and "loss" in logs:
                 losses.append({"step": int(state.global_step), "loss": float(logs["loss"])})
+            if logs and "eval_loss" in logs:
+                losses.append({"step": int(state.global_step), "eval_loss": float(logs["eval_loss"])})
 
     t0 = time.time()
     base = Chronos2Pipeline.from_pretrained(F.MODELS[BASE]["repo"], revision=revision, device_map=device,
                                             dtype=torch.float32)
-    tuned = base.fit(inputs, prediction_length=PREDICTION_LENGTH, finetune_mode="lora", lora_config=dict(LORA),
+    tuned = base.fit(inputs, prediction_length=plen, finetune_mode="lora", lora_config=dict(LORA),
                      context_length=training["context_length"], learning_rate=training["learning_rate"],
                      num_steps=training["num_steps"], batch_size=training["batch_size"],
                      output_dir=str(Path(work_dir) / model), callbacks=[_LossLog()], remove_printer_callback=True,
-                     logging_steps=max(1, training["num_steps"] // 20), report_to="none")
+                     logging_steps=max(1, training["num_steps"] // 20), report_to="none", **extra)
     # the library returns the model still in TRAINING mode: dropout stays on and every forecast call gives a
     # different answer (observed: 33 PKR/kg apart on identical input). Inference must run in eval mode.
     tuned.model.eval()
@@ -159,7 +200,13 @@ def finetune(model: str, wide: pd.DataFrame, cutoff: pd.Timestamp, wweather: pd.
     trainable = total = None
     if hasattr(tuned.model, "get_nb_trainable_parameters"):
         trainable, total = (int(x) for x in tuned.model.get_nb_trainable_parameters())
-    return FineTuneResult(tuned, used, pd.Timestamp(cutoff), training, losses, trainable, total,
+    if validation is not None:
+        evals = [l for l in losses if "eval_loss" in l]
+        if evals:
+            best = min(evals, key=lambda l: l["eval_loss"])
+            validation.update(best_step=best["step"], best_eval_loss=best["eval_loss"],
+                              last_eval_loss=evals[-1]["eval_loss"])
+    return FineTuneResult(tuned, used, pd.Timestamp(cutoff), training, losses, validation, trainable, total,
                           round(time.time() - t0, 1))
 
 
@@ -232,6 +279,25 @@ def walk_forward_finetuned(predict: Predict, wide: pd.DataFrame, folds: list[Fol
     return pd.concat(parts, ignore_index=True)
 
 
+# ------------------------------------------------------------------------------------------- rolling (yearly) adapters
+
+def yearly_cutoffs(folds: list[Fold]) -> list[pd.Timestamp]:
+    """The refit date of the first fold of every calendar year: one adapter per year (notebook 04g)."""
+    firsts: dict[int, pd.Timestamp] = {}
+    for f in folds:
+        firsts.setdefault(f.start.year, f.start)
+    return sorted(firsts.values())
+
+
+def folds_of(folds: list[Fold], cutoffs: list[pd.Timestamp], k: int) -> list[Fold]:
+    """The folds scored with adapter k: refit date in [cutoff k, cutoff k+1). Each is AFTER the adapter's cutoff, so
+    no scored target was seen in its training (leak-free); later folds of a year use an adapter that knows less."""
+    end = cutoffs[k + 1] if k + 1 < len(cutoffs) else None
+    out = [f for f in folds if f.start >= cutoffs[k] and (end is None or f.start < end)]
+    assert all(min(f.test_origins) >= cutoffs[k] for f in out)
+    return out
+
+
 # ------------------------------------------------------------------------------------------- save / load
 
 ADAPTER_DIR = "lora_adapter"
@@ -245,7 +311,8 @@ def save(result: FineTuneResult, directory: str | Path, model: str, revision: st
     cfg = {"model": model, "library": "chronos", "base": BASE, "repo": F.MODELS[BASE]["repo"], "revision": revision,
            "adapter": ADAPTER_DIR, "weather": VARIANTS[model]["weather"], "weather_vars": list(WEATHER_VARS),
            "context_weeks": F.CONTEXT_WEEKS, "quantiles": list(F.QUANTILES), "zero_shot": False,
-           "lora": LORA, "training": result.training, "prediction_length": PREDICTION_LENGTH,
+           "lora": LORA, "training": result.training, "prediction_length": prediction_length(model),
+           "train_from": VARIANTS[model].get("train_from"), "validation": result.validation,
            "trained_on_series": result.series, "trained_until": str(result.cutoff.date()),
            "trainable_parameters": result.trainable_parameters, "total_parameters": result.total_parameters}
     (d / "foundation_config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useInsights, useSeasonality, useTrends } from '../api/hooks'
-import { PriceContext, SameMonthYears, VolatilityPanel, YearMonthHeatmap } from '../components/insights'
+import { useDecomposition, useInsights, useSeasonality, useTrends } from '../api/hooks'
+import { DecompositionPanel, PriceContext, SameMonthYears, VolatilityPanel, YearMonthHeatmap } from '../components/insights'
 import { MultiLineChart, SeasonalityChart } from '../components/charts'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
@@ -18,6 +18,7 @@ export function Analytics() {
   const monthly = useTrends(s, 'M', weeksAgo(260))   // same query as the "Monthly" view, so it is cached
   const season = useSeasonality(s)
   const insights = useInsights(s)
+  const decomp = useDecomposition(s)
   const periodName = freq === 'W' ? 'week' : 'month'
 
   return (
@@ -100,6 +101,14 @@ export function Analytics() {
           <Card className="mt-5"><YearMonthHeatmap data={insights.data} /></Card>
         </>
       )}
+
+      <Card className="mt-5" aria-labelledby="stl-h">
+        <h2 id="stl-h" className="section-title mb-1">What moves the price: trend, season and the rest</h2>
+        <p className="mb-4 text-sm text-muted">The last five years of weekly prices split into three parts that add up to the price.</p>
+        {decomp.isLoading && <Loading lines={6} />}
+        {decomp.isError && <ErrorState error={decomp.error} onRetry={() => decomp.refetch()} />}
+        {decomp.data && <DecompositionPanel data={decomp.data} />}
+      </Card>
     </div>
   )
 }

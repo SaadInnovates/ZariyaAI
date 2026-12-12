@@ -346,3 +346,19 @@ describe('80 % range (2026-12-12)', () => {
     expect(screen.queryByText(/^likely /)).not.toBeInTheDocument()
   })
 })
+
+describe('STL decomposition (2026-12-12)', () => {
+  it('analytics explains trend, season and the rest in words', async () => {
+    renderApp('/analytics?commodity=tomato&city=lahore')
+    expect(await screen.findByText('71 % · strong')).toBeInTheDocument()
+    expect(screen.getByText('64 % · strong')).toBeInTheDocument()
+    expect(screen.getByText('Rs 82')).toBeInTheDocument()
+    expect(screen.getByText(/2 weeks without a price were bridged/)).toBeInTheDocument()
+  })
+
+  it('says plainly when a series cannot be split', async () => {
+    server.use(http.get(api('/analytics/decomposition/'), () => HttpResponse.json({ ...F.decomposition, ok: false, points: [], note: 'needs 104 weeks of prices without a gap longer than 2 weeks; the latest such stretch has 30' })))
+    renderApp('/analytics?commodity=okra&city=faisalabad')
+    expect(await screen.findByText('Not enough continuous weekly prices to split this series')).toBeInTheDocument()
+  })
+})

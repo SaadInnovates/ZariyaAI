@@ -27,7 +27,7 @@ def fake_predict(items, steps):
 
 
 def test_variants_and_family():
-    assert set(FT.VARIANTS) == {"chronos2_lora", "chronos2_lora_wx"}
+    assert set(FT.VARIANTS) == {"chronos2_lora", "chronos2_lora_wx", "chronos2_lora_v2"}
     assert all(X.family_of(m) == "foundation_ft" for m in FT.VARIANTS)
     assert X.family_of("chronos2") == "foundation"                 # the zero-shot model is unchanged
     assert FT.weather_features("chronos2_lora") == [] and FT.weather_features("chronos2_lora_wx")[0].startswith("wx_")
@@ -144,7 +144,7 @@ def test_final_fit_and_serving_round_trip(tmp_path, monkeypatch):
 
     def fake_finetune(model, wide_, cutoff, wweather=None, **kw):
         calls.update(model=model, cutoff=cutoff, quick=kw.get("quick"))
-        return FT.FineTuneResult(None, list(wide_.columns), cutoff, FT.QUICK_TRAINING, [], 10, 100, 1.0)
+        return FT.FineTuneResult(None, list(wide_.columns), cutoff, FT.QUICK_TRAINING, [], None, 10, 100, 1.0)
 
     def fake_save(result, directory, model, revision):
         directory.mkdir(parents=True, exist_ok=True)
@@ -176,3 +176,30 @@ def test_final_fit_and_serving_round_trip(tmp_path, monkeypatch):
     out = f.forecast(wide, sid, [1, 2, 4], ww)
     last = wide[sid].dropna().iloc[-1]
     assert out[1] == pytest.approx(last * 1.01) and out[4] == pytest.approx(last * 1.04)
+
+
+def test_yearly_adapters_never_score_what_they_trained_on():
+    idx = pd.date_range("2021-01-06", "2026-12-09", freq="W-WED")
+    folds = walk_forward(idx)
+    cuts = FT.yearly_cutoffs(folds)
+    assert [c.year for c in cuts] == sorted({f.start.year for f in folds})
+    covered = []
+    for k, cut in enumerate(cuts):
+        mine = FT.folds_of(folds, cuts, k)
+        assert mine and all(f.start >= cut for f in mine)
+        covered += mine
+    assert sorted(f.number for f in covered) == sorted(f.number for f in folds)       # every fold exactly once
+
+
+def test_v2_variant_settings():
+    assert FT.prediction_length("chronos2_lora_v2") == 8 and FT.prediction_length("chronos2_lora") == FT.PREDICTION_LENGTH
+    assert FT.training_settings("chronos2_lora_v2")["num_steps"] == 800
+    assert FT.training_settings("chronos2_lora_v2", quick=True)["num_steps"] == FT.QUICK_TRAINING["num_steps"]
+    assert X.family_of("chronos2_lora_v2") == "foundation_ft"
+
+
+def test_training_inputs_start_from_train_from():
+    idx = pd.date_range("2010-01-06", periods=800, freq="W-WED")
+    wide = pd.DataFrame({"tomato|lahore_amis": np.linspace(10, 90, 800)}, index=idx)
+    inputs, used = FT.training_inputs(wide, idx[-1], train_from="2015-01-01")
+    assert used == ["tomato|lahore_amis"] and len(inputs[0]["target"]) == int((idx >= "2015-01-01").sum())

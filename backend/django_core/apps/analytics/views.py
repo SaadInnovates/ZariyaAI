@@ -93,6 +93,11 @@ class SeasonalityView(AnalyticsView):
         return Response(S.seasonality(_params(SeriesParams, request).key()))
 
 
+class DecompositionView(AnalyticsView):
+    def get(self, request):
+        return Response(S.decomposition(_params(SeriesParams, request).key()))
+
+
 class InsightsView(AnalyticsView):
     def get(self, request):
         return Response(S.insights(_params(SeriesParams, request).key()))

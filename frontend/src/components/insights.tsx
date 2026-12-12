@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { Insights } from '../api/types'
-import { VolatilityChart } from './charts'
-import { Change, ChartOrTable, Stat, StatGrid, Table } from './ui'
+import type { Decomposition, Insights } from '../api/types'
+import { MultiLineChart, VolatilityChart } from './charts'
+import { SignedLineChart } from './reportCharts'
+import { Change, ChartOrTable, EmptyState, Stat, StatGrid, Table } from './ui'
 import { formatDate, formatPrice } from '../lib/format'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -121,5 +122,45 @@ export function VolatilityPanel({ data }: { data: Insights }) {
         rows={[...by].reverse().map((y) => [y.year, y.volatility_pct == null ? '—' : `${y.volatility_pct.toFixed(1)} %`, y.n_moves])} />}
       footnote={`Standard deviation of week-to-week changes of the weekly average; a year needs 26 weeks with a price the week before. Dark bar: the latest year (may be partial). Higher = riskier to hold stock.`}
     />
+  )
+}
+
+/** STL split of the weekly price: what is long-run trend, what is the usual yearly pattern, what is left over. */
+export function DecompositionPanel({ data }: { data: Decomposition }) {
+  if (!data.ok) {
+    return <EmptyState title="Not enough continuous weekly prices to split this series">{data.note}. Seasonal crops that AMIS does not publish all year cannot be split this way.</EmptyState>
+  }
+  const pts = data.points
+  const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)} %`)
+  const word = (v: number | null) => (v == null ? '' : v >= 0.6 ? 'strong' : v >= 0.3 ? 'moderate' : 'weak')
+  return (
+    <div>
+      <StatGrid cols={3}>
+        <Stat label="Long-run trend" value={`${pct(data.trend_strength)} · ${word(data.trend_strength)}`} sub="share of the movement the slow trend explains" />
+        <Stat label="Yearly season" value={`${pct(data.seasonal_strength)} · ${word(data.seasonal_strength)}`} sub="share the usual yearly pattern explains" />
+        <Stat label="Seasonal swing" value={data.seasonal_range == null ? '—' : `Rs ${Math.round(data.seasonal_range)}`} sub="usual gap between the dearest and cheapest weeks" />
+      </StatGrid>
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+        <figure className="m-0">
+          <figcaption className="mb-2 text-sm font-medium">1. Price and its slow trend</figcaption>
+          <MultiLineChart longRange label="Weekly price and its trend"
+            data={pts.map((p) => ({ x: p.week_end, price: p.price, trend: p.trend }))}
+            series={[{ key: 'price', name: 'Weekly average', color: '#6b8fb8', width: 1.25 }, { key: 'trend', name: 'Trend', color: '#0f3a6b', width: 2.5 }]} />
+        </figure>
+        <figure className="m-0">
+          <figcaption className="mb-2 text-sm font-medium">2. The usual yearly pattern (Rs/kg above or below the trend)</figcaption>
+          <SignedLineChart label="Seasonal part of the price" name="Season" data={pts.map((p) => ({ x: p.week_end, v: p.seasonal }))} height={300} />
+        </figure>
+        <figure className="m-0">
+          <figcaption className="mb-2 text-sm font-medium">3. What is left: shocks the trend and season do not explain</figcaption>
+          <SignedLineChart label="Remainder of the price" name="Rest" data={pts.map((p) => ({ x: p.week_end, v: p.remainder }))} height={300} />
+        </figure>
+      </div>
+      <p className="mt-3 border-t border-border pt-3 text-xs text-muted">
+        STL decomposition (statsmodels) of the weekly average, {formatDate(data.from)} – {formatDate(data.to)} ({data.weeks} weeks): price = trend + yearly pattern + rest.
+        {data.bridged_weeks > 0 && ` ${data.bridged_weeks} week${data.bridged_weeks > 1 ? 's' : ''} without a price ${data.bridged_weeks > 1 ? 'were' : 'was'} bridged with a straight line for the calculation only (not shown as prices).`}
+        {' '}Big spikes in panel 3 are unusual weeks (floods, strikes, imports); the split describes the past and does not explain causes.
+      </p>
+    </div>
   )
 }

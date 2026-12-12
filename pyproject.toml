@@ -23,6 +23,7 @@ dependencies = [
     "pydantic>=2.9",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
+    "statsmodels>=0.14",     # STL decomposition on the analytics page (also used by the ARIMA notebook)
 ]
 
 [build-system]

@@ -387,3 +387,18 @@ export interface SeriesReport extends SeriesLabel {
   min_max_spread: { points: Array<{ month: string; spread_pct: number | null }>; median_pct: number | null }
   method: Record<string, string>
 }
+
+export interface Decomposition extends SeriesLabel {
+  freshness: Freshness
+  ok: boolean
+  note: string | null
+  weeks: number
+  bridged_weeks: number
+  from: string | null
+  to: string | null
+  trend_strength: number | null
+  seasonal_strength: number | null
+  seasonal_range: number | null
+  points: Array<{ week_end: string; price: number | null; trend: number | null; seasonal: number | null; remainder: number | null; bridged: boolean }>
+  method: string
+}

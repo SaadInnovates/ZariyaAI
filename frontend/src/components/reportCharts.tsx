@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
-import { formatDate, formatPrice, formatShortDate } from '../lib/format'
+import { formatDate, formatMonth, formatPrice, formatShortDate } from '../lib/format'
 import { axis, C, legend, tip } from '../lib/chartTheme'
 import { darkText, heat, pct } from '../lib/reportFormat'
 import { ChartBox } from './charts'
@@ -171,3 +171,20 @@ export function PctLineChart({ data, label, name }: { data: Array<{ x: string; v
   )
 }
 
+
+/** A signed Rs/kg line around zero (e.g. the seasonal part or the rest of an STL split). Solid: never a forecast. */
+export function SignedLineChart({ data, label, name, height = 180 }: { data: Array<{ x: string; v: number | null }>; label: string; name: string; height?: number }) {
+  return (
+    <ChartBox label={label} height={height}>
+      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={C.grid} vertical={false} />
+        <XAxis dataKey="x" tickFormatter={formatMonth} minTickGap={40} {...axis} />
+        <YAxis width={44} tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}`} {...axis} />
+        <ReferenceLine y={0} stroke={C.muted} strokeDasharray="4 4" />
+        <Tooltip {...tip} labelFormatter={(l) => `Week to ${formatDate(String(l))}`}
+          formatter={(v) => [`${Number(v) > 0 ? '+' : Number(v) < 0 ? '−' : ''}Rs ${Math.abs(Number(v)).toFixed(2)}`, name]} />
+        <Line dataKey="v" stroke={C.primaryDeep} strokeWidth={1.75} dot={false} connectNulls={false} isAnimationActive={false} />
+      </LineChart>
+    </ChartBox>
+  )
+}

@@ -13,6 +13,7 @@ urlpatterns = [
     path("analytics/summary/", v.SummaryView.as_view(), name="analytics-summary"),
     path("analytics/trends/", v.TrendsView.as_view(), name="analytics-trends"),
     path("analytics/seasonality/", v.SeasonalityView.as_view(), name="analytics-seasonality"),
+    path("analytics/decomposition/", v.DecompositionView.as_view(), name="analytics-decomposition"),
     path("analytics/insights/", v.InsightsView.as_view(), name="analytics-insights"),
     path("analytics/movers/", v.MoversView.as_view(), name="analytics-movers"),
     path("analytics/report/market/", v.MarketReportView.as_view(), name="analytics-report-market"),

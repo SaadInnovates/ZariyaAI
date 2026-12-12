@@ -235,3 +235,14 @@ def test_series_report(client, data):
     assert gaps["lahore_amis"]["share_cheapest_pct"] == 100.0  # Multan is 10 % dearer every week
     assert gaps["multan_amis"]["mean_gap_vs_cheapest_pct"] == pytest.approx(10.0, abs=0.2)
     assert body["min_max_spread"]["median_pct"] is not None
+
+
+def test_decomposition_matches_the_shared_stl(client, data):
+    from zariya_common.analytics import insights as I
+    body = client.get("/api/v1/analytics/decomposition/", {"commodity": "tomato", "market": "lahore_amis"}).json()
+    want = I.stl_decompose(expected_series(data))
+    assert body["ok"] and body["weeks"] == want["weeks"]
+    assert body["seasonal_strength"] == pytest.approx(round(want["seasonal_strength"], 3))
+    assert body["points"][-1]["trend"] == pytest.approx(round(want["points"][-1]["trend"], 2))
+    short = client.get("/api/v1/analytics/decomposition/", {"commodity": "onion", "market": "lahore_amis"}).json()
+    assert short["ok"] is False and "104 weeks" in short["note"]

@@ -19,6 +19,7 @@ export const handlers = [
   http.get(api('/analytics/report/market/'), () => HttpResponse.json(F.marketReport)),
   http.get(api('/analytics/report/series/'), () => HttpResponse.json(F.seriesReport)),
   http.get(api('/analytics/movers/'), () => HttpResponse.json(F.movers)),
+  http.get(api('/analytics/decomposition/'), () => HttpResponse.json(F.decomposition)),
   http.get(api('/analytics/insights/'), () => HttpResponse.json(F.insights)),
   http.get(api('/analytics/trends/'), () => HttpResponse.json({ commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale', freq: 'W', moving_average_periods: 4, points: [] })),
   http.get(api('/analytics/seasonality/'), () => HttpResponse.json({ commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale', method: '', months: [], note: 'fewer than 3 full years' })),

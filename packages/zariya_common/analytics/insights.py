@@ -198,3 +198,62 @@ def move_correlation(series: dict[str, pd.Series], since: pd.Timestamp | None = 
         moves = {k: v[v.index >= since] for k, v in moves.items()}
     frame = pd.DataFrame(moves)
     return frame.corr(min_periods=min_overlap)
+
+
+# ---------------------------------------------------------------- STL decomposition (trend / season / rest)
+
+STL_YEARS = 5                 # window of weekly prices decomposed
+STL_MAX_BRIDGE_WEEKS = 2      # gaps up to this long are bridged (for the calculation only); longer gaps end the window
+STL_MIN_WEEKS = 104           # two full seasonal cycles at least
+STL_PERIOD = 52
+
+
+def stl_decompose(s: pd.Series, years: int = STL_YEARS) -> dict:
+    """STL (statsmodels, robust) of the weekly (W-WED) mean price over the last `years` years.
+
+    STL cannot work with gaps, so gaps of at most STL_MAX_BRIDGE_WEEKS weeks are bridged by a straight line FOR THE
+    CALCULATION ONLY (those weeks are returned with `bridged=True` and price None). A longer gap ends the window:
+    only the most recent stretch without one is used. Fewer than STL_MIN_WEEKS weeks -> no decomposition.
+    Strengths (Hyndman & Athanasopoulos): 1 - var(rest) / var(component + rest), 0 = none, 1 = all."""
+    empty = {"ok": False, "points": [], "weeks": 0, "bridged_weeks": 0, "trend_strength": None,
+             "seasonal_strength": None, "seasonal_range": None, "from": None, "to": None}
+    if s.empty:
+        return {**empty, "note": "no prices"}
+    w = s.resample(WEEK_RULE).mean()
+    w = w[w.index <= s.index[-1]]          # complete weeks only: the running week has a few days at most
+    w = w[w.index > w.index[-1] - pd.DateOffset(years=years)] if len(w) else w
+    # trim to the latest stretch with no gap longer than the bridge limit
+    missing = w.isna().to_numpy()
+    run, start = 0, 0
+    for i, m in enumerate(missing):
+        run = run + 1 if m else 0
+        if run > STL_MAX_BRIDGE_WEEKS:
+            start = i + 1
+    w = w.iloc[start:]
+    w = w.loc[w.first_valid_index():w.last_valid_index()] if w.notna().any() else w.iloc[0:0]
+    if len(w) < STL_MIN_WEEKS:
+        return {**empty, "weeks": int(len(w)),
+                "note": f"needs {STL_MIN_WEEKS} weeks of prices without a gap longer than {STL_MAX_BRIDGE_WEEKS} weeks; "
+                        f"the latest such stretch has {len(w)}"}
+    from statsmodels.tsa.seasonal import STL
+
+    bridged = w.isna()
+    filled = w.interpolate(method="linear", limit_area="inside")
+    # seasonal_deg=0: each week-of-year's seasonal value is a (robust, local) average across years. The default
+    # (a line across years) overshoots with only ~5 cycles: on Lahore tomatoes it doubled the week-to-week jaggedness
+    # of the seasonal part and its yearly range (Rs 210 vs 102) at the same seasonal strength (checked 2026-12-12)
+    res = STL(filled.to_numpy(dtype="float64"), period=STL_PERIOD, robust=True, seasonal_deg=0).fit()
+    trend, seas, rest = res.trend, res.seasonal, res.resid
+
+    def strength(component: np.ndarray) -> float:
+        v = np.var(component + rest)
+        return float(max(0.0, 1 - np.var(rest) / v)) if v > 0 else 0.0
+
+    points = [{"week_end": d.date(), "price": None if bridged.iloc[i] else float(w.iloc[i]), "trend": float(trend[i]),
+               "seasonal": float(seas[i]), "remainder": float(rest[i]), "bridged": bool(bridged.iloc[i])}
+              for i, d in enumerate(w.index)]
+    last_year = seas[-STL_PERIOD:]
+    return {"ok": True, "points": points, "weeks": int(len(w)), "bridged_weeks": int(bridged.sum()),
+            "trend_strength": strength(trend), "seasonal_strength": strength(seas),
+            "seasonal_range": float(last_year.max() - last_year.min()),
+            "from": w.index[0].date(), "to": w.index[-1].date(), "note": None}

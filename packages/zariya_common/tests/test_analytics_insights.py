@@ -103,3 +103,25 @@ def test_move_correlation_needs_overlap():
     c = I.move_correlation({"a": a, "b": a * 2, "short": a[:50]}, min_overlap=100)
     assert c.loc["a", "b"] == pytest.approx(1.0)
     assert np.isnan(c.loc["a", "short"])
+
+
+def test_stl_finds_trend_and_season_and_bridges_only_short_gaps():
+    weeks = pd.date_range("2021-01-06", periods=260, freq="W-WED")
+    t = np.arange(260)
+    rng = np.random.default_rng(3)
+    s = pd.Series(100 + 0.2 * t + 20 * np.sin(2 * np.pi * t / 52) + rng.normal(0, 1, 260), index=weeks)
+    s.iloc[100:102] = np.nan                                  # a 2-week gap: bridged
+    out = I.stl_decompose(s, years=5)
+    assert out["ok"] and out["bridged_weeks"] == 2
+    assert out["seasonal_strength"] > 0.9 and out["trend_strength"] > 0.9
+    assert out["seasonal_range"] == pytest.approx(40, rel=0.15)
+    gap = [p for p in out["points"] if p["bridged"]]
+    assert len(gap) == 2 and all(p["price"] is None for p in gap)          # bridged weeks never shown as prices
+
+
+def test_stl_uses_only_the_latest_stretch_after_a_long_gap():
+    weeks = pd.date_range("2021-01-06", periods=260, freq="W-WED")
+    s = pd.Series(100 + 10 * np.sin(2 * np.pi * np.arange(260) / 52), index=weeks)
+    s.iloc[200:210] = np.nan                                  # 10 weeks missing near the end
+    out = I.stl_decompose(s, years=5)
+    assert not out["ok"] and out["weeks"] == 50 and "104 weeks" in out["note"]
