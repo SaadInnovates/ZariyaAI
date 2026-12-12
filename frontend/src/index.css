@@ -1,50 +1,151 @@
-/* Zariya design tokens - from DESIGN-BRIEF.md (light, cool, muted blue; 8px; flat; light borders).
-   Every colour is a variable so a dark theme can be added later by overriding this one block. */
+/* Zariya design tokens. DESIGN.md documents every token and the rules for using it.
+   Light, cool and calm for the app (phones in daylight); the landing hero alone uses the "before dawn" night palette.
+   Every colour is a variable, so a dark theme can be added later by overriding these blocks. */
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource-variable/source-serif-4/opsz.css";
 @import "@fontsource/noto-nastaliq-urdu/400.css";
 
 @theme {
+  /* brand: a muted deep blue (owner decision, DESIGN-BRIEF). Actions, links, selection, the actual-price line. */
   --color-primary: #1d5fae;
   --color-primary-strong: #174c8b;
-  --color-primary-soft: #e8f0fa;
-  --color-bg: #f7f8fa;
+  --color-primary-soft: #e9f0f9;
+  --color-primary-line: #b9cde8;
+
+  /* paper and ink */
+  --color-bg: #f3f5f8;
   --color-surface: #ffffff;
-  --color-border: #e3e7ec;
-  --color-text: #18212b;
-  --color-muted: #5b6673;
-  --color-muted-soft: #eef1f5;
+  --color-sunken: #eceff3;
+  --color-muted-soft: #eceff3;
+  --color-border: #dde3ea;
+  --color-border-strong: #c3ccd7;
+  --color-text: #142030;
+  --color-muted: #536173;
+  --color-faint: #8794a5;      /* icons and rules only: below 4.5:1, never for text */
+
+  /* before dawn: the landing hero only */
+  --color-night: #0c1828;
+  --color-night-raised: #13233a;
+  --color-night-rule: #263954;
+  --color-night-text: #e7eef7;
+  --color-night-muted: #9fb2c9;
+  --color-dawn: #f1d9a8;        /* the first light on the horizon; decoration in the hero, never data */
+
+  /* meaning only, never decoration */
   --color-forecast: #b7791f;
+  --color-forecast-bright: #e2a64b;  /* forecast on the night background */
   --color-forecast-text: #8a5a12;
-  --color-forecast-soft: #fdf6e9;
+  --color-forecast-soft: #fcf5e8;
   --color-fresh: #1f7a4d;
-  --color-fresh-soft: #e7f4ed;
-  --color-delayed: #9a6700;
+  --color-fresh-soft: #e6f3ec;
+  --color-delayed: #8f6000;
   --color-delayed-soft: #fbf1dc;
   --color-stale: #b42318;
   --color-stale-soft: #fdecea;
 
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
   --font-urdu: "Noto Nastaliq Urdu", serif;
 
-  --radius-card: 8px;
+  /* radius follows hierarchy: controls < panels < the price hero; pills are round */
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-hero: 14px;
+
+  /* flat surfaces; only layers that float over content cast a shadow */
+  --shadow-float: 0 1px 2px rgb(20 32 48 / 0.06), 0 8px 24px -6px rgb(20 32 48 / 0.16);
+  --shadow-hero: 0 1px 0 rgb(20 32 48 / 0.04), 0 18px 40px -24px rgb(20 32 48 / 0.28);
+
+  /* motion: short, ease-out, never springy */
+  --ease-out-quiet: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 @layer base {
-  html { background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
-  body { margin: 0; font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-  /* prices line up in columns */
-  .num { font-variant-numeric: tabular-nums; }
+  html {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-feature-settings: "kern";
+    text-rendering: optimizeLegibility;
+  }
+  body { margin: 0; font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+  p { text-wrap: pretty; }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
-  h1, h2, h3 { line-height: 1.25; letter-spacing: -0.01em; }
+  ::selection { background: var(--color-primary-soft); color: var(--color-text); }
+  input[type="checkbox"] { accent-color: var(--color-primary); width: 1rem; height: 1rem; }
+  select, input, textarea, button { font: inherit; }
+}
+
+@layer components {
+  /* prices line up in columns */
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* the serif carries headings and the big price figures; tuned optical size for display */
+  .display { font-family: var(--font-serif); font-optical-sizing: auto; font-variant-numeric: lining-nums; letter-spacing: -0.015em; }
+  .figure { font-family: var(--font-serif); font-optical-sizing: auto; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -0.02em; }
+
+  /* form controls share one look */
+  .field {
+    width: 100%;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    padding: 0.55rem 0.75rem;
+    color: var(--color-text);
+    transition: border-color 150ms var(--ease-out-quiet), box-shadow 150ms var(--ease-out-quiet);
+  }
+  .field:hover { border-color: var(--color-faint); }
+  .field:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23536173' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+  }
+
+  /* buttons: one primary per view, quiet secondary */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    border-radius: var(--radius-control);
+    padding: 0.6rem 1.1rem;
+    font-weight: 500; font-size: 0.9375rem; line-height: 1.25;
+    transition: background-color 150ms var(--ease-out-quiet), border-color 150ms var(--ease-out-quiet), color 150ms var(--ease-out-quiet);
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--color-primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-primary-strong); }
+  .btn-secondary { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); }
+  .btn-secondary:hover:not(:disabled) { border-color: var(--color-faint); background: var(--color-bg); }
+  .btn-sm { padding: 0.4rem 0.75rem; font-size: 0.875rem; }
+
+  .link { color: var(--color-primary); text-decoration: underline; text-decoration-color: var(--color-primary-line); text-underline-offset: 3px; }
+  .link:hover { color: var(--color-primary-strong); text-decoration-color: currentColor; }
+
+  /* a hairline rule with a little label: separates groups without boxing them */
+  .section-title { font-size: 0.9375rem; font-weight: 600; color: var(--color-text); }
 }
 
 /* Urdu names: Nastaliq needs vertical room (DESIGN-BRIEF: line-height ~1.9) */
 .urdu { font-family: var(--font-urdu); line-height: 1.9; }
 
-/* Subtle motion only (150-200 ms); none at all when the user asks for reduced motion */
-.fade-in { animation: fade-in 180ms ease-out; }
+/* Subtle motion only (150-200 ms) */
+.fade-in { animation: fade-in 180ms var(--ease-out-quiet); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* the one orchestrated moment on the landing page: the headline settles once */
+.settle { animation: settle 700ms var(--ease-out-quiet) both; }
+.settle-2 { animation-delay: 90ms; }
+.settle-3 { animation-delay: 180ms; }
+@keyframes settle { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* skeleton shimmer is a gentle pulse, not a sweep */
+.skeleton { background: var(--color-sunken); border-radius: 4px; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

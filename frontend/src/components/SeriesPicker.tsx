@@ -15,10 +15,10 @@ export function SeriesPicker({ commodity, city, onChange, scopeOnly = false }: {
     .sort((a, b) => SCOPE_CITIES.indexOf(a.code) - SCOPE_CITIES.indexOf(b.code))
   const selectedC = cList.find((c) => c.code === commodity)
   const selectedCity = cityList.find((c) => c.code === city)
-  const selectCls = 'mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-base focus:border-primary'
+  const selectCls = 'field mt-1.5 text-base'
 
   return (
-    <div className="grid items-start gap-3 sm:grid-cols-2" aria-busy={commodities.isLoading || cities.isLoading}>
+    <div className="grid items-start gap-4 sm:grid-cols-2" aria-busy={commodities.isLoading || cities.isLoading}>
       <label className="block text-sm font-medium">
         <span className="flex items-baseline justify-between gap-2">Commodity <UrduName text={selectedC?.name_ur} className="text-base font-normal" /></span>
         <select className={selectCls} value={commodity} onChange={(e) => onChange({ commodity: e.target.value })}>
@@ -28,7 +28,7 @@ export function SeriesPicker({ commodity, city, onChange, scopeOnly = false }: {
       </label>
       <div className="text-sm font-medium">
         <span className="flex items-baseline justify-between gap-2">City (AMIS mandi) <UrduName text={selectedCity?.name_ur} className="text-base font-normal" /></span>
-        <div className="mt-1">
+        <div className="mt-1.5">
           <Segmented full label="City" value={city} onChange={(c) => onChange({ city: c })}
             options={(cityList.length ? cityList : [{ code: city, name_en: city }]).map((c) => ({ value: c.code, label: c.name_en }))} />
         </div>

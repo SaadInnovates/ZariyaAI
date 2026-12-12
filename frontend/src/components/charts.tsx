@@ -5,11 +5,20 @@ import type { ForecastBlock } from '../api/types'
 import { formatDate, formatPrice, formatShortDate } from '../lib/format'
 
 // Series colours avoid amber (= forecast) and green/red (= status): a line's colour never suggests a meaning it lacks.
+// Values mirror the tokens in index.css (Recharts needs literal colours).
 const C = {
-  primary: '#1d5fae', primaryDeep: '#0f3a6b', forecast: '#b7791f', grid: '#e3e7ec', muted: '#5b6673', below: '#b8c4d3',
-  series: ['#1d5fae', '#475569', '#2c7a8a', '#7a3fae', '#9c4f6e', '#6b8fb8'],
+  primary: '#1d5fae', primaryDeep: '#0f3a6b', forecast: '#b7791f', grid: '#e6eaef', muted: '#536173', axisLine: '#c3ccd7', below: '#b9cde8',
+  series: ['#1d5fae', '#3f4d5f', '#2a7d8c', '#8a4b7a', '#6b8fb8', '#9a7b4f'],
 }
-const axis = { stroke: C.muted, fontSize: 12, tickLine: false }
+const axis = { stroke: C.axisLine, tick: { fill: C.muted, fontSize: 12 }, tickLine: false }
+// one tooltip look everywhere: a floating layer (the only charts element with a shadow)
+const tip = {
+  contentStyle: { borderRadius: 8, border: '1px solid #dde3ea', boxShadow: '0 8px 24px -6px rgb(20 32 48 / 0.18)', padding: '8px 12px', fontSize: 13, fontVariantNumeric: 'tabular-nums' },
+  labelStyle: { color: '#142030', fontWeight: 600, marginBottom: 2 },
+  itemStyle: { padding: 0 },
+  cursor: { stroke: '#c3ccd7', strokeWidth: 1 },
+}
+const legend = { iconType: 'plainline' as const, wrapperStyle: { fontSize: 13, color: '#536173' } }
 const priceTick = (v: number) => `${Math.round(v)}`
 
 type Pt = { x: string; [k: string]: string | number | null | undefined }
@@ -29,8 +38,8 @@ export function PriceChart({ data, label, unitLabel = 'Rs/kg' }: { data: Array<{
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
-        <YAxis tickFormatter={priceTick} width={44} {...axis} label={{ value: unitLabel, angle: -90, position: 'insideLeft', fill: C.muted, fontSize: 12 }} />
-        <Tooltip formatter={(v) => [formatPrice(Number(v)), 'Price']} labelFormatter={(l) => formatDate(String(l))} />
+        <YAxis tickFormatter={priceTick} width={44} {...axis} label={{ value: unitLabel, angle: -90, position: 'insideLeft', fill: C.muted, fontSize: 12, dy: 20 }} />
+        <Tooltip {...tip} formatter={(v) => [formatPrice(Number(v)), 'Price']} labelFormatter={(l) => formatDate(String(l))} />
         <Line type="linear" dataKey="price" stroke={C.primary} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
       </LineChart>
     </ChartBox>
@@ -53,11 +62,11 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} domain={['auto', 'auto']} {...axis} />
-        <Tooltip formatter={(v, n) => [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast']} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
-        <Legend formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : 'Forecast')} />
+        <Tooltip {...tip} formatter={(v, n) => [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast']} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
+        <Legend {...legend} formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : 'Forecast')} />
         {forecast && <ReferenceLine x={forecast.origin_week} stroke={C.muted} strokeDasharray="2 4" label={{ value: 'Last actual week', fill: C.muted, fontSize: 11, position: 'insideTopRight' }} />}
         <Line type="linear" dataKey="actual" stroke={C.primary} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
-        <Line type="linear" dataKey="forecast" stroke={C.forecast} strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} connectNulls isAnimationActive={false} />
+        <Line type="linear" dataKey="forecast" stroke={C.forecast} strokeWidth={2.25} strokeDasharray="6 4" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} connectNulls isAnimationActive={false} />
       </ComposedChart>
     </ChartBox>
   )
@@ -78,10 +87,10 @@ export function SeasonalityChart({ months, label }: { months: Array<{ month: num
         <XAxis dataKey="x" {...axis} />
         <YAxis width={40} domain={['auto', 'auto']} tickFormatter={(v: number) => `${Math.round(v + 100)}`} {...axis} />
         <ReferenceLine y={0} stroke={C.muted} strokeDasharray="4 4" />
-        <Tooltip formatter={(v) => [(Number(v) + 100).toFixed(1), 'Index (100 = yearly average)']} />
+        <Tooltip {...tip} formatter={(v) => [(Number(v) + 100).toFixed(1), 'Index (100 = yearly average)']} />
         <Bar dataKey="diff" radius={2} isAnimationActive={false}>
           {data.map((d) => <Cell key={d.x} fill={(d.diff ?? 0) >= 0 ? C.primary : C.below} />)}
-          <ErrorBar dataKey="range" width={4} stroke={C.muted} />
+          <ErrorBar dataKey="range" direction="y" width={4} stroke={C.muted} strokeWidth={1.25} />
         </Bar>
       </BarChart>
     </ChartBox>
@@ -98,8 +107,8 @@ export function MultiLineChart({ data, series, label }: { data: Pt[]; series: Se
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} {...axis} />
-        <Tooltip formatter={(v, n) => [formatPrice(Number(v)), series.find((s) => s.key === n)?.name ?? String(n)]} labelFormatter={(l) => formatDate(String(l))} />
-        <Legend verticalAlign="top" align="right" height={28} formatter={(v) => series.find((s) => s.key === v)?.name ?? v} />
+        <Tooltip {...tip} formatter={(v, n) => [formatPrice(Number(v)), series.find((s) => s.key === n)?.name ?? String(n)]} labelFormatter={(l) => formatDate(String(l))} />
+        <Legend {...legend} verticalAlign="top" align="right" height={28} formatter={(v) => series.find((s) => s.key === v)?.name ?? v} />
         {series.map((s, i) => (
           <Line key={s.key} type="linear" dataKey={s.key} stroke={s.color ?? C.series[i % C.series.length]} strokeWidth={s.width ?? 2} dot={false}
             connectNulls={false} isAnimationActive={false} />
@@ -118,9 +127,9 @@ export function WeatherChart({ weekly, label }: { weekly: Array<{ week_end: stri
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={20} {...axis} />
         <YAxis yAxisId="t" width={36} {...axis} unit="°" />
         <YAxis yAxisId="p" orientation="right" width={36} {...axis} unit="mm" />
-        <Tooltip labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
-        <Legend formatter={(v) => ({ temp_mean_c: 'Mean temperature', temp_normal_c: 'Normal for the week', precip_mm: 'Rainfall' } as Record<string, string>)[v] ?? v} />
-        <Bar yAxisId="p" dataKey="precip_mm" fill="#9cc0e8" isAnimationActive={false} />
+        <Tooltip {...tip} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
+        <Legend {...legend} formatter={(v) => ({ temp_mean_c: 'Mean temperature', temp_normal_c: 'Normal for the week', precip_mm: 'Rainfall' } as Record<string, string>)[v] ?? v} />
+        <Bar yAxisId="p" dataKey="precip_mm" fill="#b9cde8" isAnimationActive={false} />
         <Line yAxisId="t" dataKey="temp_mean_c" stroke={C.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
         <Line yAxisId="t" dataKey="temp_normal_c" stroke={C.muted} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
       </ComposedChart>

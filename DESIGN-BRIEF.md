@@ -108,6 +108,22 @@ forecast is." The opposite is the doubt you feel about a rate forwarded on Whats
 | Dark mode | Later, tokens ready | MVP time |
 | Key screen | Dashboard on a phone | Today's rate + freshness + forecast in one view |
 
+## Revision — 2026-12-12 (premium frontend pass)
+The owner asked for a premium, sophisticated redesign with one immersive 3D moment. These decisions replace the
+matching rows above; everything else (provenance, freshness honesty, light app theme, blue primary, forecasts in
+dashed amber, phone-first Dashboard) still holds. `DESIGN.md` records the resulting tokens.
+
+| Decision | What changed | Why |
+|----------|-------------|-----|
+| Type | **Source Serif 4** for page titles, the landing headline and big price figures; **IBM Plex Sans** for all UI text; Noto Nastaliq Urdu unchanged; tabular numbers everywhere | Inter read as a generic template; a serif gives prices the weight of a printed rate sheet |
+| Radius | 6 px controls, 10 px panels, 14 px price hero, 999 px pills | Radius follows hierarchy instead of one value on everything |
+| Neutrals | bg `#F3F5F8`, border `#DDE3EA`, text `#142030`, muted `#536173` | Slightly cooler and higher contrast; same direction |
+| Navigation | Grouped sidebar (Prices / Outlook / System) on desktop, top bar + Menu sheet on phones | Seven pages outgrew a top bar |
+| Landing hero | Dark "before dawn" night palette **on the landing hero only**; app pages stay light | The hero needs contrast for the 3D field; the dark-default ruling still applies to the app |
+| 3D | One lazy-loaded Three.js field on the landing: each furrow is a real AMIS weekly series, forecast tips dashed amber; static SVG fallback without WebGL; no motion with reduced motion | Shows the product's real data instead of an abstract "AI" visual |
+| Product naming | The assistant is "Zariya Assistant"; forecasts are credited to the "Zariya forecast model" with its release date. Underlying AI models and providers are not named in the UI (they remain in docs, ADRs and Django Admin) | Owner decision; backend and integrations unchanged |
+| Wordmark | Source Serif 4 600 "Zariya" + "ذریعہ" in Nastaliq | Matches the new type |
+
 ## Ruled Out
 _Directions explicitly rejected during this session. Do not re-propose them without reopening the decision._
 
@@ -122,6 +138,6 @@ _Directions explicitly rejected during this session. Do not re-propose them with
 | Sharp 4 px dense terminal look | Too hard for a non-technical trader on a phone |
 
 ## Open Questions
-- Logo or wordmark: an Inter 700 wordmark for now ("Zariya" + "ذریعہ" in Nastaliq). A real mark is deferred.
+- Logo or wordmark: a Source Serif 4 wordmark for now (see Revision 2026-12-12) ("Zariya" + "ذریعہ" in Nastaliq). A real mark is deferred.
 - Charts on phones: whether to show 26 or 52 weeks by default. Start with 26 and check it in the owner's
   click-through.

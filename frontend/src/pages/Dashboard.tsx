@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router'
 import { useDashboard } from '../api/hooks'
 import { PriceHero } from '../components/PriceHero'
-import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, Segmented, UrduName } from '../components/ui'
+import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, UrduName } from '../components/ui'
 import { formatDate, formatPrice } from '../lib/format'
 import { SCOPE_CITIES } from '../lib/scope'
 
@@ -25,52 +25,65 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Today in the mandi</h1>
+    <div>
+      <PageHeader title="Today in the mandi" intro="Wholesale prices per kg as published by AMIS Punjab, each with the day it was observed.">
         <Segmented full label="City" value={city} onChange={(c) => set({ city: c })}
           options={SCOPE_CITIES.map((c) => ({ value: c, label: CITY_LABEL[c] ?? c }))} />
-      </div>
+      </PageHeader>
 
-      {q.isLoading && <Card><Loading label="Loading prices" lines={5} /></Card>}
+      {q.isLoading && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="rounded-hero border border-border bg-surface p-6"><Loading label="Loading prices" lines={6} /></div>
+          <Card className="hidden lg:block"><Loading lines={8} /></Card>
+        </div>
+      )}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
 
       {q.data && (
-        <div className="fade-in grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {selected ? <PriceHero item={selected} cityName={q.data.city_name_en} /> : <EmptyState title="No prices for this city yet" />}
-          <Card aria-labelledby="others-h">
-            <h2 id="others-h" className="mb-2 text-base font-semibold">All commodities in {q.data.city_name_en}</h2>
+        <div className="fade-in grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          {selected ? <PriceHero item={selected} cityName={q.data.city_name_en} />
+            : <EmptyState title="No prices for this city yet" action={<Link to="/data-health" className="btn btn-secondary btn-sm">Check data health</Link>} />}
+
+          <Card aria-labelledby="others-h" className="!p-0">
+            <div className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+              <h2 id="others-h" className="section-title">All commodities in {q.data.city_name_en}</h2>
+              <span className="text-xs text-muted">{withData.length} of {items.length} with prices</span>
+            </div>
             <ul className="divide-y divide-border">
-              {items.map((i) => (
-                <li key={i.commodity}>
-                  <button type="button" onClick={() => set({ commodity: i.commodity })} aria-current={i.commodity === selectedCode}
-                    className={`flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left transition-colors duration-150 hover:bg-bg ${i.commodity === selectedCode ? 'bg-primary-soft' : ''}`}>
-                    <span className="min-w-0">
-                      <span className="block font-medium">{i.name_en}</span>
-                      <UrduName text={i.name_ur} className="text-sm text-muted" />
-                    </span>
-                    {i.latest && i.freshness && i.freshness.status !== 'fresh' ? (
-                      // an old price never reads as today's (CLAUDE.md rule 5): its date and status instead of a change
-                      <span className="shrink-0 text-right">
-                        <span className="num block font-semibold text-muted">{formatPrice(i.latest.price)}</span>
-                        <span className="block text-xs text-muted">from {formatDate(i.latest.date)}</span>
-                        <FreshnessPill status={i.freshness.status} />
+              {items.map((i) => {
+                const on = i.commodity === selectedCode
+                return (
+                  <li key={i.commodity}>
+                    <button type="button" onClick={() => set({ commodity: i.commodity })} aria-current={on}
+                      className={`relative flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 sm:px-5
+                        ${on ? 'bg-primary-soft/70' : 'hover:bg-bg'}`}>
+                      {on && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r bg-primary" />}
+                      <span className="flex min-w-0 items-baseline gap-2.5">
+                        <span className={`truncate font-medium ${on ? 'text-primary' : ''}`}>{i.name_en}</span>
+                        <UrduName text={i.name_ur} className="shrink-0 text-sm text-muted" />
                       </span>
-                    ) : i.latest ? (
-                      <span className="shrink-0 text-right">
-                        <span className="num block font-semibold">{formatPrice(i.latest.price)}</span>
-                        <span className="block text-xs"><Change pct={i.change_7d?.pct_change} /></span>
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-muted">No AMIS data</span>
-                    )}
-                  </button>
-                </li>
-              ))}
+                      {i.latest && i.freshness && i.freshness.status !== 'fresh' ? (
+                        // an old price never reads as today's (CLAUDE.md rule 5): its date and status instead of a change
+                        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                          <span className="num font-semibold text-muted">{formatPrice(i.latest.price)}</span>
+                          <span className="text-xs text-muted">from {formatDate(i.latest.date)}</span>
+                          <FreshnessPill status={i.freshness.status} />
+                        </span>
+                      ) : i.latest ? (
+                        <span className="flex shrink-0 flex-col items-end text-right">
+                          <span className="num font-semibold">{formatPrice(i.latest.price)}</span>
+                          <span className="text-xs"><Change pct={i.change_7d?.pct_change} /></span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-xs text-muted">No AMIS data</span>
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
-            <p className="mt-3 text-xs text-muted">
-              Wholesale price per kg as published by AMIS Punjab. Change is against the price about a week earlier.
-              {' '}<Link to="/data-health" className="text-primary underline-offset-2 hover:underline">How fresh is the data?</Link>
+            <p className="border-t border-border px-4 py-3 text-xs text-muted sm:px-5">
+              Change is against the price about a week earlier. <Link to="/data-health" className="link">How fresh is the data?</Link>
             </p>
           </Card>
         </div>

@@ -6,9 +6,10 @@ import { ForecastStrip } from '../components/forecast'
 import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, Table } from '../components/ui'
+import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Table } from '../components/ui'
 import { formatDate, formatDateTime, formatPrice, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
+import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
 
 export function Forecasting() {
   const sel = useSeriesParams()
@@ -19,20 +20,20 @@ export function Forecasting() {
 
   return (
     <div>
-      <PageHeader title="Forecasting" intro="Expected weekly average wholesale price 1, 2 and 4 weeks ahead, for the 21 series with enough recent AMIS data. Forecasts are estimates — always shown apart from observed prices." />
-      <Card className="mb-4"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></Card>
+      <PageHeader title="Forecasts" intro="Expected weekly average wholesale price 1, 2 and 4 weeks ahead, for the 21 series with enough recent AMIS data. Forecasts are estimates — always shown apart from observed prices." />
+      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></Card>
 
       {q.isLoading && <Card><Loading lines={6} /></Card>}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data && (
-        <div className="fade-in grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="fade-in grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card>
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold">{cName(q.data.commodity)} · {titleCase(cityOf(q.data.market))}</h2>
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h2 className="display text-[1.5rem] font-semibold">{cName(q.data.commodity)}, {titleCase(cityOf(q.data.market))}</h2>
               <ForecastStatusPill status={q.data.status} />
             </div>
             <ForecastStrip block={q.data.forecast} status={q.data.status} reason={q.data.reason} lastObs={q.data.last_observation_date} />
-            <div className="mt-5">
+            <div className="mt-7">
               <ChartOrTable
                 title="Actual vs forecast (weekly average, Rs/kg)"
                 chart={<ForecastChart label="Weekly actual prices and forecast" actual={q.data.actual} forecast={q.data.forecast} />}
@@ -49,13 +50,13 @@ export function Forecasting() {
         </div>
       )}
 
-      <Card className="mt-4">
-        <h2 className="mb-2 text-base font-semibold">All forecast series</h2>
+      <Card className="mt-5" aria-labelledby="all-fc-h">
+        <PanelHeader id="all-fc-h" title="All forecast series" />
         {overview.isLoading && <Loading lines={5} />}
         {overview.isError && <ErrorState error={overview.error} onRetry={() => overview.refetch()} />}
         {overview.data && (
           <>
-            <p className="mb-2 text-sm text-muted">
+            <p className="mb-3 text-sm text-muted">
               {overview.data.last_run
                 ? <>Last forecast run {formatDateTime(overview.data.last_run.finished_at ?? overview.data.last_run.started_at)}: {overview.data.last_run.status} ({overview.data.last_run.n_served} served, {overview.data.last_run.n_unavailable} not forecast, {overview.data.last_run.n_failed} failed).</>
                 : 'No forecast run yet.'}
@@ -83,23 +84,24 @@ export function Forecasting() {
 function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: string }) | null; loading: boolean }) {
   return (
     <Card aria-labelledby="model-h">
-      <h2 id="model-h" className="text-base font-semibold">Model</h2>
-      {loading && <Loading lines={3} />}
+      <h2 id="model-h" className="section-title">The forecasting model</h2>
+      {loading && !model?.name && <Loading lines={3} />}
       {!loading && !model && (
         <p className="mt-2 text-sm text-muted">No model is in production yet. A model is served only after it beats the simple "same as last week" forecast on past data (the promotion gate).</p>
       )}
       {model?.name && (
-        <dl className="mt-2 space-y-1 text-sm">
-          <div className="flex justify-between gap-2"><dt className="text-muted">Name</dt><dd>{model.name} {model.version}</dd></div>
-          {model.family && <div className="flex justify-between gap-2"><dt className="text-muted">Type</dt><dd>{model.family}</dd></div>}
+        <dl className="mt-3 text-sm">
+          <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Name</dt><dd className="text-right">{FORECAST_MODEL_NAME}</dd></div>
+          {model.version && <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Version</dt><dd className="num text-right">{modelRelease(model.version)}</dd></div>}
+          <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Type</dt><dd className="text-right">{modelFamilyLabel(model.family)}</dd></div>
           {model.family === 'foundation' ? (
-            <div className="flex justify-between gap-2"><dt className="text-muted">Training</dt><dd className="text-right">Pretrained, not trained on our prices; reads each series' weekly prices up to the forecast week</dd></div>
-          ) : model.trained_until && <div className="flex justify-between gap-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
+            <div className="flex justify-between gap-3 py-2"><dt className="shrink-0 text-muted">Training</dt><dd className="text-right">Pretrained, not trained on our prices; reads each series' weekly prices up to the forecast week</dd></div>
+          ) : model.trained_until && <div className="flex justify-between gap-3 py-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
         </dl>
       )}
       {model?.metrics_by_horizon && (
         <>
-          <h3 className="mt-5 text-sm font-semibold">How reliable is this forecast?</h3>
+          <h3 className="mt-6 text-sm font-semibold">How reliable is this forecast?</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {horizons(model.metrics_by_horizon).map(([h, m]) => (
               <li key={h}>
@@ -110,7 +112,7 @@ function ModelCard({ model, loading }: { model: (ForecastModel & { stage?: strin
             ))}
           </ul>
           <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
-          <h3 className="mt-4 text-sm font-semibold">Exact figures</h3>
+          <h3 className="mt-5 mb-1 text-sm font-semibold">Exact figures</h3>
           <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']} align={['left', 'right', 'right']}
             rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, m.mase?.toFixed(2) ?? '—', m.mae?.toFixed(2) ?? '—'])} />
           <p className="mt-2 text-xs text-muted">MASE below 1 means the model's average error is smaller than simply repeating last week's price. MAE is the average error in rupees per kg.</p>

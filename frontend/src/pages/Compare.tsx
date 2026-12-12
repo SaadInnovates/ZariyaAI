@@ -7,6 +7,9 @@ import { marketOf, SCOPE_CITIES, SCOPE_COMMODITIES } from '../lib/scope'
 
 type Mode = 'cities' | 'commodities'
 
+// a checkbox drawn as a selectable chip; the real checkbox stays visible for clarity
+const chip = 'flex cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm transition-colors duration-150 hover:border-faint has-[:checked]:border-primary-line has-[:checked]:bg-primary-soft'
+
 export function Compare() {
   const commodities = useCommodities()
   const cities = useCities()
@@ -35,32 +38,32 @@ export function Compare() {
   return (
     <div>
       <PageHeader title="Market comparison" intro="Weekly wholesale averages side by side: one commodity across cities, or several commodities in one city." />
-      <Card className="mb-4 space-y-3">
+      <Card className="mb-5 space-y-5">
         <Segmented label="Compare" value={mode} onChange={setMode} options={[{ value: 'cities', label: 'One commodity, several cities' }, { value: 'commodities', label: 'One city, several commodities' }]} />
         {mode === 'cities' ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <label className="text-sm font-medium"><span className="flex items-baseline justify-between gap-2">Commodity <UrduName text={scopeC.find((c) => c.code === commodity)?.name_ur} className="text-base font-normal" /></span>
-              <select className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2" value={commodity} onChange={(e) => setCommodity(e.target.value)}>
+              <select className="field mt-1.5" value={commodity} onChange={(e) => setCommodity(e.target.value)}>
                 {scopeC.map((c) => <option key={c.code} value={c.code}>{c.name_en}</option>)}
               </select>
             </label>
             <fieldset className="text-sm"><legend className="font-medium">Cities</legend>
-              <div className="mt-1 flex flex-wrap gap-3">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {SCOPE_CITIES.map((c) => (
-                  <label key={c} className="flex items-center gap-1.5"><input type="checkbox" checked={picked.includes(c)} onChange={() => toggle(picked, setPicked, c)} />{cityName(c)}</label>
+                  <label key={c} className={chip}><input type="checkbox" checked={picked.includes(c)} onChange={() => toggle(picked, setPicked, c)} />{cityName(c)}</label>
                 ))}
               </div>
             </fieldset>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <div className="text-sm font-medium">City
-              <div className="mt-1"><Segmented full label="City" value={city} onChange={setCity} options={SCOPE_CITIES.map((c) => ({ value: c, label: cityName(c) }))} /></div>
+              <div className="mt-1.5"><Segmented full label="City" value={city} onChange={setCity} options={SCOPE_CITIES.map((c) => ({ value: c, label: cityName(c) }))} /></div>
             </div>
             <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 6)</legend>
-              <div className="mt-1 flex flex-wrap gap-3">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {scopeC.map((c) => (
-                  <label key={c.code} className="flex items-center gap-1.5"><input type="checkbox" checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)} />{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></label>
+                  <label key={c.code} className={chip}><input type="checkbox" checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)} />{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></label>
                 ))}
               </div>
             </fieldset>
@@ -68,11 +71,11 @@ export function Compare() {
         )}
       </Card>
 
-      {count < 2 && <EmptyState title="Pick at least two to compare" />}
+      {count < 2 && <EmptyState title="Pick at least two to compare">Tick two or more boxes above; up to six lines fit on one chart.</EmptyState>}
       {count >= 2 && q.isLoading && <Card><Loading lines={6} /></Card>}
       {count >= 2 && q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {count >= 2 && q.data && (
-        <div className="fade-in space-y-4">
+        <div className="fade-in space-y-5">
           <Card>
             <ChartOrTable
               title="Weekly average price, last 2 years"
@@ -84,7 +87,7 @@ export function Compare() {
             />
           </Card>
           <Card>
-            <h2 className="mb-2 text-base font-semibold">Latest price of each</h2>
+            <h2 className="section-title mb-3">Latest price of each</h2>
             {/* four columns are wider than a 390 px phone: the table scrolls, the page does not */}
             <div className="overflow-x-auto">
             <Table caption="Latest prices" head={['Series', 'Latest price', 'Observed', 'Freshness']} align={['left', 'right', 'right', 'right']}

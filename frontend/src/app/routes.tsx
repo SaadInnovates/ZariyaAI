@@ -3,19 +3,22 @@ import { Dashboard } from '../pages/Dashboard'
 import { Landing } from '../pages/Landing'
 import { NotFound } from '../pages/NotFound'
 import { Loading } from '../components/ui'
-import { Layout } from './Layout'
+import { Layout, MarketingLayout } from './Layout'
 
 // Landing and Dashboard load at once (the phone-first screens, no charts). The chart pages are split out so the
-// charting library is only downloaded when one of them is opened.
+// charting library is only downloaded when one of them is opened; the landing page's 3D scene is split out too.
 const lazy = <M,>(load: () => Promise<M>, name: keyof M) => async () => ({ Component: (await load())[name] as React.ComponentType })
 
 export const routes: RouteObject[] = [
+  {
+    element: <MarketingLayout />,
+    children: [{ path: '/', element: <Landing /> }],
+  },
   {
     element: <Layout />,
     // shown while a lazily loaded page is downloaded on the very first navigation
     hydrateFallbackElement: <div className="mx-auto max-w-6xl p-6"><Loading label="Loading page" /></div>,
     children: [
-      { path: '/', element: <Landing /> },
       { path: '/dashboard', element: <Dashboard /> },
       { path: '/explorer', lazy: lazy(() => import('../pages/Explorer'), 'Explorer') },
       { path: '/analytics', lazy: lazy(() => import('../pages/Analytics'), 'Analytics') },

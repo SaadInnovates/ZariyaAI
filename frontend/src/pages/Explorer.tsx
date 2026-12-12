@@ -4,7 +4,7 @@ import { useHistory, useSummary } from '../api/hooks'
 import { PriceChart } from '../components/charts'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, SourceLine, Stat, Table } from '../components/ui'
+import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, SourceLine, Stat, StatGrid, Table } from '../components/ui'
 import { formatDate, formatPrice, pointDate, weeksAgo } from '../lib/format'
 
 type Freq = 'D' | 'W' | 'M'
@@ -24,18 +24,19 @@ export function Explorer() {
   return (
     <div>
       <PageHeader title="Commodity explorer" intro="Price history of one commodity in one mandi: daily as published, or as weekly and monthly averages." />
-      <Card className="mb-4"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
+      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
 
       {summary.isLoading && <Card><Loading lines={4} /></Card>}
-      {notFound && <EmptyState title="No AMIS prices for this commodity in this city">{summary.error?.message}</EmptyState>}
+      {notFound && <EmptyState title="No AMIS prices for this commodity in this city">{summary.error?.message} Pick another commodity or city above.</EmptyState>}
       {summary.isError && !notFound && <ErrorState error={summary.error} onRetry={() => summary.refetch()} />}
 
       {summary.data && (
-        <div className="fade-in space-y-4">
+        <div className="fade-in space-y-5">
           <Card>
-            <p className="num text-3xl font-bold">{formatPrice(summary.data.latest.price)} <span className="text-base font-medium text-muted">per kg</span></p>
-            <div className="mt-1"><SourceLine source={summary.data.source.toUpperCase()} date={summary.data.latest.date} status={summary.data.freshness.status} ageDays={summary.data.freshness.age_days} /></div>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <p className="text-sm text-muted">Latest price</p>
+            <p className="figure mt-1 text-[2.4rem] font-semibold leading-none sm:text-5xl">{formatPrice(summary.data.latest.price)}<span className="ml-2 font-sans text-base font-medium tracking-normal text-muted">per kg</span></p>
+            <div className="mt-3"><SourceLine source={summary.data.source.toUpperCase()} date={summary.data.latest.date} status={summary.data.freshness.status} ageDays={summary.data.freshness.age_days} /></div>
+            <div className="mt-6"><StatGrid>
               <Stat label="7 days" value={<Change pct={summary.data.changes['7d'].pct_change} />} sub={summary.data.changes['7d'].from_date ? `from ${formatDate(summary.data.changes['7d'].from_date)}` : 'no comparable day'} />
               <Stat label="30 days" value={<Change pct={summary.data.changes['30d'].pct_change} />} />
               <Stat label="1 year" value={<Change pct={summary.data.changes['365d'].pct_change} />} />
@@ -44,13 +45,13 @@ export function Explorer() {
               <Stat label="Highest, last year" value={formatPrice(summary.data.last_365d.max)} sub={formatDate(summary.data.last_365d.max_date)} />
               <Stat label="Days with a price" value={`${Math.round(summary.data.coverage.share_days_observed * 100)}%`} sub={`since ${formatDate(summary.data.coverage.first_date)}`} />
               <Stat label="Longest gap" value={`${summary.data.coverage.longest_gap_days} days`} />
-            </div>
+            </StatGrid></div>
           </Card>
 
           <Card>
-            <div className="mb-3 flex flex-wrap gap-2">
-              <Segmented label="Frequency" value={freq} onChange={setFreq} options={[{ value: 'D', label: 'Daily' }, { value: 'W', label: 'Weekly' }, { value: 'M', label: 'Monthly' }]} />
-              <Segmented label="Period" value={range} onChange={setRange} options={[{ value: '1y', label: '1 year' }, { value: '3y', label: '3 years' }, { value: 'all', label: 'All' }]} />
+            <div className="mb-5 flex flex-wrap gap-2">
+              <Segmented size="sm" label="Frequency" value={freq} onChange={setFreq} options={[{ value: 'D', label: 'Daily' }, { value: 'W', label: 'Weekly' }, { value: 'M', label: 'Monthly' }]} />
+              <Segmented size="sm" label="Period" value={range} onChange={setRange} options={[{ value: '1y', label: '1 year' }, { value: '3y', label: '3 years' }, { value: 'all', label: 'All' }]} />
             </div>
             {history.isLoading && <Loading lines={6} />}
             {history.isError && <ErrorState error={history.error} onRetry={() => history.refetch()} />}
@@ -62,7 +63,7 @@ export function Explorer() {
                   rows={[...history.data.points].reverse().map((p) => 'date' in p
                     ? [formatDate(p.date), formatPrice(p.price), formatPrice(p.min), formatPrice(p.max), p.isolated_spike ? 'likely entry error, excluded' : p.quality_status === 'suspect' ? 'suspect' : '']
                     : [formatDate(pointDate(p)), formatPrice(p.price), p.n_obs])} />}
-                footnote={`${history.data.note}.${summary.data.isolated_spikes_excluded ? ` ${summary.data.isolated_spikes_excluded} isolated one-day spikes (likely data-entry errors) are left out.` : ''}`}
+                footnote={`${history.data.note.charAt(0).toUpperCase()}${history.data.note.slice(1)}.${summary.data.isolated_spikes_excluded ? ` ${summary.data.isolated_spikes_excluded} isolated one-day spikes (likely data-entry errors) are left out.` : ''}`}
               />
             ))}
           </Card>

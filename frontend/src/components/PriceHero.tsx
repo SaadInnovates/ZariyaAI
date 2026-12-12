@@ -2,50 +2,59 @@ import { Link } from 'react-router'
 import type { DashboardItem } from '../api/types'
 import { formatDate, formatPrice } from '../lib/format'
 import { ForecastStrip } from './forecast'
-import { Card, Change, EmptyState, SourceLine, UrduName } from './ui'
+import { Change, SourceLine, UrduName } from './ui'
 
-/** The dashboard price card (DESIGN-BRIEF, Google Weather): today's rate as one big number, its source, date and
- *  freshness right under it, the change since last week, then the 1/2/4-week forecast strip. Also used on the Landing page. */
+/** The dashboard price card (DESIGN-BRIEF, Google Weather): today's rate as one big figure, its source, date and
+ *  freshness right under it, the change since last week; then, in its own tinted zone with a dashed edge, the
+ *  1/2/4-week forecast, so an estimate can never be read as an observed price. Also used on the Landing page. */
 export function PriceHero({ item, cityName }: { item: DashboardItem; cityName: string }) {
   const fc = item.forecast
+  const old = item.freshness && item.freshness.status !== 'fresh'
   return (
-    <Card aria-labelledby="hero-h" className="fade-in" as="article">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id="hero-h" className="text-xl font-semibold">{item.name_en}</h2>
-          <p className="text-sm text-muted">Wholesale · {cityName} AMIS mandi</p>
-        </div>
-        <UrduName text={item.name_ur} className="text-2xl" />
-      </div>
-
-      {item.latest ? (
-        <>
-          <p className="num mt-4 text-5xl font-bold tracking-tight">
-            {formatPrice(item.latest.price)}<span className="ml-2 text-base font-medium text-muted">per kg</span>
-          </p>
-          <div className="mt-2">
-            <SourceLine source="AMIS" date={item.latest.date} status={item.freshness?.status} ageDays={item.freshness?.age_days} />
+    <article aria-labelledby={`hero-${item.commodity}`} className="fade-in overflow-hidden rounded-hero border border-border bg-surface shadow-[var(--shadow-hero)]">
+      <div className="px-5 pt-5 pb-6 sm:px-7 sm:pt-6">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id={`hero-${item.commodity}`} className="display text-[1.6rem] font-semibold leading-tight">{item.name_en}</h2>
+            <p className="mt-0.5 text-sm text-muted">Wholesale, {cityName} AMIS mandi</p>
           </div>
-          {item.freshness && item.freshness.status !== 'fresh' && (
-            <p className="mt-2 rounded-md bg-delayed-soft px-3 py-2 text-sm text-delayed">
-              This is the latest price AMIS has published — from {formatDate(item.latest.date)}, not today.
-            </p>
-          )}
-          <p className="mt-3 text-base">
-            <Change pct={item.change_7d?.pct_change} label={item.change_7d?.from_date ? `since ${formatDate(item.change_7d.from_date)}` : 'vs last week'} />
-          </p>
-        </>
-      ) : (
-        <div className="mt-4"><EmptyState title={`AMIS publishes no ${item.name_en.toLowerCase()} price for ${cityName}`}>Pick another commodity or city.</EmptyState></div>
-      )}
+          <UrduName text={item.name_ur} className="-mt-1 shrink-0 text-[1.7rem] text-text" />
+        </div>
 
-      <div className="mt-5 border-t border-border pt-4">
-        <h3 className="mb-2 text-sm font-semibold">Next weeks (forecast)</h3>
-        <ForecastStrip block={fc?.forecast ?? null} status={fc?.status ?? 'no_forecast'} reason={fc?.reason ?? ''} lastObs={item.latest?.date ?? null} />
-        <Link to={`/forecasting?commodity=${item.commodity}&city=${item.market.replace(/_amis$/, '')}`} className="mt-3 inline-block text-sm font-medium text-primary hover:text-primary-strong">
-          Forecast details →
-        </Link>
+        {item.latest ? (
+          <>
+            <p className={`figure mt-5 text-[2.9rem] font-semibold leading-none sm:text-[3.6rem] ${old ? 'text-muted' : 'text-text'}`}>
+              {formatPrice(item.latest.price)}<span className="ml-2 align-baseline font-sans text-base font-medium tracking-normal text-muted">per kg</span>
+            </p>
+            <div className="mt-3">
+              <SourceLine source="AMIS" date={item.latest.date} status={item.freshness?.status} ageDays={item.freshness?.age_days} />
+            </div>
+            {old && (
+              <p className="mt-3 rounded-md border border-delayed/25 bg-delayed-soft px-3 py-2 text-sm text-delayed">
+                This is the latest price AMIS has published — from {formatDate(item.latest.date)}, not today.
+              </p>
+            )}
+            <p className="mt-3 text-[0.975rem]">
+              <Change pct={item.change_7d?.pct_change} label={item.change_7d?.from_date ? `since ${formatDate(item.change_7d.from_date)}` : 'vs last week'} />
+            </p>
+          </>
+        ) : (
+          <div className="mt-5 rounded-md border border-dashed border-border-strong bg-bg px-4 py-5 text-center">
+            <p className="font-medium">AMIS publishes no {item.name_en.toLowerCase()} price for {cityName}</p>
+            <p className="mt-1 text-sm text-muted">Pick another commodity or city.</p>
+          </div>
+        )}
       </div>
-    </Card>
+
+      <div className="border-t border-dashed border-forecast/40 bg-forecast-soft/60 px-5 pt-4 pb-5 sm:px-7">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-semibold text-forecast-text">Next weeks (forecast)</h3>
+          <Link to={`/forecasting?commodity=${item.commodity}&city=${item.market.replace(/_amis$/, '')}`} className="text-sm font-medium text-primary hover:text-primary-strong hover:underline">
+            Forecast details
+          </Link>
+        </div>
+        <ForecastStrip tone="tinted" block={fc?.forecast ?? null} status={fc?.status ?? 'no_forecast'} reason={fc?.reason ?? ''} lastObs={item.latest?.date ?? null} />
+      </div>
+    </article>
   )
 }

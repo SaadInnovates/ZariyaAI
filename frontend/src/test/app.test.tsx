@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
 import { formatDate, formatPct } from '../lib/format'
+import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
 import { renderApp } from './render'
@@ -100,7 +101,7 @@ describe('Data health', () => {
 
 describe('Navigation and placeholders', () => {
   it('has all main pages in the navigation', async () => {
-    renderApp('/')
+    renderApp('/dashboard')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     for (const n of NAV) expect(within(nav).getByRole('link', { name: n.label })).toHaveAttribute('href', n.to)
     expect(screen.getByText(/Weather data by Open-Meteo.com \(CC BY 4.0\)/)).toBeInTheDocument()
@@ -194,5 +195,52 @@ describe('AI market analyst (Sprint 6)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'How fresh is the AMIS data?' }))
     expect(await screen.findByText(/Too many questions in a short time/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})
+
+describe('Product identity (2026-12-12): no model or provider names in the interface', () => {
+  it('rewrites model and provider identifiers in free text, and leaves ordinary words alone', () => {
+    expect(scrubModelNames('model chronos3_small; from prices up to 2 Dec 2026')).toBe('the Zariya forecast model; from prices up to 2 Dec 2026')
+    expect(scrubModelNames('Answered by groq:openai/gpt-oss-120b')).toBe('Answered by the Zariya Assistant')
+    expect(scrubModelNames('xgb_from2008 v2026-12-04_abc')).toBe('the Zariya forecast model')
+    expect(scrubModelNames('Onion and tomato together in Lahore')).toBe('Onion and tomato together in Lahore')
+    expect(modelLabel({ version: '2026-12-04_be016995' })).toBe('Zariya forecast model, release of 4 Dec 2026')
+  })
+
+  it('the assistant names neither the model nor the provider when an AI model is connected', async () => {
+    server.use(http.get(api('/assistant/status/'), () => HttpResponse.json(F.assistantStatus(true))))
+    server.use(http.post(api('/assistant/query/'), () => HttpResponse.json({ ...F.assistantAnswer, mode: 'llm', model: 'groq:test-model' })))
+    renderApp('/assistant')
+    expect(await screen.findByTestId('assistant-mode')).toHaveTextContent(/Zariya Assistant/)
+    await userEvent.type(screen.getByLabelText('Your question'), 'tomato price in Lahore')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    await screen.findByText(/Written by the Zariya Assistant/)
+    expect(document.body.textContent).not.toMatch(/groq|test-model|chronos/i)
+  })
+
+  it('forecasts are credited to the Zariya forecast model, not an internal model name', async () => {
+    server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
+    renderApp('/dashboard')
+    await screen.findByRole('list', { name: /Forecast of the weekly average price/ })
+    expect(screen.getByText(/by the Zariya forecast model/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/test_model/)
+  })
+})
+
+describe('Landing price field', () => {
+  it('says plainly when the field has no prices to draw (no WebGL in tests: the static fallback is used)', async () => {
+    renderApp('/')
+    expect(await screen.findByText(/the field is flat/)).toBeInTheDocument()
+  })
+})
+
+describe('Segmented control', () => {
+  it('moves the selection with the arrow keys', async () => {
+    renderApp('/dashboard')
+    const lahore = await screen.findByRole('radio', { name: 'Lahore' })
+    lahore.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'Faisalabad' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Faisalabad' })).toHaveFocus()
   })
 })

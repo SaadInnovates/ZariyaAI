@@ -21,10 +21,10 @@ export function Analytics() {
   return (
     <div>
       <PageHeader title="Price analytics" intro="Trends with a moving average and year-on-year change, and the typical price pattern across the months of the year." />
-      <Card className="mb-4"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
+      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
 
-      <Card className="mb-4">
-        <div className="mb-3"><Segmented label="Trend frequency" value={freq} onChange={setFreq} options={[{ value: 'W', label: 'Weekly (2 years)' }, { value: 'M', label: 'Monthly (5 years)' }]} /></div>
+      <Card className="mb-5">
+        <div className="mb-5"><Segmented size="sm" label="Trend frequency" value={freq} onChange={setFreq} options={[{ value: 'W', label: 'Weekly (2 years)' }, { value: 'M', label: 'Monthly (5 years)' }]} /></div>
         {trends.isLoading && <Loading lines={6} />}
         {trends.isError && <ErrorState error={trends.error} onRetry={() => trends.refetch()} />}
         {trends.data && (trends.data.points.length === 0 ? <EmptyState title="No prices in this period" /> : (
@@ -43,9 +43,9 @@ export function Analytics() {
         ))}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card aria-labelledby="yoy-h">
-          <h2 id="yoy-h" className="mb-2 text-base font-semibold">Year-on-year change</h2>
+          <h2 id="yoy-h" className="section-title mb-3">Year-on-year change</h2>
           {monthly.isLoading && <Loading lines={6} />}
           {monthly.isError && <ErrorState error={monthly.error} onRetry={() => monthly.refetch()} />}
           {monthly.data && <YoyList points={monthly.data.points} />}
@@ -78,13 +78,13 @@ function YoyList({ points }: { points: Array<{ period_start?: string; period_end
     <>
       <ul className="divide-y divide-border">
         {rows.map((p) => (
-          <li key={p.period_start} className="flex items-center justify-between py-2 text-sm">
+          <li key={p.period_start} className="flex items-center justify-between py-2.5 text-sm">
             <span>{formatMonth(p.period_start)}{p.period_start!.slice(0, 7) === thisMonth && <span className="text-muted"> (to date)</span>}</span>
             <Change pct={p.yoy_pct} />
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-muted">Monthly average compared with the same month a year earlier · AMIS Punjab.</p>
+      <p className="mt-3 border-t border-border pt-3 text-xs text-muted">Monthly average compared with the same month a year earlier · AMIS Punjab.</p>
     </>
   )
 }

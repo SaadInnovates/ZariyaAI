@@ -1,20 +1,40 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
+import { scrubModelNames } from '../lib/brand'
 import { formatDate, formatPct } from '../lib/format'
+import { IconChart, IconRetry, IconTable } from './icons'
 
-export function Card({ children, className = '', as: Tag = 'section', ...rest }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }) {
-  return <Tag className={`rounded-card border border-border bg-surface p-4 sm:p-5 ${className}`} {...rest}>{children}</Tag>
+type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }
+
+/** A panel: white surface, 1 px border, no shadow (flat; only floating layers cast shadows). */
+export function Card({ children, className = '', as: Tag = 'section', ...rest }: CardProps) {
+  return <Tag className={`rounded-card border border-border bg-surface p-4 sm:p-6 ${className}`} {...rest}>{children}</Tag>
 }
 
+/** Page title (serif) with a short plain-language intro; also sets the document title. */
 export function PageHeader({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1>
-        {intro && <p className="mt-1 max-w-2xl text-muted">{intro}</p>}
+    <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+      <title>{`${title} | Zariya`}</title>
+      <div className="min-w-0">
+        <h1 className="display text-[1.85rem] font-semibold sm:text-[2.35rem]">{title}</h1>
+        {intro && <p className="mt-2 max-w-[62ch] text-[0.975rem] text-muted">{intro}</p>}
+      </div>
+      {children && <div className="shrink-0">{children}</div>}
+    </header>
+  )
+}
+
+/** A heading for a panel, with optional controls on the right. */
+export function PanelHeader({ id, title, children, sub }: { id?: string; title: ReactNode; children?: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h2 id={id} className="section-title">{title}</h2>
+        {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
       </div>
       {children}
-    </header>
+    </div>
   )
 }
 
@@ -28,27 +48,29 @@ const FRESH: Record<FreshnessStatus, { label: string; cls: string }> = {
   delayed: { label: 'Delayed', cls: 'bg-delayed-soft text-delayed' },
   stale: { label: 'Stale', cls: 'bg-stale-soft text-stale' },
   source_unavailable: { label: 'Source unavailable', cls: 'bg-stale-soft text-stale' },
-  no_data: { label: 'No data', cls: 'bg-bg text-muted' },
+  no_data: { label: 'No data', cls: 'bg-sunken text-muted' },
 }
+
+const pill = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[0.2rem] text-xs font-medium leading-4'
 
 /** Freshness is always a word (+ age), never colour alone. */
 export function FreshnessPill({ status, ageDays }: { status: FreshnessStatus; ageDays?: number | null }) {
   const f = FRESH[status] ?? FRESH.no_data
   const age = ageDays === null || ageDays === undefined ? '' : ageDays === 0 ? ' · today' : ageDays === 1 ? ' · 1 day old' : ` · ${ageDays} days old`
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${f.cls}`}>
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{f.label}{age}
+    <span className={`${pill} ${f.cls}`}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />{f.label}{age}
     </span>
   )
 }
 
-/** "AMIS · 2 Dec 2026 · Fresh" — the provenance line under every number (DESIGN-BRIEF: Our World in Data). */
+/** The provenance line under every number (DESIGN-BRIEF, Our World in Data): source | observed date | freshness. */
 export function SourceLine({ source, date, status, ageDays }: { source: string; date: string | null; status?: FreshnessStatus; ageDays?: number | null }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-      <span className="font-medium uppercase tracking-wide">{source}</span>
-      <span aria-hidden>·</span>
-      <span>Observed {formatDate(date)}</span>
+    <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted">
+      <span className="font-semibold text-text">{source}</span>
+      <span aria-hidden className="h-3.5 w-px bg-border-strong" />
+      <span className="num">Observed {formatDate(date)}</span>
       {status && <FreshnessPill status={status} ageDays={ageDays} />}
     </p>
   )
@@ -60,7 +82,7 @@ export function Change({ pct, label }: { pct: number | null | undefined; label?:
   return (
     <span className={`num font-medium ${cls}`}>
       {c.text}
-      {label && <span className="ml-1 font-normal text-muted">{label}</span>}
+      {label && <span className="ml-1.5 font-normal text-muted">{label}</span>}
     </span>
   )
 }
@@ -70,69 +92,91 @@ const FORECAST_LABEL: Record<ForecastStatus, string> = {
 }
 
 export function ForecastStatusPill({ status }: { status: ForecastStatus }) {
-  const cls = status === 'served' ? 'bg-forecast-soft text-forecast-text' : status === 'failed' ? 'bg-stale-soft text-stale' : 'bg-bg text-muted'
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>{FORECAST_LABEL[status]}</span>
+  const cls = status === 'served' ? 'bg-forecast-soft text-forecast-text' : status === 'failed' ? 'bg-stale-soft text-stale' : 'bg-sunken text-muted'
+  return <span className={`${pill} ${cls}`}>{FORECAST_LABEL[status]}</span>
 }
 
+/** Structural skeleton: grey bars where the content will be. Announced once to screen readers. */
 export function Loading({ label = 'Loading', lines = 3 }: { label?: string; lines?: number }) {
   return (
-    <div role="status" aria-live="polite" className="space-y-3">
+    <div role="status" aria-live="polite" className="space-y-3 py-1">
       <span className="sr-only">{label}…</span>
       {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="h-4 animate-pulse rounded bg-border" style={{ width: `${90 - i * 15}%` }} />
+        <div key={i} className="skeleton h-3.5" style={{ width: `${92 - ((i * 17) % 45)}%` }} />
       ))}
     </div>
   )
 }
 
+/** What failed and how to fix it, next to where it happened. Never shows old numbers instead. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const msg = error instanceof Error ? error.message : 'Something went wrong.'
+  const msg = scrubModelNames(error instanceof Error ? error.message : 'Something went wrong.')
   return (
-    <div role="alert" className="rounded-card border border-stale/30 bg-stale-soft p-4 text-sm">
-      <p className="font-medium text-stale">Could not load this data.</p>
-      <p className="mt-1 text-text">{msg}</p>
+    <div role="alert" className="rounded-card border border-stale/25 bg-stale-soft px-4 py-3.5 text-sm">
+      <p className="font-medium text-stale">Could not load this data</p>
+      <p className="mt-0.5 text-text">{msg}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-3 rounded-md border border-border bg-surface px-3 py-1.5 font-medium hover:bg-bg">
-          Try again
+        <button type="button" onClick={onRetry} className="btn btn-secondary btn-sm mt-3">
+          <IconRetry size={15} />Try again
         </button>
       )}
     </div>
   )
 }
 
-export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-card border border-dashed border-border bg-surface p-6 text-center">
+    <div className="rounded-card border border-dashed border-border-strong bg-surface px-6 py-8 text-center">
       <p className="font-medium">{title}</p>
       {children && <div className="mx-auto mt-1 max-w-md text-sm text-muted">{children}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   )
 }
 
-/** `full`: stretches to the container on phones (large tap targets), natural width from `sm` up. */
-export function Segmented<T extends string>({ label, options, value, onChange, full = false }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void; full?: boolean }) {
+/** A radio group drawn as a segmented control. Arrow keys move the selection (WAI-ARIA radio group).
+ *  `full`: stretches to the container on phones (large tap targets), natural width from `sm` up. */
+export function Segmented<T extends string>({ label, options, value, onChange, full = false, size = 'md' }: {
+  label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void; full?: boolean; size?: 'sm' | 'md'
+}) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const onKey = (e: KeyboardEvent, i: number) => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!d) return
+    e.preventDefault()
+    const j = (i + d + options.length) % options.length
+    onChange(options[j].value)
+    refs.current[j]?.focus()
+  }
   return (
-    <div role="radiogroup" aria-label={label} className={`${full ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex'} rounded-card border border-border bg-muted-soft p-1`}>
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-          className={`${full ? 'flex-1 sm:flex-none' : ''} rounded-md px-3.5 py-2 text-sm font-medium transition-colors duration-150 ${value === o.value ? 'bg-primary text-white' : 'text-muted hover:bg-surface hover:text-text'}`}>
-          {o.label}
-        </button>
-      ))}
+    <div role="radiogroup" aria-label={label}
+      className={`${full ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex max-w-full overflow-x-auto'} gap-0.5 rounded-[8px] bg-sunken p-[3px]`}>
+      {options.map((o, i) => {
+        const on = value === o.value
+        return (
+          <button key={o.value} ref={(el) => { refs.current[i] = el }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
+            onClick={() => onChange(o.value)} onKeyDown={(e) => onKey(e, i)}
+            className={`${full ? 'flex-1 sm:flex-none' : ''} whitespace-nowrap rounded-md font-medium transition-[background-color,color,box-shadow] duration-150
+              ${size === 'sm' ? 'px-2.5 py-1 text-[0.8125rem]' : 'px-3.5 py-[0.45rem] text-sm'}
+              ${on ? 'bg-surface text-primary shadow-[0_1px_2px_rgb(20_32_48/0.08),0_0_0_1px_rgb(20_32_48/0.06)]' : 'text-muted hover:text-text'}`}>
+            {o.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
 const TONE: Record<'good' | 'warn' | 'bad' | 'info' | 'neutral', string> = {
   good: 'bg-fresh-soft text-fresh', warn: 'bg-delayed-soft text-delayed', bad: 'bg-stale-soft text-stale',
-  info: 'bg-primary-soft text-primary', neutral: 'bg-bg text-muted',
+  info: 'bg-primary-soft text-primary', neutral: 'bg-sunken text-muted',
 }
 
 /** Small rounded status pill with a dot and a word: the word carries the meaning, the colour only repeats it. */
 export function StatusPill({ tone, children }: { tone: keyof typeof TONE; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[tone]}`}>
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{children}
+    <span className={`${pill} ${TONE[tone]}`}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />{children}
     </span>
   )
 }
@@ -142,30 +186,38 @@ export function RunStatusPill({ status }: { status: string }) {
   return <StatusPill tone={RUN_TONE[status] ?? 'neutral'}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusPill>
 }
 
+/** One figure in a ledger grid (see StatGrid): label, value, optional note. No box of its own. */
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="rounded-card border border-border bg-surface p-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
+    <div className="min-w-0 bg-surface px-4 py-3.5">
+      <p className="text-xs font-medium text-muted">{label}</p>
       <p className="num mt-1 text-lg font-semibold">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
+      {sub && <p className="mt-0.5 truncate text-xs text-muted">{sub}</p>}
     </div>
   )
+}
+
+/** Figures laid out like a ledger: one outer border, hairlines between cells (not a grid of separate cards). */
+export function StatGrid({ children, cols = 4 }: { children: ReactNode; cols?: 2 | 3 | 4 }) {
+  const c = cols === 4 ? 'sm:grid-cols-4' : cols === 3 ? 'sm:grid-cols-3' : ''
+  return <div className={`grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border ${c}`}>{children}</div>
 }
 
 /** Wraps a chart with a "Show as table" toggle, so the data is readable without the chart (APP-05). */
 export function ChartOrTable({ title, chart, table, footnote }: { title: string; chart: ReactNode; table: ReactNode; footnote?: ReactNode }) {
   const [asTable, setAsTable] = useState(false)
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
-        <button type="button" onClick={() => setAsTable((v) => !v)} className="text-sm font-medium text-primary hover:text-primary-strong" aria-pressed={asTable}>
-          {asTable ? 'Show chart' : 'Show as table'}
+    <figure className="m-0">
+      <figcaption className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="section-title">{title}</h2>
+        <button type="button" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors duration-150 hover:bg-primary-soft">
+          {asTable ? <IconChart size={15} /> : <IconTable size={15} />}{asTable ? 'Show chart' : 'Show as table'}
         </button>
-      </div>
-      {asTable ? <div className="max-h-96 overflow-auto">{table}</div> : chart}
-      {footnote && <p className="mt-2 text-xs text-muted">{footnote}</p>}
-    </div>
+      </figcaption>
+      {asTable ? <div className="max-h-96 overflow-auto rounded-md border border-border px-3">{table}</div> : chart}
+      {footnote && <p className="mt-3 border-t border-border pt-3 text-xs text-muted">{footnote}</p>}
+    </figure>
   )
 }
 
@@ -178,12 +230,12 @@ export function Table({ head, rows, caption, align = [], className = '' }: { hea
     <table className={`w-full border-collapse text-sm ${className}`}>
       {caption && <caption className="sr-only">{caption}</caption>}
       <thead>
-        <tr>{head.map((h, j) => <th key={h + j} scope="col" className={`sticky top-0 border-b border-border bg-surface px-2 py-2 text-xs font-medium text-muted ${al(j)}`}>{h}</th>)}</tr>
+        <tr>{head.map((h, j) => <th key={h + j} scope="col" className={`sticky top-0 z-[1] border-b border-border bg-surface px-3 py-2.5 text-xs font-medium text-muted first:pl-0 last:pr-0 ${al(j)}`}>{h}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((r, i) => (
-          <tr key={i} className="border-b border-border last:border-0">
-            {r.map((c, j) => <td key={j} className={`num px-2 py-2 align-top ${al(j)}`}>{c}</td>)}
+          <tr key={i} className="border-b border-border transition-colors duration-150 last:border-0 hover:bg-bg/70">
+            {r.map((c, j) => <td key={j} className={`num px-3 py-2.5 align-top first:pl-0 last:pr-0 ${al(j)}`}>{c}</td>)}
           </tr>
         ))}
       </tbody>
