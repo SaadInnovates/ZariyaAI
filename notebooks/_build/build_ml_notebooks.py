@@ -15,6 +15,7 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     04f_tirex2_zero_shot                pretrained TiRex-2 (NX-AI), zero-shot
     04g_chronos2_lora_v2                Chronos-2 + LoRA v2: all series from 2015, yearly adapters, validation-picked
     04h_chronos3_correction             Chronos-3 small + a trained XGBoost correction (stacking), evaluation only
+    04i_chronos3_small_lora             Chronos-3 small + LoRA via the model's own loss (experimental), evaluation only
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -915,6 +916,135 @@ print("VERDICT:", "worth building into serving" if all(better.values()) and min(
     "base_model": K.BASE_MODEL, "features": K.FEATURES, "params": K.PARAMS, "min_train_pairs": K.MIN_TRAIN_PAIRS,
     "seconds": seconds, "better_than_base": better, "error_change_pct": gain,
     "mase_all_by_horizon": {mm: X.gate_metrics(metrics, mm, C.EVALUATED_HORIZONS) for mm in preds},
+    "interval_coverage_80": {mm: {str(h): float(v) for h, v in row.items()} for mm, row in coverage.iterrows()},
+}""")),
+]
+
+# ================================================================================================ 04i
+NB["04i_chronos3_small_lora"] = [
+    ("md", header("04i — Chronos-3 small fine-tuned with LoRA (experimental)", "04i_chronos3_small_lora",
+                  "The library does not offer fine-tuning for Chronos-3 (`fit` raises an error; the model card says "
+                  "'coming soon'), but the model computes its own training loss when given the future values. This "
+                  "notebook trains **LoRA adapters** (rank 8 on the attention projections, ~1.3 M of 157 M "
+                  "parameters) with that loss in our own training loop - **not an official recipe**, so it is only "
+                  "measured here. Same plan as 04g: all in-scope series from 2015, **one adapter per year** (each "
+                  "scores only the folds after its cutoff - leak-free), targets 8 weeks ahead, gaps stay missing, the "
+                  "last 8 weeks before each cutoff are held out and the best step is kept (step 0 = the untouched "
+                  "model, so training can only be kept if it helped on unseen weeks). Compared on the same pairs with "
+                  "zero-shot Chronos-3 small (production, from notebook 04b)",
+                  "dataset snapshot; pretrained `amazon/chronos-3-small` (Apache-2.0, pinned revision); notebook "
+                  "04b's predictions for the same snapshot (downloaded from the bucket)",
+                  "`artifacts/ml/<snapshot>/04i_chronos3_small_lora/`: `evaluation_predictions.parquet` (not read by "
+                  "05 - serving code is written only if it wins), `quantiles.parquet`, `metrics.csv`, "
+                  "`metrics_by_year.csv`, `interval_coverage.csv`, `training_log.csv`",
+                  "**T4 GPU required**: about 30–60 minutes (4 yearly fine-tunes of 600 steps + walk-forward); "
+                  "QUICK: a few minutes")),
+    ("code", SETUP),
+    ("code", FOUNDATION_SETUP),
+    ("code", common_start("04i_chronos3_small_lora", ', "torch", "transformers", "chronos-forecasting", "peft"')),
+    ("md", "## 1. Plan: one adapter per year"),
+    ("code", """
+import gc
+import torch
+from pipelines.forecasting.models import chronos3_ft as T
+from pipelines.forecasting.models import finetune as FT
+from pipelines.forecasting.models import foundation as F
+from pipelines.forecasting.models.arima import attach
+
+FT.require_peft()
+device = "cuda" if torch.cuda.is_available() else "cpu"
+if device == "cpu" and not QUICK:
+    print("WARNING: no GPU - Runtime -> Change runtime type -> T4 GPU")
+revision = F.resolve_revision(F.MODELS[T.BASE_MODEL]["repo"])
+CUTS = FT.yearly_cutoffs(folds)
+cfg = T.QUICK_TRAINING if QUICK else T.TRAINING
+print("device:", device, "| base:", F.MODELS[T.BASE_MODEL]["repo"], "revision", (revision or "unknown")[:10])
+print("LoRA:", T.LORA, "| training:", cfg, "| prediction length:", T.PREDICTION_LENGTH)
+pd.DataFrame([{"adapter": c.year, "train_targets_until": str((c - pd.Timedelta(weeks=T.VALIDATION_WEEKS)).date()),
+               "validation_until": str(c.date()), "folds_scored": len(FT.folds_of(folds, CUTS, k))}
+              for k, c in enumerate(CUTS)])
+"""),
+    ("md", "## 2. Fine-tune each year's adapter and forecast its folds"),
+    ("code", """
+frame = build_frame(wide, wweather=wweather)
+parts, logs, info = [], [], {}
+for k, cut in enumerate(CUTS):
+    mine = FT.folds_of(folds, CUTS, k)
+    t0 = time.time()
+    res = T.finetune(wide, cut, revision=revision, device=device, quick=QUICK)
+    long = F.walk_forward_foundation(wide, mine, T.make_predictor(res.pipeline))
+    parts.append(long)
+    logs += [{"adapter": cut.year, **l} for l in res.log]
+    info[str(cut.year)] = {"cutoff": str(cut.date()), "train_examples": res.train_examples,
+                           "validation_examples": res.validation_examples, "best_step": res.best_step,
+                           "trainable_parameters": res.trainable_parameters, "fine_tune_seconds": res.seconds,
+                           "total_seconds": round(time.time() - t0), "folds": len(mine), "forecasts": len(long)}
+    print(f"adapter {cut.year}: {info[str(cut.year)]}")
+    del res; gc.collect()
+    if device == "cuda":
+        torch.cuda.empty_cache()
+
+long = pd.concat(parts, ignore_index=True)
+preds = {T.NAME: attach(frame, long.rename(columns={"q50": T.NAME}), T.NAME)}
+X.store_predictions(frame, preds, OUTDIR / "evaluation_predictions.parquet")      # not read by notebook 05
+long.assign(model=T.NAME).to_parquet(OUTDIR / "quantiles.parquet", index=False)
+log_tab = pd.DataFrame(logs); log_tab.to_csv(OUTDIR / "training_log.csv", index=False)
+if "eval_loss" in log_tab:
+    ax = log_tab.dropna(subset=["eval_loss"]).pivot_table(index="step", columns="adapter", values="eval_loss").plot(
+        figsize=(7, 3), marker="o", title="validation loss on held-out weeks (step 0 = untouched model)")
+    plt.tight_layout(); plt.show()
+"""),
+    ("md", "## 3. Same pairs as zero-shot Chronos-3 small (production)\nWorth serving only if the fine-tuned row "
+           "is below `chronos3_small` at 1, 2 and 4 weeks, in most years."),
+    ("code", """
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+from pipelines.forecasting.metrics import summarise
+
+tag04b = colab.results_tag("04b_chronos_zero_shot", QUICK)
+d04b = settings.artifacts_dir / "ml" / snap.id / tag04b
+if not (d04b / "predictions.parquet").exists():
+    try:
+        colab.download_results(snap.id, tag04b)
+    except Exception as e:
+        print("04b not run for this snapshot:", type(e).__name__)
+ref = {}
+if (d04b / "predictions.parquet").exists():
+    ref = {k: v for k, v in X.align(frame, pd.read_parquet(d04b / "predictions.parquet")).items() if k == T.BASE_MODEL}
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds, **ref})
+if ref:
+    pairs = pairs[pairs[T.BASE_MODEL].notna() & pairs[T.NAME].notna()]
+models = list(preds) + list(ref)
+metrics = metrics_table(pairs, models)
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+display(metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3))
+by_year = summarise(pairs[pairs.horizon.isin(C.SERVED_HORIZONS)].assign(year=pairs.origin.dt.year), models, by=("year", "horizon"))
+by_year.to_csv(OUTDIR / "metrics_by_year.csv", index=False)
+by_year.pivot_table(index=["year", "horizon"], columns="model", values="mase").round(3)
+"""),
+    ("md", "## 4. Do the 80 % ranges hold? (target 0.80)"),
+    ("code", """
+qtab = long.assign(model=T.NAME)
+scored = pairs[["series", "origin", "horizon", "y_true"]].merge(qtab, on=["series", "origin", "horizon"])
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+"""),
+    ("md", "## 5. Verdict and run summary"),
+    ("code", """
+m = metrics[metrics.group == "all"].pivot_table(index="horizon", columns="model", values="mase")
+verdict = None
+if T.BASE_MODEL in m:
+    served = [h for h in C.SERVED_HORIZONS if h in m.index]
+    gain = {int(h): round(float(1 - m.loc[h, T.NAME] / m.loc[h, T.BASE_MODEL]) * 100, 2) for h in served}
+    verdict = "worth building into serving" if min(gain.values()) >= 1 else "not worth it - keep zero-shot Chronos-3 small"
+    print("error change vs zero-shot Chronos-3 small, % (positive = better):", gain)
+    print("VERDICT:", verdict)
+"""),
+    ("code", finish("04i_chronos3_small_lora", """{
+    "device": device, "base": F.MODELS[T.BASE_MODEL], "revision": revision, "lora": T.LORA, "training": cfg,
+    "prediction_length": T.PREDICTION_LENGTH, "train_from": T.TRAIN_FROM, "adapters": info, "verdict": verdict,
+    "mase_all_by_horizon": {mm: X.gate_metrics(metrics, mm, C.EVALUATED_HORIZONS) for mm in models},
     "interval_coverage_80": {mm: {str(h): float(v) for h, v in row.items()} for mm, row in coverage.iterrows()},
 }""")),
 ]

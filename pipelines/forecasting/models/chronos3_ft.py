@@ -1,0 +1,185 @@
+"""Experimental LoRA fine-tuning of Chronos-3 small (notebook 04i).
+
+`Chronos3Pipeline.fit` is not available (chronos-forecasting 3.0.0 raises NotImplementedError; the model card says
+"coming soon"). The model itself has a training path: `Chronos3Model.forward(context, future_target=...,
+num_output_patches=...)` returns the quantile loss it was trained with (checked in the library source and with a
+3-step test on 2026-12-13: the loss falls and the forecasts change). This module trains LoRA adapters (rank 8 on the
+attention projections q / k / v / o, ~1.3 M of 157 M parameters) with that loss in our own loop. NOT an official
+recipe - which is why it is evaluated against the production model before anything else.
+
+Data: every in-scope series from 2015, one training example per (series, week t) with an observed price at t:
+context = the series' weekly prices up to t (at most CONTEXT_WEEKS, missing weeks stay NaN - never filled), target =
+the next PREDICTION_LENGTH weeks (NaN where unobserved; masked in the loss).
+
+Leakage (rule 7): for an adapter with cutoff c, training targets end on or before c - VALIDATION_WEEKS; validation
+targets lie in (c - VALIDATION_WEEKS, c]; the adapter only scores folds that start on or after c
+(`finetune.folds_of`). The best validation step's adapter is kept.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from pipelines.forecasting.models import foundation as F
+
+NAME = "chronos3_small_lora"
+BASE_MODEL = "chronos3_small"
+TRAIN_FROM = "2015-01-01"
+PREDICTION_LENGTH = 8          # up to 4 weeks ahead + an anchor up to 4 weeks old
+VALIDATION_WEEKS = 8
+LORA = {"r": 8, "lora_alpha": 16, "lora_dropout": 0.0, "target_modules": ["q", "k", "v", "o"]}
+TRAINING = {"learning_rate": 5e-5, "num_steps": 600, "batch_size": 64, "eval_every": 100, "grad_clip": 1.0,
+            "weight_decay": 0.0, "seed": 42}
+QUICK_TRAINING = {**TRAINING, "num_steps": 6, "batch_size": 8, "eval_every": 3}
+
+
+@dataclass
+class Windows:
+    contexts: list[np.ndarray]
+    targets: np.ndarray            # (n, PREDICTION_LENGTH)
+    series: list[str]
+    origins: list[pd.Timestamp]
+
+
+def make_windows(wide: pd.DataFrame, first_origin: pd.Timestamp | None, last_origin: pd.Timestamp,
+                 target_until: pd.Timestamp, train_from: str = TRAIN_FROM, context_weeks: int = F.CONTEXT_WEEKS,
+                 horizon: int = PREDICTION_LENGTH) -> Windows:
+    """Examples for origins in [first_origin, last_origin] with an observed price at the origin; targets after
+    `target_until` are hidden (NaN), so nothing later than `target_until` is ever used as a label."""
+    w = wide.loc[pd.Timestamp(train_from):]
+    contexts, targets, series, origins = [], [], [], []
+    idx = w.index
+    for sid in w.columns:
+        v = w[sid].to_numpy(dtype="float64")
+        for i, t in enumerate(idx):
+            if t > last_origin or (first_origin is not None and t < first_origin) or np.isnan(v[i]):
+                continue
+            fut = v[i + 1:i + 1 + horizon]
+            fut_dates = idx[i + 1:i + 1 + horizon]
+            fut = np.where(fut_dates <= target_until, fut, np.nan)
+            if len(fut) < horizon:
+                fut = np.concatenate([fut, np.full(horizon - len(fut), np.nan)])
+            if np.isnan(fut).all():
+                continue
+            ctx = v[max(0, i + 1 - context_weeks):i + 1]
+            first = np.flatnonzero(~np.isnan(ctx))[0]
+            contexts.append(ctx[first:].astype("float32"))
+            targets.append(fut.astype("float32"))
+            series.append(sid)
+            origins.append(t)
+    return Windows(contexts, np.asarray(targets, dtype="float32").reshape(-1, horizon), series, origins)
+
+
+def split_for_cutoff(wide: pd.DataFrame, cutoff: pd.Timestamp, train_from: str = TRAIN_FROM) -> tuple[Windows, Windows]:
+    """Training examples (targets <= cutoff - VALIDATION_WEEKS) and validation examples whose targets lie only in
+    the held-out last VALIDATION_WEEKS weeks before the cutoff (origins from the start of that block)."""
+    val_start = cutoff - pd.Timedelta(weeks=VALIDATION_WEEKS)
+    train = make_windows(wide, None, val_start - pd.Timedelta(weeks=1), val_start, train_from)
+    val = make_windows(wide, val_start, cutoff - pd.Timedelta(weeks=1), cutoff, train_from)
+    return train, val
+
+
+def _batch(contexts: list[np.ndarray]):
+    import torch
+
+    n = max(len(c) for c in contexts)
+    out = np.full((len(contexts), n), np.nan, dtype="float32")
+    for i, c in enumerate(contexts):
+        out[i, n - len(c):] = c                    # left-pad with NaN (= missing)
+    return torch.from_numpy(out)
+
+
+def _loss(model, win: Windows, rows: np.ndarray, device) -> Any:
+    import torch
+
+    ctx = _batch([win.contexts[i] for i in rows]).to(device)
+    fut = torch.from_numpy(win.targets[rows]).to(device)
+    return model(context=ctx, future_target=fut, num_output_patches=1).loss
+
+
+@dataclass
+class TuneResult:
+    pipeline: Any
+    cutoff: pd.Timestamp
+    train_examples: int
+    validation_examples: int
+    log: list[dict]
+    best_step: int
+    seconds: float
+    trainable_parameters: int
+
+
+def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = None, device: str | None = None,
+             quick: bool = False) -> TuneResult:
+    import torch
+    from chronos import Chronos3Pipeline
+    from peft import LoraConfig, get_peft_model
+
+    cfg = QUICK_TRAINING if quick else TRAINING
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    torch.manual_seed(cfg["seed"])
+    rng = np.random.default_rng(cfg["seed"])
+    t0 = time.time()
+    train, val = split_for_cutoff(wide, cutoff)
+    if not train.contexts or not val.contexts:
+        raise ValueError(f"no training or validation examples before {cutoff.date()}")
+    pipe = Chronos3Pipeline.from_pretrained(F.MODELS[BASE_MODEL]["repo"], revision=revision, dtype=torch.float32,
+                                            device_map=device)
+    model = get_peft_model(pipe.model, LoraConfig(**LORA))
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=cfg["learning_rate"], weight_decay=cfg["weight_decay"])
+
+    def validate() -> float:
+        model.eval()
+        total, n = 0.0, 0
+        with torch.no_grad():
+            for s in range(0, len(val.contexts), cfg["batch_size"]):
+                rows = np.arange(s, min(s + cfg["batch_size"], len(val.contexts)))
+                total += float(_loss(model, val, rows, device)) * len(rows)
+                n += len(rows)
+        model.train()
+        return total / n
+
+    log = [{"step": 0, "eval_loss": validate()}]               # the untouched model: the bar to beat
+    best = {"step": 0, "loss": log[0]["eval_loss"],
+            "state": {k: v.detach().clone() for k, v in model.state_dict().items() if "lora_" in k}}
+    model.train()
+    for step in range(1, cfg["num_steps"] + 1):
+        rows = rng.integers(0, len(train.contexts), cfg["batch_size"])
+        loss = _loss(model, train, rows, device)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(params, cfg["grad_clip"])
+        opt.step()
+        if step % max(1, cfg["num_steps"] // 20) == 0:
+            log.append({"step": step, "loss": float(loss.detach())})
+        if step % cfg["eval_every"] == 0 or step == cfg["num_steps"]:
+            ev = validate()
+            log.append({"step": step, "eval_loss": ev})
+            if ev < best["loss"]:
+                best = {"step": step, "loss": ev,
+                        "state": {k: v.detach().clone() for k, v in model.state_dict().items() if "lora_" in k}}
+    model.load_state_dict(best["state"], strict=False)          # best validation step (0 = no change at all)
+    merged = copy.deepcopy(model).merge_and_unload()
+    merged.eval()
+    return TuneResult(Chronos3Pipeline(model=merged), pd.Timestamp(cutoff), len(train.contexts), len(val.contexts),
+                      log, int(best["step"]), round(time.time() - t0, 1), int(sum(p.numel() for p in params)))
+
+
+def make_predictor(pipe, batch_size: int = 256) -> F.Predictor:
+    """Same call as the zero-shot Chronos predictor: every series on its own (cross_learning=False)."""
+    import torch
+
+    def predict(contexts: list[np.ndarray], steps: int) -> np.ndarray:
+        q, _ = pipe.predict_quantiles([torch.tensor(c, dtype=torch.float32) for c in contexts],
+                                      prediction_length=steps, quantile_levels=list(F.QUANTILES),
+                                      batch_size=batch_size, cross_learning=False)
+        return np.stack([np.asarray(t.float().cpu()).reshape(steps, len(F.QUANTILES)) for t in q])
+
+    return predict
