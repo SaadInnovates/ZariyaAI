@@ -77,6 +77,10 @@ def promote(root: Path, name: str, version: str, *, by: str, force_reason: str |
     """Make <name>/<version> the production model if it passes the gate against the current production model.
     `production_metrics`: the production model re-scored on the candidate's own pairs (preferred - the metrics stored
     with the production model come from other folds/pairs and are only the fallback)."""
+    from pipelines.forecasting.models.foundation import BENCHMARK_ONLY
+
+    if name in BENCHMARK_ONLY:      # licence forbids production use (ADR-0014): not even an owner override
+        raise ValueError(f"{name} is benchmark-only ({BENCHMARK_ONLY[name]['licence']}) and can never be promoted")
     cand = load_metadata(root, name, version)
     current = production_pointer(root)
     prod_metrics = None

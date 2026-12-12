@@ -11,6 +11,8 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     04_gru_lstm_global                  small global GRU and LSTM (GPU runtime recommended)
     04b_chronos_zero_shot               pretrained Chronos-3 (mini, small) and Chronos-2, zero-shot
     04c_timesfm_zero_shot               pretrained TimesFM 2.5, zero-shot
+    04e_timesfm3_benchmark              pretrained TimesFM 3.0, zero-shot - BENCHMARK ONLY (non-commercial weights)
+    04f_tirex2_zero_shot                pretrained TiRex-2 (NX-AI), zero-shot
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -22,7 +24,7 @@ OUT = Path(__file__).resolve().parents[1] / "machine_learning"
 META = {"kernelspec": {"name": "python3", "display_name": "Python 3 (ipykernel)", "language": "python"},
         "language_info": {"name": "python"}, "colab": {"provenance": []}}
 REPO_URL = "https://github.com/SaadInnovates/ZariyaAI.git"
-FOUNDATION_PIP = '"chronos-forecasting>=3.0", "timesfm[torch]>=3.0.2", "peft>=0.17"'
+FOUNDATION_PIP = '"chronos-forecasting>=3.0", "timesfm[torch]>=3.0.2", "peft>=0.17", "tirex-2>=0.5"'
 PIP = '"pandas>=3.1.1", "pyarrow>=26", "python-dotenv>=1.2", "boto3>=1.35", "xgboost>=3", "statsmodels>=0.14", "scikit-learn>=1.5"'
 
 
@@ -133,7 +135,7 @@ NB["00_run_all_on_colab"] = [
 
 {colab_badge("00_run_all_on_colab")}
 
-Runs notebooks **01 → 04, 04b, 04c, 04d → 05** one after another on the newest dataset snapshot. After each notebook its results and
+Runs notebooks **01 → 04, 04b, 04c, 04d, 04e, 04f → 05** one after another on the newest dataset snapshot. After each notebook its results and
 its executed copy (all cell outputs) go to the private bucket (`exports/ml_runs/<snapshot>/`), so they can be
 reviewed without downloading anything by hand. Stops at the first notebook that fails.
 
@@ -163,7 +165,8 @@ print("snapshot:", snap_dir.name, "| QUICK =", QUICK)
 FORCE = False     # True = run every notebook again, even those already finished for this snapshot
 
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "05_model_comparison_and_selection"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04e_timesfm3_benchmark",
+         "04f_tirex2_zero_shot", "05_model_comparison_and_selection"]
 from zariya_common.config.settings import get_settings
 RESULTS = get_settings().artifacts_dir / "ml" / snap_dir.name
 status, ran = {}, False
@@ -438,7 +441,10 @@ import torch
 from pipelines.forecasting.models import foundation as F
 from pipelines.forecasting.models.arima import attach
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
+device = "cuda" if F.cuda_ok(LIBRARY) else "cpu"
+if torch.cuda.is_available():
+    print("GPU:", torch.cuda.get_device_name(0), "| compute capability", torch.cuda.get_device_capability(0),
+          "| used" if device == "cuda" else "| NOT used by this model (needs >= 8.0): running on CPU")
 names = F.models_of(LIBRARY)
 if QUICK:
     names = names[:1]
@@ -447,7 +453,7 @@ frame = build_frame(wide, wweather=wweather)
 preds, quantiles, revisions, seconds = {}, [], {}, {}
 for name in names:
     t0 = time.time()
-    revisions[name] = F.resolve_revision(F.MODELS[name]["repo"])
+    revisions[name] = F.resolve_revision(F.ALL_MODELS[name]["repo"])
     predictor = F.load_predictor(name, revisions[name], device=device)
     load_s = time.time() - t0
     long = F.walk_forward_foundation(wide, folds, predictor)
@@ -459,21 +465,57 @@ for name in names:
     del predictor; gc.collect()
     if device == "cuda":
         torch.cuda.empty_cache()
-X.store_predictions(frame, preds, OUTDIR / "predictions.parquet")
+X.store_predictions(frame, preds, OUTDIR / PREDICTIONS_FILE)
 qtab = pd.concat(quantiles, ignore_index=True)
 qtab.to_parquet(OUTDIR / "quantiles.parquet", index=False);
 '''
 
 
-def foundation_notebook(notebook: str, title: str, library: str, about: str, runtime: str) -> list:
-    return [
+INDEPENDENCE_CHECK = '''
+# Each series must be forecast on its own: a model that mixes the series of one batch could read later weeks of
+# other series (the Chronos-3 look-ahead of 2026-12-10). Forecast 3 contexts alone and together - must be identical.
+probe = [c for c in (F.context_at(wide[s], folds[-1].test_origins[-1]) for s in wide.columns[:8]) if c is not None][:3]
+check = F.load_predictor(names[0], revisions[names[0]], device=device)
+together = check([c for c, _ in probe], 8)
+alone = np.stack([check([c], 8)[0] for c, _ in probe])
+diff = float(np.nanmax(np.abs(together - alone)))
+print(f"largest difference alone vs together: {diff:.2e}")
+assert diff < 1e-2 * float(np.nanmax(np.abs(alone))), "series influence each other - results would leak"
+del check; _ = gc.collect()
+'''
+
+BENCHMARK_COMPARE = '''
+# Same pairs as the production candidate (Chronos-3 small from notebook 04b, if it ran for this snapshot)
+ref = settings.artifacts_dir / "ml" / snap.id / colab.results_tag("04b_chronos_zero_shot", QUICK) / "predictions.parquet"
+if not ref.exists():
+    try:
+        colab.download_results(snap.id, colab.results_tag("04b_chronos_zero_shot", QUICK))
+    except Exception as e:
+        print("04b not run for this snapshot:", type(e).__name__)
+if ref.exists():
+    other = X.align(frame, pd.read_parquet(ref))
+    both = {"naive": frame.anchor, **{k: v for k, v in other.items() if k == "chronos3_small"}, **preds}
+    cmp_pairs = pairs_table(frame, folds, both)
+    cmp = metrics_table(cmp_pairs, [m for m in both if m != "naive"])
+    cmp.to_csv(OUTDIR / "comparison_with_chronos3_small.csv", index=False)
+    display(cmp.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3))
+'''
+
+
+def foundation_notebook(notebook: str, title: str, library: str, about: str, runtime: str,
+                        benchmark: bool = False) -> list:
+    out_file = "benchmark_predictions.parquet" if benchmark else "predictions.parquet"
+    licence = ("pretrained weights from Hugging Face under a **non-commercial, non-production** licence: scored for "
+               "comparison only, saved as `benchmark_predictions.parquet` so notebook 05 never sees them, and blocked "
+               "by `registry.promote` (ADR-0014)" if benchmark else
+               "pretrained weights from Hugging Face (Apache-2.0; the exact revision is recorded in the run summary)")
+    cells = [
         ("md", header(title, notebook,
                       about + " **Zero-shot**: the model is NOT trained on our data. For every walk-forward origin "
                       "it reads the series' own weekly prices up to that week (weeks without a price stay missing) "
                       "and forecasts the next weeks — same origins, horizons and pairs as every other model",
-                      "dataset snapshot; pretrained weights from Hugging Face (Apache-2.0; the exact revision is "
-                      "recorded in the run summary)",
-                      f"`artifacts/ml/<snapshot>/{notebook}/predictions.parquet` (median forecast), "
+                      "dataset snapshot; " + licence,
+                      f"`artifacts/ml/<snapshot>/{notebook}/{out_file}` (median forecast), "
                       "`quantiles.parquet` (10 % / 50 % / 90 %), `metrics.csv`, `interval_coverage.csv`",
                       runtime)),
         ("code", SETUP),
@@ -481,7 +523,9 @@ def foundation_notebook(notebook: str, title: str, library: str, about: str, run
         ("code", common_start(notebook, ', "torch", "transformers", "chronos-forecasting", "timesfm"')),
         ("md", "## 1. Zero-shot walk-forward\nOne batch per fold: every series with an observed price in the 5 weeks "
                "up to the origin. The context ends at the last observation and never contains a later week."),
-        ("code", f'LIBRARY = "{library}"\n' + FOUNDATION_RUN),
+        ("code", f'LIBRARY = "{library}"\nPREDICTIONS_FILE = "{out_file}"\n' + FOUNDATION_RUN),
+        ("md", "### Check: every series is forecast on its own"),
+        ("code", INDEPENDENCE_CHECK),
         ("md", "## 2. Scores against the naive baseline (same pairs)"),
         ("code", '''
 from pipelines.forecasting.evaluate import metrics_table, pairs_table
@@ -502,12 +546,17 @@ coverage
 '''),
         ("md", "## 4. Run summary and upload"),
         ("code", finish(notebook, '''{
-    "device": device, "models": {n: F.MODELS[n] for n in preds}, "revisions": revisions, "seconds": seconds,
-    "context_weeks": F.CONTEXT_WEEKS,
+    "device": device, "models": {n: F.ALL_MODELS[n] for n in preds}, "revisions": revisions, "seconds": seconds,
+    "context_weeks": F.CONTEXT_WEEKS, "independence_check_max_diff": diff,
+    "predictions_file": PREDICTIONS_FILE, "benchmark_only": [n for n in preds if n in F.BENCHMARK_ONLY],
     "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in preds},
     "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
 }''')),
     ]
+    if benchmark:
+        cells[-2:-2] = [("md", "## 3b. Against Chronos-3 small (the model in production), same pairs"),
+                        ("code", BENCHMARK_COMPARE)]
+    return cells
 
 
 NB["04b_chronos_zero_shot"] = foundation_notebook(
@@ -517,9 +566,21 @@ NB["04b_chronos_zero_shot"] = foundation_notebook(
     "GPU recommended (T4): about 5–15 minutes incl. ~1 GB download; CPU: much longer")
 NB["04c_timesfm_zero_shot"] = foundation_notebook(
     "04c_timesfm_zero_shot", "04c — TimesFM (pretrained, zero-shot)", "timesfm",
-    "Google's pretrained TimesFM 2.5 (200 M parameters). TimesFM 3.0 is not used: its weights are licensed for "
-    "non-commercial, non-production use only.",
+    "Google's pretrained TimesFM 2.5 (200 M parameters). TimesFM 3.0 is not a candidate: its weights are licensed "
+    "for non-commercial, non-production use only (benchmark: notebook 04e).",
     "GPU recommended (T4): about 5–10 minutes incl. ~0.9 GB download; CPU: much longer")
+NB["04e_timesfm3_benchmark"] = foundation_notebook(
+    "04e_timesfm3_benchmark", "04e — TimesFM 3.0 (pretrained, zero-shot) — benchmark only", "timesfm3",
+    "Google's TimesFM 3.0 (20-layer transformer, model width 1,280). **Benchmark only**: its weights are licensed for "
+    "non-commercial, non-production use, so it can never serve the app; this notebook shows how it compares with "
+    "the model in production on the same pairs.",
+    "GPU required in practice (T4): about 15–30 minutes incl. ~2 GB download", benchmark=True)
+NB["04f_tirex2_zero_shot"] = foundation_notebook(
+    "04f_tirex2_zero_shot", "04f — TiRex-2 (pretrained, zero-shot)", "tirex2",
+    "NX-AI's TiRex-2 (xLSTM-based, 38 M active parameters in univariate mode, Apache-2.0). Its CUDA kernels need a "
+    "GPU with compute capability 8.0+ (A100, L4); on a T4 it runs on the CPU automatically. Contexts are not padded "
+    "to 2,048 steps (`TIREX_PAD_CONTEXT = False`, the same in serving).",
+    "T4 runtime: runs on CPU, about 40–60 minutes; L4 / A100 runtime: a few minutes. Download ~0.2 GB")
 
 # ================================================================================================ 04d
 NB["04d_chronos2_lora"] = [
@@ -649,7 +710,8 @@ NB["05_model_comparison_and_selection"] = [
     ("md", "## 1. Collect the predictions of notebooks 01–04d"),
     ("code", '''
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
-         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora"]
+         "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04f_tirex2_zero_shot"]
+# 04e (TimesFM 3.0) writes benchmark_predictions.parquet only: non-commercial weights are never a candidate
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}
 for nb in STEPS:
@@ -665,7 +727,8 @@ for nb in STEPS:
         preds.update(got); found[nb] = list(got)
 print(json.dumps(found, indent=2))
 assert "naive" in preds, "run notebook 01 for this snapshot first"
-candidates = [m for m in preds if m not in X.BASELINES]
+from pipelines.forecasting.models.foundation import BENCHMARK_ONLY
+candidates = [m for m in preds if m not in X.BASELINES and m not in BENCHMARK_ONLY]
 print("candidates:", candidates)
 '''),
     ("md", "## 2. Same-pairs comparison\nEvery number below is computed on exactly the same (series, origin, horizon) "

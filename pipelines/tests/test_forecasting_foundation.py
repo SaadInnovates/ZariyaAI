@@ -35,8 +35,22 @@ class LastValue:
 def test_only_apache_checkpoints_are_candidates():
     assert set(F.models_of("chronos")) == {"chronos3_mini", "chronos3_small", "chronos2"}
     assert F.models_of("timesfm") == ["timesfm25"]
+    assert F.models_of("tirex2") == ["tirex2"] and F.MODELS["tirex2"]["repo"] == "NX-AI/TiRex-2"
     assert not any("timesfm-3" in m["repo"] for m in F.MODELS.values())      # TimesFM 3.0: non-production licence
     assert all(X.family_of(n) == "foundation" for n in F.MODELS)
+
+
+def test_timesfm3_is_benchmark_only():
+    """TimesFM 3.0 weights are non-commercial: scored for comparison, never a candidate (ADR-0014)."""
+    assert "timesfm3" in F.BENCHMARK_ONLY and "timesfm3" not in F.MODELS
+    assert F.models_of("timesfm3") == ["timesfm3"]                         # loadable for the benchmark notebook
+    assert "non-commercial" in F.BENCHMARK_ONLY["timesfm3"]["licence"]
+    assert not set(F.BENCHMARK_ONLY) & set(F.MODELS)
+
+
+def test_benchmark_only_model_can_never_be_promoted(tmp_path):
+    with pytest.raises(ValueError, match="benchmark-only"):
+        registry.promote(tmp_path, "timesfm3", "v1", by="test", force_reason="owner override")
 
 
 def test_context_ends_at_last_observation_and_never_after_origin():

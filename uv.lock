@@ -2737,6 +2737,22 @@ wheels = [
 ]
 
 [[package]]
+name = "tirex-2"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "huggingface-hub" },
+    { name = "narwhals" },
+    { name = "numpy" },
+    { name = "safetensors" },
+    { name = "torch" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d3/d9/ebf0d5e11f4ce94397223bb7532d57c9c28551cb462fcac4afba7425fe93/tirex_2-0.5.0.tar.gz", hash = "sha256:4eedfd82b28f9dbbac8f4de57513eb5cc3d1402a4dcabccfedf81679347e7a4e", size = 98387, upload-time = "2026-11-09T10:45:28.958Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/bb/e3f57caa04440a0ace1fa304a6c531aece6b5afb0b20147e78b274ba85eb/tirex_2-0.5.0-py3-none-any.whl", hash = "sha256:aed1de741872f33a388ee28bcf5dddc46b6cb5d12d5291187c496d7f45209f26", size = 84671, upload-time = "2026-11-09T10:45:27.692Z" },
+]
+
+[[package]]
 name = "tokenizers"
 version = "0.23.3"
 source = { registry = "https://pypi.org/simple" }
@@ -3196,6 +3212,7 @@ dl = [
     { name = "chronos-forecasting" },
     { name = "peft" },
     { name = "timesfm", extra = ["torch"] },
+    { name = "tirex-2" },
     { name = "torch" },
 ]
 ml = [
@@ -3250,6 +3267,7 @@ dl = [
     { name = "chronos-forecasting", specifier = ">=3.0" },
     { name = "peft", specifier = ">=0.17" },
     { name = "timesfm", extras = ["torch"], specifier = ">=3.0.2" },
+    { name = "tirex-2", specifier = ">=0.5" },
     { name = "torch", specifier = ">=2.5" },
 ]
 ml = [

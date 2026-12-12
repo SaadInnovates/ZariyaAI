@@ -55,6 +55,7 @@ dev = [
 dl = [
     "chronos-forecasting>=3.0",
     "timesfm[torch]>=3.0.2",
+    "tirex-2>=0.5",          # NX-AI TiRex-2 zero-shot (notebook 04f), Apache-2.0 weights
     "peft>=0.17",            # LoRA fine-tuning of Chronos-2 (notebook 04d); chronos falls back to FULL fine-tuning without it
     "torch>=2.5",            # GRU/LSTM (notebook 04, GRU/LSTM inference); not in CI
 ]

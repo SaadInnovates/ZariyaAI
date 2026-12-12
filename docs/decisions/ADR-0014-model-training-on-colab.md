@@ -59,6 +59,19 @@ there, and the GRU/LSTM need a GPU to finish in minutes. The owner chose Google 
   Chronos-2) and `04c_timesfm_zero_shot` (TimesFM 2.5 200M).
 - **Licences (Hugging Face, checked 2026-12-10):** Chronos-3, Chronos-2 and TimesFM 2.5 weights are Apache-2.0.
   TimesFM 3.0 weights are "non-commercial, non-production" — **excluded**, because a promoted model serves the app.
+- **2026-12-12 (owner request: TimesFM 3.0 and "TiRex-3"):**
+  - **TiRex-2** (`NX-AI/TiRex-2`, Apache-2.0, checked 2026-12-12) is a normal candidate: notebook `04f_tirex2_zero_shot`.
+    No official "TiRex-3" exists; the only repo of that name on Hugging Face (`BangJhener/TiRex-3.0`) is a third-party
+    upload with pickle files only and 0 downloads, and was **not used** (pickles run code when loaded). TiRex-2's CUDA
+    kernels need compute capability >= 8.0, so on a Colab T4 it runs on the CPU; on Windows PyTorch's runtime compile
+    is switched off (no MSVC needed; same numbers). Contexts are not padded to 2,048 (`TIREX_PAD_CONTEXT = False`,
+    the same in evaluation and serving).
+  - **TimesFM 3.0** (`google/timesfm-3.0-pytorch`, licence `timesfm-non-commercial-license-v1.0`, re-checked
+    2026-12-12) is **benchmark only** (owner decision): notebook `04e_timesfm3_benchmark` scores it on the same pairs
+    and against Chronos-3 small, writes `benchmark_predictions.parquet` (never read by notebook 05), and
+    `registry.promote` refuses it even with an owner override (`foundation.BENCHMARK_ONLY`).
+  - Every foundation notebook now checks that a series forecast alone equals the same series forecast in a batch
+    (guard against the Chronos-3 look-ahead of 2026-12-10).
 - Same rules as every candidate: same origins and pairs, naive-scaled MASE, promotion only through the gate. The
   checkpoint revision (Hugging Face commit) is pinned in the model's `foundation_config.json`; serving loads exactly
   that revision. Missing weeks stay NaN (Chronos reads them as missing; TimesFM 2.5 interpolates inside its own

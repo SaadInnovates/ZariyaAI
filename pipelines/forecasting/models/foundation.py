@@ -1,6 +1,7 @@
-"""Pretrained time-series foundation models used zero-shot (no training on our data): Chronos (Amazon) and
-TimesFM (Google). Only checkpoints whose weights are Apache-2.0 are listed — TimesFM 3.0 weights are
-non-commercial / non-production and are therefore NOT a candidate (checked on Hugging Face 2026-12-10).
+"""Pretrained time-series foundation models used zero-shot (no training on our data): Chronos (Amazon), TimesFM
+(Google) and TiRex-2 (NX-AI). Only checkpoints whose weights are Apache-2.0 are candidates (`MODELS`). TimesFM 3.0
+weights are non-commercial / non-production (checked on Hugging Face 2026-12-10 and 2026-12-12): it is listed in
+`BENCHMARK_ONLY`, may be scored for comparison, and can never be promoted (ADR-0014).
 
 How a forecast is made for (series, origin week t, horizon h):
 - context = the observed weekly prices of that series up to and including week t (at most CONTEXT_WEEKS weeks);
@@ -28,6 +29,9 @@ from pipelines.forecasting.splits import Fold
 
 CONTEXT_WEEKS = 512
 QUANTILES = (0.1, 0.5, 0.9)
+# TiRex-2 pads every context to 2,048 steps by default; our contexts are <= 512 weeks. Without padding it is ~2.5x
+# faster on CPU (measured 2026-12-12) at a small accuracy cost (NX-AI docs). Evaluation and serving use the same value.
+TIREX_PAD_CONTEXT = False
 
 # name -> library family + Hugging Face checkpoint (all Apache-2.0)
 MODELS: dict[str, dict[str, str]] = {
@@ -35,11 +39,28 @@ MODELS: dict[str, dict[str, str]] = {
     "chronos3_small": {"library": "chronos", "repo": "amazon/chronos-3-small"},
     "chronos2": {"library": "chronos", "repo": "amazon/chronos-2"},
     "timesfm25": {"library": "timesfm", "repo": "google/timesfm-2.5-200m-pytorch"},
+    "tirex2": {"library": "tirex2", "repo": "NX-AI/TiRex-2"},
 }
+
+# Scored for comparison only - never written as candidate predictions, never promoted (licence, ADR-0014).
+BENCHMARK_ONLY: dict[str, dict[str, str]] = {
+    "timesfm3": {"library": "timesfm3", "repo": "google/timesfm-3.0-pytorch",
+                 "licence": "timesfm-non-commercial-license-v1.0"},
+}
+ALL_MODELS = {**MODELS, **BENCHMARK_ONLY}
 
 
 def models_of(library: str) -> list[str]:
-    return [n for n, m in MODELS.items() if m["library"] == library]
+    return [n for n, m in ALL_MODELS.items() if m["library"] == library]
+
+
+def cuda_ok(library: str) -> bool:
+    """TiRex-2's CUDA kernels need compute capability >= 8.0 (Ampere: A100, L4); a Colab T4 (7.5) runs it on CPU."""
+    import torch
+
+    if not torch.cuda.is_available():
+        return False
+    return library != "tirex2" or torch.cuda.get_device_capability(0) >= (8, 0)
 
 
 class Predictor(Protocol):
@@ -58,10 +79,12 @@ def resolve_revision(repo: str) -> str | None:
 
 
 def load_predictor(name: str, revision: str | None = None, device: str | None = None, batch_size: int = 256) -> Predictor:
-    spec = MODELS[name]
+    spec = ALL_MODELS[name]
     import torch
 
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    device = device or ("cuda" if cuda_ok(spec["library"]) else "cpu")
+    if device == "cuda" and not cuda_ok(spec["library"]):
+        device = "cpu"
     if spec["library"] == "chronos":
         from chronos import BaseChronosPipeline
 
@@ -77,6 +100,47 @@ def load_predictor(name: str, revision: str | None = None, device: str | None = 
                                           batch_size=batch_size, cross_learning=False)
             # Chronos-2/3 return one (n_variates=1, steps, q) tensor per series
             return np.stack([np.asarray(t.float().cpu()).reshape(steps, len(QUANTILES)) for t in q])
+
+        return predict
+
+    if spec["library"] == "tirex2":
+        import os
+
+        if os.name == "nt":
+            # TiRex-2 lets PyTorch compile kernels at run time, which needs the MSVC compiler on Windows; eager mode
+            # gives the same numbers (checked 2026-12-12) without it
+            import torch._dynamo
+
+            torch._dynamo.config.disable = True
+        from tirex2 import TimeseriesType, load_model
+
+        tx = load_model(spec["repo"], device=device, hf_kwargs={"revision": revision} if revision else None)
+        levels = [round(float(q), 2) for q in tx._quantile_levels()]
+        idx = [levels.index(q) for q in QUANTILES]
+
+        def predict(contexts: list[np.ndarray], steps: int) -> np.ndarray:
+            ts = [TimeseriesType(target=torch.tensor(c, dtype=torch.float32).unsqueeze(0), past_covariates=None,
+                                 future_covariates=None) for c in contexts]
+            out = tx.forecast(ts, prediction_length=steps, output_type="numpy", batch_size=batch_size,
+                              pad_context=TIREX_PAD_CONTEXT)
+            # one (n_targets=1, quantiles, steps) array per series; NaN in the context = missing (left as is)
+            return np.stack([np.asarray(o)[0][idx].T for o in out])
+
+        return predict
+
+    if spec["library"] == "timesfm3":
+        from timesfm3 import TimesFM3Forecaster
+
+        fc = TimesFM3Forecaster.from_pretrained(spec["repo"], device=device, revision=revision,
+                                                per_core_batch_size=min(batch_size, 64))
+        levels = [round(float(q), 2) for q in fc.config.quantiles]
+        idx = [levels.index(q) for q in QUANTILES]
+
+        def predict(contexts: list[np.ndarray], steps: int) -> np.ndarray:
+            # one 1-d context per series: no variate attention across series (each is forecast on its own)
+            outs = fc.predict_batch([c.astype("float32") for c in contexts], horizon=steps, return_quantiles=True,
+                                    make_positive=True, use_symmetric_averaging=True)
+            return np.stack([np.asarray(o.quantiles)[:steps, idx] for o in outs])
 
         return predict
 
