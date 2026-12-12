@@ -108,6 +108,21 @@ class MoversView(AnalyticsView):
         return Response(S.movers(d["market"], d["price_type"]))
 
 
+class MarketReportView(AnalyticsView):
+    def get(self, request):
+        class P(serializers.Serializer):
+            market = serializers.SlugField()
+            price_type = serializers.ChoiceField(choices=["wholesale", "retail"], default="wholesale")
+
+        d = _params(P, request).validated_data
+        return Response(S.market_report(d["market"], d["price_type"]))
+
+
+class SeriesReportView(AnalyticsView):
+    def get(self, request):
+        return Response(S.series_report(_params(SeriesParams, request).key()))
+
+
 class CompareParams(serializers.Serializer):
     """Either one commodity across several markets, or one market across several commodities."""
     commodity = serializers.SlugField(required=False)

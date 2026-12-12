@@ -338,3 +338,43 @@ export interface Movers {
   rows: MoverRow[]
   note: string
 }
+
+// ---------------------------------------------------------------- market report (farmers / investors)
+
+export interface ReportCommodity {
+  commodity: string
+  name_en: string
+  name_ur: string
+  category: string
+  source: string
+  latest: { date: string; price: number | null }
+  first_date: string
+  n_obs: number
+  freshness: FreshnessStatus
+  seasonal: { months: Array<{ month: number; index: number | null }>; n_years: number; dearest_month: number | null; cheapest_month: number | null; swing_pct: number | null }
+  growth_5y_pct: number | null
+  growth_10y_pct: number | null
+  volatility_3y_pct: number | null
+  volatility_weeks: number
+}
+
+export interface MarketReport {
+  market: string
+  price_type: string
+  latest_observation_date: string
+  generated_for: string
+  commodities: ReportCommodity[]
+  correlation: { commodities: string[]; since: string; matrix: Array<Array<number | null>> }
+  method: Record<string, string>
+}
+
+export interface SeriesReport extends SeriesLabel {
+  freshness: Freshness
+  storage: Array<{ month: number; hold: number; mean_pct: number | null; median_pct: number | null; share_up: number | null; n_years: number }>
+  yearly: Array<{ year: number; mean: number | null; min: number | null; max: number | null; n_obs: number }>
+  drawdown: { points: Array<{ week_end: string; price: number | null; peak: number | null; drawdown_pct: number | null }>; worst_pct: number | null; worst_week: string | null; current_pct: number | null }
+  moves: { n: number; bins: Array<{ from: number | null; to: number | null; count: number }>; percentiles: Record<string, number | null>; share_up?: number | null; share_flat?: number | null }
+  cities: { markets: string[]; summary: Array<{ market: string; mean: number | null; share_cheapest_pct: number | null; mean_gap_vs_cheapest_pct: number | null; weeks_compared: number }>; points: Array<{ week_end: string; [market: string]: number | string | null }> }
+  min_max_spread: { points: Array<{ month: string; spread_pct: number | null }>; median_pct: number | null }
+  method: Record<string, string>
+}

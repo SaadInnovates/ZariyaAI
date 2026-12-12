@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiGet, apiPost } from './client'
 import type {
   AssistantAnswer, AssistantStatus, CatalogOverview, City, Commodity, Compare, Dashboard, DataHealth, ForecastOverview, Health, History,
-  IngestionRunRow, Insights, Market, ModelRow, Movers, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
+  IngestionRunRow, Insights, Market, MarketReport, ModelRow, Movers, SeriesReport, Seasonality, SeriesForecast, Summary, Trends, WeatherSummary,
 } from './types'
 
 // Catalog changes rarely: cache for 10 minutes. Prices update twice a day: 5 minutes is plenty.
@@ -47,6 +47,13 @@ export const useInsights = (s: SeriesSel) =>
 
 export const useMovers = (market: string) =>
   useQuery({ queryKey: ['movers', market], queryFn: () => apiGet<Movers>('/analytics/movers/', { market }), staleTime: DATA })
+
+// The market report reads 18 years of prices for every commodity: the server caches it; keep it for 30 minutes here.
+export const useMarketReport = (market: string) =>
+  useQuery({ queryKey: ['report-market', market], queryFn: () => apiGet<MarketReport>('/analytics/report/market/', { market }), staleTime: 30 * 60_000 })
+
+export const useSeriesReport = (s: SeriesSel) =>
+  useQuery({ queryKey: ['report-series', s], queryFn: () => apiGet<SeriesReport>('/analytics/report/series/', { ...s }), enabled: ready(s), staleTime: DATA })
 
 export const useCompare = (params: Record<string, string | undefined>, enabled: boolean) =>
   useQuery({ queryKey: ['compare', params], queryFn: () => apiGet<Compare>('/analytics/compare/', params), enabled, staleTime: DATA })

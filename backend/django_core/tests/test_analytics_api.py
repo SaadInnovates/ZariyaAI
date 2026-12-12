@@ -193,3 +193,45 @@ def test_movers_lists_every_commodity_at_the_market(client, data, monkeypatch):
     assert rows["onion"]["latest"]["price"] == 55.0                        # invalid 999 never used
     assert rows["onion"]["change_pct"]["7d"] is None
     assert client.get("/api/v1/analytics/movers/", {"market": "nowhere"}).status_code == 404
+
+
+# ------------------------------------------------------------------ market report (farmers / investors)
+
+def test_market_report(client, data, monkeypatch):
+    from zariya_common.analytics import insights as I
+    monkeypatch.setattr("apps.analytics.services.today_pkt", lambda: TODAY)
+    r = client.get("/api/v1/analytics/report/market/", {"market": "lahore_amis"})
+    assert r.status_code == 200
+    body = r.json()
+    rows = {x["commodity"]: x for x in body["commodities"]}
+    assert set(rows) == {"tomato", "onion"}
+    s = expected_series(data)
+    t = rows["tomato"]
+    prof = A.seasonal_profile(s)
+    assert t["seasonal"]["n_years"] == int(prof.n_years.max())
+    assert t["seasonal"]["dearest_month"] == int(prof.loc[prof.index_mean.idxmax(), "month"])
+    assert t["growth_5y_pct"] is None                         # data starts 2023: no 5-year window
+    assert t["volatility_3y_pct"] is not None
+    assert rows["onion"]["freshness"] == "stale"
+    assert body["correlation"]["commodities"] == ["tomato"]   # onion: stale and too short
+    again = client.get("/api/v1/analytics/report/market/", {"market": "lahore_amis"}).json()
+    assert again == body                                        # served from the cache, same answer
+
+
+def test_series_report(client, data):
+    from zariya_common.analytics import insights as I
+    r = client.get("/api/v1/analytics/report/series/", {"commodity": "tomato", "market": "lahore_amis"})
+    assert r.status_code == 200
+    body = r.json()
+    s = expected_series(data)
+    st = I.storage_returns(s)
+    one = st[(st.month == 6) & (st.hold == 3)].iloc[0]
+    got = next(x for x in body["storage"] if x["month"] == 6 and x["hold"] == 3)
+    assert got["mean_pct"] == pytest.approx(round(one.mean_pct, 1)) and got["n_years"] == one.n_years
+    assert [y["year"] for y in body["yearly"]] == [2023, 2024, 2025, 2026]
+    assert body["moves"]["n"] == len(I.weekly_log_moves(s))
+    assert set(body["cities"]["markets"]) == {"lahore_amis", "multan_amis"}
+    gaps = {c["market"]: c for c in body["cities"]["summary"]}
+    assert gaps["lahore_amis"]["share_cheapest_pct"] == 100.0  # Multan is 10 % dearer every week
+    assert gaps["multan_amis"]["mean_gap_vs_cheapest_pct"] == pytest.approx(10.0, abs=0.2)
+    assert body["min_max_spread"]["median_pct"] is not None

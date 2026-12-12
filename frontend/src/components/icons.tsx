@@ -39,3 +39,5 @@ export const IconRetry = (p: P) => <Icon {...p}><path d="M15.5 10a5.5 5.5 0 1 1-
 export const IconInfo = (p: P) => <Icon {...p}><circle cx="10" cy="10" r="7" /><path d="M10 9v4.5M10 6.6v.1" /></Icon>
 /** Movers: one arrow up, one down. */
 export const IconMovers = (p: P) => <Icon {...p}><path d="M6 15.5v-11M3 7.5l3-3 3 3" /><path d="M14 4.5v11M11 12.5l3 3 3-3" /></Icon>
+/** Report: a page with a small chart. */
+export const IconReport = (p: P) => <Icon {...p}><rect x="4" y="2.5" width="12" height="15" rx="1.5" /><path d="M7 14v-2.5M10 14V8.5M13 14v-4" /><path d="M7 5.5h6" /></Icon>

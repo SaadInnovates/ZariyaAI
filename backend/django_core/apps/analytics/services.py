@@ -309,3 +309,185 @@ def movers(market: str, price_type: str = "wholesale", today: date | None = None
     return {"market": market, "price_type": price_type, "rows": rows,
             "note": "change = latest observed price vs the observation nearest to 7 / 30 / 365 days before it (null if "
                     "none within 3 days); isolated spikes excluded; position: 0 = 52-week low, 100 = 52-week high"}
+
+
+# ---------------------------------------------------------------- market report (farmers / investors)
+
+REPORT_CACHE_SECONDS = 6 * 3600
+REPORT_FIELDS = ["commodity__code", "commodity__name_en", "commodity__name_ur", "commodity__category", "source__code",
+                 "price_date", "min_price_std", "max_price_std", "avg_price_std", "fqp_price_std"]
+CORRELATION_MAX = 15            # commodities in the correlation grid (best covered first)
+
+
+def _market_panel(market: str, price_type: str) -> tuple[dict[str, pd.Series], dict[str, dict]]:
+    """Every active commodity's analysis series at one market (full history, isolated spikes left out), in one query.
+    A commodity published by several sources at one market keeps the source with the most rows (never mixed)."""
+    qs = (PriceObservation.objects.filter(market__code=market, price_type=price_type, commodity__is_active=True)
+          .exclude(quality_status=QualityStatus.INVALID).order_by("price_date"))
+    df = pd.DataFrame.from_records(qs.values_list(*REPORT_FIELDS), columns=REPORT_FIELDS)
+    series, meta = {}, {}
+    if df.empty:
+        return series, meta
+    for c in PRICE_COLS:
+        df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")
+    df["price_date"] = pd.to_datetime(df["price_date"])
+    df["price"] = A.representative_price(df)
+    for code, g in df.groupby("commodity__code", sort=False):
+        src = g.source__code.value_counts().index[0]
+        g = g[g.source__code == src]
+        full = A.to_series(g, price_col="price")
+        s = full[~A.isolated_spikes(full)]
+        if s.empty:
+            continue
+        series[code] = s
+        r = g.iloc[0]
+        meta[code] = {"commodity": code, "name_en": r.commodity__name_en, "name_ur": r.commodity__name_ur,
+                      "category": r.commodity__category, "source": src}
+    return series, meta
+
+
+def market_report(market: str, price_type: str = "wholesale", today: date | None = None) -> dict:
+    """Whole-market view for planning: seasonal calendar, growth vs risk, long-run growth and how commodities move
+    together. Built from the full history of every commodity at the market; cached until new prices arrive."""
+    from django.core.cache import cache
+    from django.db.models import Max
+
+    if not Market.objects.filter(code=market).exists():
+        raise AnalyticsError(f"unknown market {market}", status=404)
+    latest = (PriceObservation.objects.filter(market__code=market, price_type=price_type)
+              .aggregate(m=Max("price_date"))["m"])
+    if latest is None:
+        raise AnalyticsError(f"no {price_type} prices at {market}", status=404)
+    key = f"market_report:v1:{market}:{price_type}:{latest}:{today or today_pkt()}"
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+
+    series, meta = _market_panel(market, price_type)
+    today_ = today or today_pkt()
+    rows, sources = [], {}
+    for code, s in series.items():
+        prof = A.seasonal_profile(s)
+        months = [{"month": int(r.month), "index": _num(r.index_mean, 1)} for r in prof.itertuples()]
+        g5, g10 = I.growth_rate(s, 5), I.growth_rate(s, 10)
+        moves = I.weekly_log_moves(s)
+        recent = moves[moves.index > moves.index[-1] - pd.Timedelta(weeks=156)] if len(moves) else moves
+        vol3 = float(recent.std() * 100) if len(recent) >= 78 else None
+        src = sources.setdefault(meta[code]["source"], DataSource.objects.get(code=meta[code]["source"]))
+        f = compute_freshness(latest_observation_date=s.index[-1].date(), today=today_,
+                              delayed_after_days=src.delayed_after_days, stale_after_days=src.stale_after_days)
+        best = max(prof.itertuples(), key=lambda r: r.index_mean) if len(prof) else None
+        worst = min(prof.itertuples(), key=lambda r: r.index_mean) if len(prof) else None
+        rows.append({**meta[code], "latest": {"date": s.index[-1].date(), "price": _num(s.iloc[-1])},
+                     "first_date": s.index[0].date(), "n_obs": int(len(s)), "freshness": f.status,
+                     "seasonal": {"months": months, "n_years": int(prof.n_years.max()) if len(prof) else 0,
+                                  "dearest_month": int(best.month) if best else None,
+                                  "cheapest_month": int(worst.month) if worst else None,
+                                  "swing_pct": _num(best.index_mean - worst.index_mean, 1) if best else None},
+                     "growth_5y_pct": _num(g5["pct_per_year"], 1), "growth_10y_pct": _num(g10["pct_per_year"], 1),
+                     "volatility_3y_pct": _num(vol3, 1), "volatility_weeks": int(len(recent))})
+    rows.sort(key=lambda r: r["name_en"])
+
+    since = pd.Timestamp(today_) - pd.DateOffset(years=5)
+    current = [r["commodity"] for r in rows if r["freshness"] != "stale"]
+    cover = {c: int((I.weekly_log_moves(series[c]).index >= since).sum()) for c in current}
+    from pipelines.forecasting.config import CORE_COMMODITIES   # the 7 headline commodities come first
+    pick = sorted([c for c in current if cover[c] >= 100],
+                  key=lambda c: (c not in CORE_COMMODITIES, -cover[c], c))[:CORRELATION_MAX]
+    pick.sort(key=lambda c: meta[c]["name_en"])
+    corr = I.move_correlation({c: series[c] for c in pick}, since=since, min_overlap=100) if pick else pd.DataFrame()
+    out = {
+        "market": market, "price_type": price_type, "latest_observation_date": latest, "generated_for": today_,
+        "commodities": rows,
+        "correlation": {"commodities": pick, "since": since.date(),
+                        "matrix": [[_num(corr.loc[a, b], 2) for b in pick] for a in pick]},
+        "method": {
+            "seasonal": "monthly mean / that year's mean x 100, averaged over full years (same as /analytics/seasonality/)",
+            "growth": "compound growth per year: mean of the last 365 days vs the 365 days ending 5 (10) years earlier; "
+                      "each window needs 26 observations",
+            "volatility": "standard deviation of week-to-week changes of the weekly (W-WED) mean over the last 156 weeks "
+                          "(consecutive observed weeks only); needs 78 moves",
+            "correlation": "correlation of week-to-week changes in the last 5 years, overlapping weeks only (>= 100); "
+                           "moving together is not a cause",
+        },
+    }
+    cache.set(key, out, REPORT_CACHE_SECONDS)
+    return out
+
+
+def series_report(key: SeriesKey, today: date | None = None) -> dict:
+    """One commodity for planning: buy-and-hold returns by month, yearly ranges, drawdowns, weekly move distribution,
+    the same commodity in other markets, and the gap between AMIS's min and max price (quality premium)."""
+    data = load_series(key)
+    s = data.series
+    if s.empty:
+        raise AnalyticsError(f"no usable prices for {key.commodity} @ {key.market}", status=404)
+    st = I.storage_returns(s)
+    yr = I.yearly_stats(s)
+    dd = I.drawdown(s)
+    dd10 = dd[dd.week_end > dd.week_end.iloc[-1] - pd.DateOffset(years=10)]
+    dist = I.move_distribution(s)
+
+    rows = data.rows[~data.rows.isolated_spike].copy()
+    rows["spread_pct"] = (rows.max_price_std - rows.min_price_std) / rows.price * 100
+    spread = rows.set_index("price_date").spread_pct.dropna()
+    spread_m = spread.resample("MS").mean().dropna()
+    spread_m = spread_m[spread_m.index > spread_m.index[-1] - pd.DateOffset(years=5)] if len(spread_m) else spread_m
+
+    others = (PriceObservation.objects.filter(commodity__code=key.commodity, price_type=key.price_type,
+                                              source__code=data.source)
+              .exclude(quality_status=QualityStatus.INVALID).values_list("market__code", flat=True).distinct())
+    weekly, markets = {}, []
+    since = s.index[-1] - pd.DateOffset(years=3)
+    for m in sorted(set(others)):
+        try:
+            d = data if m == key.market else load_series(SeriesKey(key.commodity, m, key.price_type, data.source))
+        except AnalyticsError:
+            continue
+        w = A.resample(d.series[d.series.index > since], "W").value if len(d.series) else pd.Series(dtype=float)
+        if w.notna().sum() < 26:
+            continue
+        weekly[m] = w
+        markets.append(m)
+    frame = pd.DataFrame(weekly)
+    city_summary = []
+    if len(markets) > 1:
+        both = frame.dropna()
+        cheapest = both.idxmin(axis=1) if len(both) else pd.Series(dtype=object)
+        lowest = both.min(axis=1) if len(both) else pd.Series(dtype=float)
+        for m in markets:
+            gap = ((both[m] / lowest - 1) * 100) if len(both) else pd.Series(dtype=float)
+            city_summary.append({"market": m, "mean": _num(frame[m].mean()),
+                                 "share_cheapest_pct": _num((cheapest == m).mean() * 100, 1) if len(both) else None,
+                                 "mean_gap_vs_cheapest_pct": _num(gap.mean(), 1) if len(both) else None,
+                                 "weeks_compared": int(len(both))})
+
+    return {
+        **key.label(), "source": data.source, "unit": data.unit,
+        "freshness": _freshness(data.source, data.rows.price_date.iloc[-1].date(), today),
+        "storage": [{"month": int(r.month), "hold": int(r.hold), "mean_pct": _num(r.mean_pct, 1),
+                     "median_pct": _num(r.median_pct, 1), "share_up": _num(r.share_up, 0), "n_years": int(r.n_years)}
+                    for r in st.itertuples()],
+        "yearly": [{"year": int(r.year), "mean": _num(r.mean), "min": _num(r.min), "max": _num(r.max),
+                    "n_obs": int(r.n_obs)} for r in yr.itertuples()],
+        "drawdown": {"points": [{"week_end": r.week_end.date(), "price": _num(r.price), "peak": _num(r.peak),
+                                 "drawdown_pct": _num(r.drawdown_pct, 1)} for r in dd10.itertuples()],
+                     "worst_pct": _num(dd.drawdown_pct.min(), 1),
+                     "worst_week": dd.loc[dd.drawdown_pct.idxmin(), "week_end"].date() if dd.drawdown_pct.notna().any() else None,
+                     "current_pct": _num(dd.drawdown_pct.dropna().iloc[-1], 1) if dd.drawdown_pct.notna().any() else None},
+        "moves": {**dist, "percentiles": {k: _num(v, 1) for k, v in dist.get("percentiles", {}).items()},
+                  "share_up": _num(dist.get("share_up"), 1), "share_flat": _num(dist.get("share_flat"), 1)},
+        "cities": {"markets": markets, "summary": city_summary,
+                   "points": [{"week_end": d.date(), **{m: _num(row[m]) for m in markets}} for d, row in frame.iterrows()]},
+        "min_max_spread": {"points": [{"month": d.date(), "spread_pct": _num(v, 1)} for d, v in spread_m.items()],
+                           "median_pct": _num(spread.median(), 1) if len(spread) else None},
+        "method": {
+            "storage": "buy at a calendar month's average, sell k months later at that month's average; all years with "
+                       "both months observed; the current (partial) month is left out. Past pattern, ignores storage "
+                       "cost and losses",
+            "drawdown": "weekly average below its highest weekly average so far",
+            "moves": "week-to-week % change of the weekly average, consecutive observed weeks only",
+            "cities": "weekly averages, last 3 years; gap = % above the cheapest market that week",
+            "min_max_spread": "(AMIS max - min) / FQP per day, monthly mean, last 5 years",
+        },
+    }

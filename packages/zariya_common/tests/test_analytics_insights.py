@@ -66,3 +66,40 @@ def test_recent_volatility_compares_with_earlier_years():
     calm[-52:] = calm[-53] * np.exp(np.cumsum(rng.normal(0, 0.08, 52)))
     r = I.recent_volatility(pd.Series(100 * calm, index=weeks))
     assert r["ratio"] > 2 and r["n_moves"] == 52
+
+
+def test_growth_rate_is_compound_per_year():
+    days = pd.date_range("2018-01-01", "2026-12-31", freq="D")
+    s = pd.Series(100.0 * (1.1 ** ((days - days[0]).days / 365.25)), index=days)
+    g = I.growth_rate(s, 5)
+    assert g["pct_per_year"] == pytest.approx(10.0, abs=0.3)
+    assert I.growth_rate(s[-200:], 5)["pct_per_year"] is None          # no data 5 years back
+
+
+def test_storage_returns_and_partial_month():
+    idx = pd.to_datetime(["2024-04-10", "2024-07-10", "2025-04-10", "2025-07-10", "2026-04-10", "2026-07-02"])
+    s = pd.Series([20.0, 30.0, 20.0, 18.0, 25.0, 99.0], index=idx)
+    r = I.storage_returns(s, holds=(3,))
+    apr = r[(r.month == 4) & (r.hold == 3)].iloc[0]
+    assert apr.n_years == 2                                             # Jul 2026 is the partial latest month
+    assert apr.mean_pct == pytest.approx((50 + -10) / 2) and apr.share_up == 50.0
+
+
+def test_drawdown_and_distribution():
+    weeks = pd.date_range("2024-01-03", periods=5, freq="W-WED")
+    s = pd.Series([100.0, 120.0, 90.0, 60.0, 130.0], index=weeks)
+    d = I.drawdown(s)
+    assert list(d.drawdown_pct.round(1)) == [0.0, 0.0, -25.0, -50.0, 0.0]
+    dist = I.move_distribution(s)
+    assert dist["n"] == 4 and sum(b["count"] for b in dist["bins"]) == 4
+    assert dist["bins"][0]["from"] is None and dist["bins"][-1]["to"] is None     # tails: -50 % and +117 %
+    assert dist["bins"][0]["count"] == 1 and dist["bins"][-1]["count"] == 1
+
+
+def test_move_correlation_needs_overlap():
+    weeks = pd.date_range("2020-01-01", periods=200, freq="W-WED")
+    rng = np.random.default_rng(1)
+    a = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.05, 200))), index=weeks)
+    c = I.move_correlation({"a": a, "b": a * 2, "short": a[:50]}, min_overlap=100)
+    assert c.loc["a", "b"] == pytest.approx(1.0)
+    assert np.isnan(c.loc["a", "short"])

@@ -296,3 +296,16 @@ describe('Detailed analysis (2026-12-12)', () => {
     expect(screen.getByRole('table', { name: 'Average price by year and month' })).toBeInTheDocument()
   })
 })
+
+describe('Market report (2026-12-12)', () => {
+  it('shows the crop calendar, storage returns, normal weekly range and the city that pays most', async () => {
+    renderApp('/report?commodity=tomato&city=lahore')
+    expect(await screen.findByRole('table', { name: 'Seasonal index by commodity and month' })).toBeInTheDocument()
+    expect(screen.getByText('104 pts')).toBeInTheDocument()                    // tomato swing
+    expect(await screen.findByText('Buy in Apr')).toBeInTheDocument()          // best 3-month storage month
+    expect(screen.getByText('−19 % to +21 %')).toBeInTheDocument()             // 9 in 10 weeks
+    expect(screen.getByText('Multan')).toBeInTheDocument()
+    expect(screen.getAllByText(/Lahore/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Not financial advice/)).toBeInTheDocument()
+  })
+})

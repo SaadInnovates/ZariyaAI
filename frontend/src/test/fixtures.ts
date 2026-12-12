@@ -133,3 +133,28 @@ export const insights = {
     recent: { weeks: 52, volatility_pct: 14.2, n_moves: 52, typical_pct: 9.0, ratio: 1.58 } },
   isolated_spikes_excluded: 1, method: {},
 }
+
+const months = (peak: number) => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, index: i + 1 === peak ? 140 : 95 }))
+export const marketReport = {
+  market: 'lahore_amis', price_type: 'wholesale', latest_observation_date: '2026-12-02', generated_for: '2026-12-03', method: {},
+  commodities: [
+    { commodity: 'tomato', name_en: 'Tomato', name_ur: 'ٹماٹر', category: 'vegetable', source: 'amis', latest: { date: '2026-12-02', price: 105.5 }, first_date: '2008-01-02', n_obs: 3000, freshness: 'fresh' as const,
+      seasonal: { months: months(11), n_years: 18, dearest_month: 11, cheapest_month: 5, swing_pct: 104 }, growth_5y_pct: 12.8, growth_10y_pct: 11.7, volatility_3y_pct: 19.2, volatility_weeks: 156 },
+    { commodity: 'onion', name_en: 'Onion', name_ur: 'پیاز', category: 'vegetable', source: 'amis', latest: { date: '2026-12-02', price: 80 }, first_date: '2008-01-02', n_obs: 3000, freshness: 'fresh' as const,
+      seasonal: { months: months(12), n_years: 18, dearest_month: 12, cheapest_month: 5, swing_pct: 65 }, growth_5y_pct: 24.6, growth_10y_pct: 14.9, volatility_3y_pct: 11.7, volatility_weeks: 156 },
+  ],
+  correlation: { commodities: ['onion', 'tomato'], since: '2021-12-03', matrix: [[1, 0.08], [0.08, 1]] },
+}
+
+export const seriesReport = {
+  commodity: 'tomato', market: 'lahore_amis', price_type: 'wholesale' as const, source: 'amis', unit: 'pkr_per_kg',
+  freshness: { status: 'fresh' as const, age_days: 1, latest_observation_date: '2026-12-02', source: 'amis' },
+  storage: [1, 2, 3, 6].flatMap((hold) => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, hold, mean_pct: i === 3 ? 120 : -5, median_pct: i === 3 ? 110 : -4, share_up: i === 3 ? 100 : 40, n_years: 16 }))),
+  yearly: [{ year: 2025, mean: 60, min: 20, max: 90, n_obs: 350 }, { year: 2026, mean: 70, min: 21, max: 270, n_obs: 330 }],
+  drawdown: { points: [{ week_end: '2026-11-25', price: 70, peak: 270, drawdown_pct: -74.1 }], worst_pct: -89, worst_week: '2019-03-13', current_pct: -74.1 },
+  moves: { n: 824, bins: [{ from: null, to: -30, count: 10 }, { from: -30, to: 0, count: 400 }, { from: 0, to: 30, count: 404 }, { from: 30, to: null, count: 10 }], percentiles: { p5: -19, p25: -5, p50: 0, p75: 7, p95: 21 }, share_up: 44.4, share_flat: 15.3 },
+  cities: { markets: ['lahore_amis', 'multan_amis'], points: [{ week_end: '2026-11-25', lahore_amis: 70, multan_amis: 60 }],
+    summary: [{ market: 'lahore_amis', mean: 53, share_cheapest_pct: 2, mean_gap_vs_cheapest_pct: 19.4, weeks_compared: 111 }, { market: 'multan_amis', mean: 46, share_cheapest_pct: 98, mean_gap_vs_cheapest_pct: 0.4, weeks_compared: 111 }] },
+  min_max_spread: { points: [{ month: '2026-11-01', spread_pct: 8.1 }], median_pct: 7.5 },
+  method: {},
+}
