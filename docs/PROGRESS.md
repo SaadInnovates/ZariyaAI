@@ -260,7 +260,7 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | 7 | Frontend: picker + compare from `forecast_enabled`; forecasts page count from the API, search + group + "forecast shown" filters; "Out of season" pill (neutral grey); "—" for horizons not forecast, with the reason | ✅ | Vitest **27 passed**; oxlint + `tsc -b` clean; build ok |
 | 8 | Assistant: Roman Urdu names for the new commodities in the seed (gobhi, bhindi, gajar, …); out-of-season answers state the months; evaluation cases E17 (gobhi forecast), E18 (okra out of season) | ✅ | `ai.evaluations.run --no-llm` **18 / 18**; AI + assistant tests 71 passed |
 | 9 | Read-only gate preview on real data (as of 2026-12-12) | ✅ | 41 commodities, 123 series: **99 pass** the data gate (old rules: 93), 2 out of season (okra Faisalabad, ginger China Multan), 22 unavailable (mostly < 80 % coverage or no price since Aug); 14 seasonal series |
-| 10 | Colab run → `publish_model.py` → every served series has MASE < 1 | ⏳ 01 / 03 / 04b run on snapshot `2026-12-12_2bad52a5` (results in ML_EXPERIMENTS); 05 pending | |
+| 10 | Colab run → `publish_model.py` → every served series has MASE < 1 | ✅ | 01 / 03 / 04b / 05 on snapshot `2026-12-12_2bad52a5`; `chronos3_small` promoted; `publish_model.py` → forecast run 6: **77 served, 44 unavailable, 2 out of season, 0 failed**; 213 forecast points (h1 66, h2 75, h4 72), **0** with MASE ≥ 1 or n < 20 in `series_metrics.json` (checked 2026-12-12) |
 
 ## Detailed analysis (owner request 2026-12-12, same branch)
 
@@ -270,7 +270,7 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | A2 | API `GET /analytics/insights/` and `GET /analytics/movers/` (one query per market) | ✅ | `tests/test_analytics_api.py` 16 passed (parity with the shared functions, spike + invalid rows excluded); live DB: Lahore movers 37 rows, ~12 s from the dev PC to Supabase; tomato insights ~7 s |
 | A3 | Frontend: new **Movers** page (rises / falls per week, month, year; category filter; 52-week range bar; stale series listed but never counted as moves); Analytics page gains "Today's price in context", "<month> in every year", week-to-week volatility and a year x month heatmap | ✅ | vitest 29 passed; Playwright desktop 1440 + phone 390 (no horizontal overflow) |
 | A4 | **Market report** page for farmers / investors (owner request 2026-12-12): crop calendar heatmap, growth vs risk scatter, long-run growth ranking, correlation grid; per commodity: storage returns by buying month, yearly range, drawdown, weekly move histogram, cities, AMIS min-max gap. Shared helpers in `insights.py`; market report cached in Django (LocMem) until new prices | ✅ | helpers 10 passed; API 18 passed; vitest 30 passed; live DB: Lahore report ~30 s first load, ~2 s cached; Playwright 1440 + 390 (no overflow) |
-| A5 | Notebook 05 on snapshot `2026-12-12_2bad52a5`: **`chronos3_small` promoted** (MASE h1 0.900 / h2 0.878 / h4 0.830); per-series check passes h1 79, h2 89, h4 84 of 119 series; model uploaded to `exports/ml_runs/2026-12-12_2bad52a5/models.tar.gz` | ✅ run · ⏳ `publish_model.py` (owner go-ahead) | run `20261212T121344Z` |
+| A5 | Notebook 05 on snapshot `2026-12-12_2bad52a5`: **`chronos3_small` promoted** (MASE h1 0.900 / h2 0.878 / h4 0.830); per-series check passes h1 79, h2 89, h4 84 of 119 series; model uploaded to `exports/ml_runs/2026-12-12_2bad52a5/models.tar.gz` | ✅ published 2026-12-12 (forecast run 6, see item 10) | run `20261212T121344Z` |
 
 ## Evidence log
 
