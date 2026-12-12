@@ -71,6 +71,10 @@ class ForecastPoint(models.Model):
     horizon = models.PositiveSmallIntegerField(help_text="Weeks ahead")
     target_week = models.DateField(help_text="W-WED week end the forecast is for (weekly mean price)")
     yhat = models.DecimalField(max_digits=12, decimal_places=2, help_text="PKR/kg")
+    yhat_lower = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                     help_text="PKR/kg, 10 % quantile (80 % range); null for point-only models")
+    yhat_upper = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                     help_text="PKR/kg, 90 % quantile (80 % range); null for point-only models")
     warnings = models.JSONField(default=list, blank=True)
 
     class Meta:

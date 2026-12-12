@@ -109,6 +109,9 @@ def test_final_fit_and_serving_round_trip(tmp_path, monkeypatch):
     out = f.forecast(wide, sid, [1, 2, 4])
     last = wide[sid].dropna().iloc[-1]
     assert out[1] == pytest.approx(last * 1.01) and out[4] == pytest.approx(last * 1.04)
+    point, interval = f.forecast_with_interval(wide, sid, [1, 2, 4])          # the 80 % range = [q10, q90]
+    assert point == out
+    assert interval[4] == (pytest.approx(last * 1.04 * 0.95), pytest.approx(last * 1.04 * 1.05))
     gappy = wide.copy()
     gappy.iloc[-6:, gappy.columns.get_loc(sid)] = np.nan
     with pytest.raises(InferenceError) as e:

@@ -80,6 +80,13 @@ class Forecaster:
 
     def forecast(self, wide: pd.DataFrame, series: str, horizons: list[int],
                  wweather: pd.DataFrame | None = None) -> dict[int, float]:
+        return self.forecast_with_interval(wide, series, horizons, wweather)[0]
+
+    def forecast_with_interval(self, wide: pd.DataFrame, series: str, horizons: list[int],
+                               wweather: pd.DataFrame | None = None
+                               ) -> tuple[dict[int, float], dict[int, tuple[float, float]]]:
+        """Point forecasts and, for models that predict quantiles (Chronos / TimesFM / TiRex, LoRA), the 80 % range
+        [q10, q90] per horizon. Point-only models (XGBoost, ARIMA, GRU/LSTM) return an empty range dict."""
         bad = sorted(set(horizons) - set(self.horizons))
         if bad:
             raise InferenceError("bad_horizon", f"model {self.metadata['name']} serves horizons {self.horizons}, not {bad}")
@@ -88,19 +95,19 @@ class Forecaster:
         self.anchor_info(wide, series)
         family = self.metadata["family"]
         if family == "xgboost":
-            return self._xgb(wide, series, horizons, wweather)
+            return self._xgb(wide, series, horizons, wweather), {}
         if family == "arima":
             from pipelines.forecasting.models.arima import forecast_series
 
             out = forecast_series(wide[series], self.impl, series, horizons)
             if out is None:
                 raise InferenceError("series_not_served", f"the ARIMA model has no parameters for {series}")
-            return out
+            return out, {}
         if family == "foundation":
             return self._foundation(wide, series, horizons)
         if family == "foundation_ft":
             return self._finetuned(wide, series, horizons, wweather)
-        return self._rnn(wide, series, horizons)
+        return self._rnn(wide, series, horizons), {}
 
     def _finetuned(self, wide, series, horizons, wweather):
         from pipelines.forecasting.models.finetune import forecast_origin
@@ -112,7 +119,8 @@ class Forecaster:
                               cfg["context_weeks"])
         if out.empty:
             raise InferenceError("series_not_served", f"no observed weekly price in the last {C.MAX_ANCHOR_AGE_WEEKS + 1} weeks")
-        return {int(r.horizon): float(r.q50) for r in out.itertuples()}
+        return ({int(r.horizon): float(r.q50) for r in out.itertuples()},
+                {int(r.horizon): (float(r.q10), float(r.q90)) for r in out.itertuples()})
 
     def _foundation(self, wide, series, horizons):
         from pipelines.forecasting.models.foundation import context_at
@@ -123,8 +131,10 @@ class Forecaster:
             raise InferenceError("series_not_served", f"no observed weekly price in the last {C.MAX_ANCHOR_AGE_WEEKS + 1} weeks")
         context, lag = got
         q = predictor([context], lag + max(horizons))[0]
-        median = cfg["quantiles"].index(0.5)
-        return {h: float(q[lag + h - 1, median]) for h in horizons}
+        qs = cfg["quantiles"]
+        median, lo, hi = qs.index(0.5), qs.index(0.1), qs.index(0.9)
+        return ({h: float(q[lag + h - 1, median]) for h in horizons},
+                {h: (float(q[lag + h - 1, lo]), float(q[lag + h - 1, hi])) for h in horizons})
 
     def _xgb(self, wide, series, horizons, wweather):
         from pipelines.forecasting.features import build_frame

@@ -47,6 +47,9 @@ def sync_model_registry(root: Path | None = None) -> dict:
         sm_path = meta_path.parent / "series_metrics.json"       # per-series check (ADR-0015), shown per series
         if sm_path.exists():
             meta["series_metrics"] = json.loads(sm_path.read_text(encoding="utf-8"))
+        ic_path = meta_path.parent / "interval_coverage.json"    # how often the 80 % range held in the walk-forward
+        if ic_path.exists():
+            meta["interval_coverage"] = json.loads(ic_path.read_text(encoding="utf-8"))
         is_prod = bool(pointer and pointer["name"] == meta["name"] and pointer["version"] == meta["version"])
         mv, _ = ModelVersion.objects.update_or_create(name=meta["name"], version=meta["version"], defaults=dict(
             family=meta.get("family", ""), horizons=meta.get("horizons", []),
@@ -113,7 +116,9 @@ def regenerate_forecasts(client: MLClient | None = None, horizons=C.SERVED_HORIZ
                 ForecastPoint.objects.bulk_create([ForecastPoint(
                     run=run, commodity=commodity, market=market, origin_week=f.origin_week,
                     based_on_last_observation_date=f.based_on_last_observation_date, horizon=p.horizon,
-                    target_week=p.target_week, yhat=round(p.yhat, 2), warnings=f.warnings) for p in f.points])
+                    target_week=p.target_week, yhat=round(p.yhat, 2),
+                    yhat_lower=None if p.lower is None else round(p.lower, 2),
+                    yhat_upper=None if p.upper is None else round(p.upper, 2), warnings=f.warnings) for p in f.points])
                 _set_status(commodity, market, run, SeriesForecastStatus.Status.SERVED, "",
                             f.based_on_last_observation_date, success=True)
             run.n_served += 1
@@ -165,6 +170,7 @@ def _model_out(run: ForecastRun | None, series: str | None = None) -> dict | Non
             "metrics_by_horizon": mv.metrics_by_horizon if mv else None,
             "series_metrics": per_series.get(series) if per_series and series else None,
             "series_evaluated": len(per_series) if per_series else None,
+            "interval_coverage": (mv.metadata or {}).get("interval_coverage") if mv else None,
             "series_min_checks": C.SERIES_MIN_PAIRS}
 
 
@@ -199,7 +205,9 @@ def _forecast_block(status: SeriesForecastStatus, points: list | None = None, la
     sid = C.series_id(status.commodity.code, status.market.code)
     return {"generated_at": run.finished_at or run.started_at, "model": _model_out(run, sid),
             "origin_week": pts[0].origin_week, "based_on_last_observation_date": pts[0].based_on_last_observation_date,
-            "points": [{"horizon": p.horizon, "target_week": p.target_week, "yhat": float(p.yhat)} for p in pts],
+            "points": [{"horizon": p.horizon, "target_week": p.target_week, "yhat": float(p.yhat),
+                        "lower": None if p.yhat_lower is None else float(p.yhat_lower),
+                        "upper": None if p.yhat_upper is None else float(p.yhat_upper)} for p in pts],
             "warnings": warnings}
 
 

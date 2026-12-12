@@ -215,3 +215,12 @@ def test_new_commodities_need_their_own_accuracy_check(model_dir, tmp_path):
     assert [p.horizon for p in body.points] == [1, 2] and "h4_not_better_than_naive" in body.warnings
     r = api.post("/v1/forecast", json={"commodity": "tomato", "market": "lahore_amis"}, headers=H)
     assert r.status_code == 409 and "not better than last week's price" in r.json()["detail"]
+
+
+def test_range_is_kept_around_the_point_forecast():
+    from app.services.forecast import _range
+
+    assert _range(None, 100.0) == {}                                          # point-only model: no range
+    assert _range((90.123, 112.456), 100.0) == {"lower": 90.12, "upper": 112.46}
+    assert _range((101.0, 99.0), 100.0) == {"lower": 100.0, "upper": 100.0}   # crossing quantiles never exclude yhat
+    assert _range((-3.0, 5.0), 2.0)["lower"] == 0.0                           # a price is never negative

@@ -5,6 +5,14 @@ import { unavailableText, warningText } from '../lib/forecastText'
 
 const HORIZONS = [1, 2, 4]
 
+/** "Likely" = the 80 % range; say how often it held in past tests when that was measured. */
+function rangeNote(block: ForecastBlock): string {
+  const cov = block.model?.interval_coverage?.by_horizon
+  const shares = cov ? Object.values(cov).map((v) => Math.round(v * 100)) : []
+  const held = shares.length ? (Math.min(...shares) === Math.max(...shares) ? `${shares[0]} %` : `${Math.min(...shares)}–${Math.max(...shares)} %`) : null
+  return `"Likely" is the 80 % range (Rs/kg): the weekly average should fall inside it about 8 times in 10${held ? `; in past tests it did ${held} of the time` : ''}.`
+}
+
 /** Google-Weather-style strip: one column per horizon, in the forecast colour and clearly labelled as a forecast.
  *  Columns are split by dashed rules (dashed = forecast everywhere in Zariya). */
 export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface' }: {
@@ -27,6 +35,11 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
             <li key={h} className="px-2 py-3 text-center sm:px-3">
               <p className="text-xs font-medium text-forecast-text">In {h} week{h > 1 ? 's' : ''}</p>
               <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-forecast-text sm:text-2xl">{formatPrice(p.yhat)}</p>
+              {p.lower != null && p.upper != null && (
+                <p className="num mt-0.5 text-[0.8125rem] text-forecast-text" title="80 % range: the weekly average is likely to fall between these two prices">
+                  likely {Math.round(p.lower)}–{Math.round(p.upper)}
+                </p>
+              )}
               <p className="mt-0.5 text-[0.75rem] text-muted">week to {formatDate(p.target_week)}</p>
             </li>
           ) : (
@@ -41,6 +54,7 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
       <p className="mt-2.5 text-xs text-muted">
         Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
         {block.model ? `, by the ${modelLabel(block.model)}` : ''}.
+        {block.points.some((p) => p.lower != null) && <> {rangeNote(block)}</>}
       </p>
       {block.warnings.length > 0 && (
         <ul className="mt-2 space-y-1 text-xs text-delayed">

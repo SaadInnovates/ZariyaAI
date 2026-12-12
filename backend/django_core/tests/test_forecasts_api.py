@@ -285,3 +285,29 @@ def test_forecast_carries_its_own_series_check(tmp_path, client, data, monkeypat
     assert m["series_evaluated"] == 1 and m["series_min_checks"] == 20
     assert m["metrics_by_horizon"]["1"]["mase"] == 0.9                      # the pooled figure is still there
     assert "series_metrics" not in client.get("/api/v1/models/").json()["models"][0]   # not leaked into the model list
+
+
+def test_forecast_points_carry_the_80_percent_range(tmp_path, client, data, monkeypatch):  # noqa: F811
+    import json
+    registry.save_metadata(tmp_path, _meta("v1"))
+    (tmp_path / "xgb_global" / "v1" / "interval_coverage.json").write_text(json.dumps(
+        {"level": 0.8, "by_horizon": {"1": 0.822, "2": 0.81, "4": 0.812}}))
+    assert registry.promote(tmp_path, "xgb_global", "v1", by="test").passed
+    F.sync_model_registry(tmp_path)
+
+    class RangeML(FakeML):
+        def forecast(self, commodity, market, horizons=(1, 2, 4)):
+            r = super().forecast(commodity, market, horizons)
+            if r.ok is not None:
+                for p in r.ok.points:
+                    p.lower, p.upper = p.yhat - 5, p.yhat + 7
+            return r
+
+    monkeypatch.setattr(F, "today_pkt", lambda: date(2026, 12, 1))
+    F.regenerate_forecasts(RangeML())
+    fc = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
+    assert fc["points"][0] == {"horizon": 1, "target_week": "2026-12-02", "yhat": 101.0, "lower": 96.0, "upper": 108.0}
+    assert fc["model"]["interval_coverage"]["by_horizon"]["1"] == 0.822
+    F.regenerate_forecasts(FakeML())                                       # a point-only model: no range
+    fc = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
+    assert fc["points"][0]["lower"] is None and fc["points"][0]["upper"] is None

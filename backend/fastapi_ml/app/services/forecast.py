@@ -113,7 +113,7 @@ class ForecastService:
         wide = complete_weeks(p.wide, p.as_of)
         wx = self.weekly_weather() if self.forecaster.uses_weather else None
         try:
-            yhat = self.forecaster.forecast(wide, sid, horizons, wx)
+            yhat, interval = self.forecaster.forecast_with_interval(wide, sid, horizons, wx)
         except InferenceError as exc:
             exc.last_observation_date = exc.last_observation_date or p.last_obs.get(sid)
             raise
@@ -128,7 +128,17 @@ class ForecastService:
             origin_week=origin.date(),
             based_on_last_observation_date=p.last_used.get(sid, p.last_obs[sid]),
             generated_at=datetime.now(timezone.utc),
-            points=[ForecastPointOut(horizon=h, target_week=(origin + pd.Timedelta(weeks=h)).date(), yhat=round(v, 2))
+            points=[ForecastPointOut(horizon=h, target_week=(origin + pd.Timedelta(weeks=h)).date(), yhat=round(v, 2),
+                                     **_range(interval.get(h), v))
                     for h, v in sorted(yhat.items())],
             warnings=warnings,
         )
+
+
+def _range(iv: tuple[float, float] | None, yhat: float) -> dict:
+    """The 80 % range [q10, q90] around a point forecast, kept consistent (lower <= yhat <= upper, never negative);
+    empty for models without quantiles."""
+    if iv is None:
+        return {}
+    lo, hi = iv
+    return {"lower": round(max(0.0, min(lo, yhat)), 2), "upper": round(max(hi, yhat), 2)}

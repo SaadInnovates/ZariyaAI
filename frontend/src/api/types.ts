@@ -126,6 +126,9 @@ export interface ForecastPoint {
   horizon: number
   target_week: string
   yhat: number
+  /** 80 % range (10 % and 90 % quantiles); null for models that give a single number */
+  lower?: number | null
+  upper?: number | null
 }
 
 export interface ForecastModel {
@@ -138,6 +141,8 @@ export interface ForecastModel {
   series_metrics?: Record<string, { mase: number; n: number }> | null
   series_evaluated?: number | null
   series_min_checks?: number
+  /** share of past actual prices that fell inside the 80 % range, per horizon (walk-forward) */
+  interval_coverage?: { level: number; by_horizon: Record<string, number> } | null
 }
 
 export interface ForecastBlock {

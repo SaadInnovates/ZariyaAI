@@ -1,5 +1,5 @@
 import {
-  Bar, BarChart, CartesianGrid, Cell, ComposedChart, ErrorBar, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, ErrorBar, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { ForecastBlock } from '../api/types'
 import { axis, C, legend, tip } from '../lib/chartTheme'
@@ -7,7 +7,7 @@ import { formatDate, formatPrice, formatShortDate } from '../lib/format'
 
 const priceTick = (v: number) => `${Math.round(v)}`
 
-type Pt = { x: string; [k: string]: string | number | null | undefined }
+type Pt = { x: string; [k: string]: string | number | number[] | null | undefined }
 
 export function ChartBox({ children, height = 280, label }: { children: React.ReactElement; height?: number; label: string }) {
   return (
@@ -38,8 +38,14 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
   for (const a of actual) rows.set(a.week_end, { x: a.week_end, actual: a.price })
   if (forecast) {
     const origin = rows.get(forecast.origin_week)
-    if (origin && origin.actual != null) origin.forecast = origin.actual as number      // dashed line starts at the last actual
-    for (const p of forecast.points) rows.set(p.target_week, { ...(rows.get(p.target_week) ?? { x: p.target_week }), forecast: p.yhat })
+    if (origin && origin.actual != null) {
+      origin.forecast = origin.actual as number      // dashed line starts at the last actual
+      if (forecast.points.some((p) => p.lower != null)) origin.range = [origin.actual as number, origin.actual as number]
+    }
+    for (const p of forecast.points) {
+      const range = p.lower != null && p.upper != null ? [p.lower, p.upper] : undefined
+      rows.set(p.target_week, { ...(rows.get(p.target_week) ?? { x: p.target_week }), forecast: p.yhat, ...(range ? { range } : {}) })
+    }
   }
   const data = [...rows.values()].sort((a, b) => a.x.localeCompare(b.x))
   return (
@@ -48,8 +54,11 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} domain={['auto', 'auto']} {...axis} />
-        <Tooltip {...tip} formatter={(v, n) => [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast']} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
-        <Legend {...legend} formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : 'Forecast')} />
+        <Tooltip {...tip} formatter={(v, n) => (Array.isArray(v)
+          ? [`${formatPrice(Number(v[0]))} – ${formatPrice(Number(v[1]))}`, 'Likely range (80 %)']
+          : [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast'])} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
+        <Legend {...legend} formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : v === 'range' ? 'Likely range (80 %)' : 'Forecast')} />
+        <Area type="linear" dataKey="range" stroke="none" fill={C.forecast} fillOpacity={0.14} connectNulls isAnimationActive={false} legendType="square" />
         {forecast && <ReferenceLine x={forecast.origin_week} stroke={C.muted} strokeDasharray="2 4" label={{ value: 'Last actual week', fill: C.muted, fontSize: 11, position: 'insideTopRight' }} />}
         <Line type="linear" dataKey="actual" stroke={C.primary} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
         <Line type="linear" dataKey="forecast" stroke={C.forecast} strokeWidth={2.25} strokeDasharray="6 4" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} connectNulls isAnimationActive={false} />

@@ -324,3 +324,25 @@ describe('Per-series accuracy (2026-12-12)', () => {
     expect(within(card).getByText('Not shown')).toBeInTheDocument()
   })
 })
+
+describe('80 % range (2026-12-12)', () => {
+  it('each forecast shows its likely range and how often such ranges held', async () => {
+    const fc = F.seriesForecast(true)
+    const block = fc.forecast!
+    const forecast = {
+      ...block,
+      model: { ...block.model!, interval_coverage: { level: 0.8, by_horizon: { '1': 0.822, '2': 0.81, '4': 0.812 } } },
+      points: block.points.map((p) => ({ ...p, lower: p.yhat - 5.4, upper: p.yhat + 7.2 })),
+    }
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...fc, forecast })))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    expect(await screen.findByText('likely 106–118')).toBeInTheDocument()       // 111.1 - 5.4 .. 111.1 + 7.2
+    expect(screen.getByText(/in past tests it did 81–82 % of the time/)).toBeInTheDocument()
+  })
+
+  it('models without a range show only the number', async () => {
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    await screen.findByText('All forecast series')
+    expect(screen.queryByText(/^likely /)).not.toBeInTheDocument()
+  })
+})

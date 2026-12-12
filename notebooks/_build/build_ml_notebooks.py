@@ -816,6 +816,17 @@ else:
     registry.save_metadata(MODEL_ROOT, meta)
     sm = series_metrics(pairs, name)
     (d / "series_metrics.json").write_text(json.dumps(sm, indent=1), encoding="utf-8")
+    # how often the winner's 80 % range [q10, q90] held in its own notebook's walk-forward (models with quantiles)
+    src_nb = next((nb for nb, ms in found.items() if name in ms), None)
+    cov_csv = settings.artifacts_dir / "ml" / snap.id / colab.results_tag(src_nb, QUICK) / "interval_coverage.csv" if src_nb else None
+    if cov_csv is not None and cov_csv.exists():
+        cov = pd.read_csv(cov_csv, index_col="model")
+        if name in cov.index:
+            ic = {"level": 0.8, "model": name, "source": src_nb, "snapshot": snap.id,
+                  "by_horizon": {str(h): round(float(cov.loc[name, str(h)]), 3) for h in C.SERVED_HORIZONS
+                                 if str(h) in cov.columns}}
+            (d / "interval_coverage.json").write_text(json.dumps(ic, indent=1), encoding="utf-8")
+            print("80 % range held in", ic["by_horizon"], "of past forecasts")
     series_served = series_served_count(sm)
     print(f"saved {name} {version} in {time.time() - t0:.0f} s ->", d)
     print(f"series passing the per-series check (MASE < 1, n >= {C.SERIES_MIN_PAIRS}) by horizon:", series_served,
