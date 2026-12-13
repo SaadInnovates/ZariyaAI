@@ -4,7 +4,7 @@ Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mock
 
 Last updated: **2026-12-13 (Day 18, MVP target day)** — Sprints 0–6 ✅ and ADR-0015 ✅. `forecast-all-commodities` (premium redesign, ADR-0015, analytics features, 80 % ranges, 1–12-week forecasts, ensemble model, LangSmith, Groq failover) **fast-forwarded into `main` (`9eb8519`) on 2026-12-13** after all checks passed (Python 336, vitest 35, build, assistant evaluation 18/18 template mode). Live: model `chronos3_small_ens/2026-12-12_2bad52a5`, forecast run 11 (83 of 123 series, 1–12 weeks). **Next: Sprint 7 (deployment, local production-like + VPS runbook), 14–16 Dec.** Earlier status lines (Day 7) are kept in the sprint sections below.
 
-**Post-MVP polish, 2026-12-13 (branches `ui-redesign` → `brand-refresh`, local commits, not yet pushed or deployed)** — see the section "Post-MVP: redesign, units, cold start, backups, brand refresh" below.
+**Post-MVP polish, 2026-12-13 (branches `ui-redesign` → `brand-refresh`, fast-forwarded into `main` `3476b01` and live on Vercel)** — see the section "Post-MVP: redesign, units, cold start, backups, brand refresh" below.
 
 ## Delivery tracker (18 + 3 days)
 
@@ -214,9 +214,9 @@ Known limits (template mode): a commodity Zariya does not cover ("mango") gets "
 | "Rate Sheet" frontend redesign, phases 0–6 (branch `ui-redesign`, commits `9f47cfc` … `99f9a80`) | ✅ local | tsc/oxlint/build clean; vitest 49/49; Lighthouse accessibility 100 on all 11 routes; screenshots `artifacts/figures/ui/redesign_phase6/` |
 | Compare lists only series with a price, max 6, unit gating (`f11bdfe`) | ✅ local | vitest Compare tests |
 | Prices name their own unit (bananas per dozen) in frontend (`5aee2c5`), API and assistant (`6981665`) | ✅ local | `test_forecast_and_dashboard_report_the_series_unit`, `test_prices_name_their_own_unit`; full pytest 340 passed |
-| Cold start: API pinned to `syd1`, assistant loaded lazily (`185d4cd`, ADR-0016 revision) | 🟡 | Local start-up 8.5 s → 3.9 s; live before: 15.3 s / 18.7 s first request (function in `iad1`, DB in Sydney). **Live effect pending deploy + re-measure** |
+| Cold start: API pinned to `syd1`, assistant loaded lazily (`185d4cd`, ADR-0016 revision) | ✅ live (deployed via `main` `3476b01`, 2026-12-13) | Local start-up 8.5 s → 3.9 s. Live before: 15.3 s / 18.7 s first request, ~4–5 s warm (function in `iad1`). Live after: `X-Vercel-Id` `bom1::syd1`; `/health` 1.15 s, 1.45 s; `/dashboard/` 1.94 s, 0.69 s; Dashboard page with data in 4.3 s in a browser. A first request after a long idle has not yet been measured |
 | Backups: inspected only (owner: no cloud writes) | ⏳ gap | See below |
-| Brand refresh: navy `#0F183D` / white / hot pink `#FF3D8B`, Three.js landing + light app wave (`2225581`, branch `brand-refresh`) | ✅ local, awaiting owner review | tsc/oxlint clean; vitest 49/49; build OK; Lighthouse accessibility 100 on 8 routes (`/`, dashboard, explorer, report, forecasting, compare, assistant, data-health); screenshots at 390 and 1440 px in `artifacts/figures/ui/brand_refresh/`, no horizontal overflow, no console errors |
+| Brand refresh: navy `#0F183D` / white / hot pink `#FF3D8B`, Three.js landing + light app wave (`2225581`, branch `brand-refresh`) | ✅ live, awaiting owner review | tsc/oxlint clean; vitest 49/49; build OK; Lighthouse accessibility 100 on 8 routes (`/`, dashboard, explorer, report, forecasting, compare, assistant, data-health); screenshots at 390 and 1440 px in `artifacts/figures/ui/brand_refresh/`, no horizontal overflow, no console errors |
 | Phone hero seam (line under the hero copy) | ✅ local | Hero is now one solid navy; `landing_390.png` |
 | Heat grids above average were blank (Tailwind dropped tokens read only from JS) | ✅ local | `@theme static`; `report_heat_1440.png` |
 

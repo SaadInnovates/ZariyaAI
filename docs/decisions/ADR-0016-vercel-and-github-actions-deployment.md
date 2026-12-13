@@ -56,6 +56,8 @@ assistant's LangChain/LangGraph imports were about 3.3 s.
    Hobby allows one region of choice).
 2. The assistant is imported on its first request, not at Django start-up (`apps/assistant/views.py`); local start-up
    fell to about 3.9 s with the assistant API tests passing (11/11).
-Effect on the live site: **pending** until the branch is deployed and re-measured. Page HTML and static files are
+Effect on the live site (deployed 2026-12-13, `main` `3476b01`): the function now runs in `syd1`
+(`X-Vercel-Id: bom1::syd1`); `/health` 1.15–1.45 s and `/dashboard/` 0.69–1.94 s, against 15–19 s first and 4–5 s warm
+before. A first request after a long idle is still to be measured. Page HTML and static files are
 still served from Vercel's global edge; only API calls run in Sydney. The point is to sit next to the database: one
 long hop per request instead of one per query.
