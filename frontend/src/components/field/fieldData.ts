@@ -20,6 +20,7 @@ export interface FieldRow {
   heights: Array<number | null>
   forecast: FieldForecast[]
   latest: { date: string; price: number | null }
+  unit: string
 }
 export interface FieldData { city: string; market: string; from: string; to: string; rows: FieldRow[] }
 
@@ -74,7 +75,7 @@ export function useFieldData(): { data: FieldData | null; status: 'loading' | 'r
       dates, values,
       heights: values.map((v) => (v && mean ? heightOf(v, mean) : null)),
       forecast: (fc?.points ?? []).map((p) => ({ horizon: p.horizon, week: p.target_week, yhat: p.yhat, height: heightOf(p.yhat, mean) })),
-      latest: s.latest,
+      latest: s.latest, unit: s.unit,
     }
   })
   return { data: { city: cityOf(pick.market), market: pick.market, from: dates[0] ?? from, to: dates.at(-1) ?? '', rows }, status: rows.length ? 'ready' : 'empty' }

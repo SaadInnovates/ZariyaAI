@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useDashboard } from '../api/hooks'
 import { PriceHero } from '../components/PriceHero'
 import type { DashboardItem } from '../api/types'
-import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, ScopeBar, Segmented, UrduName } from '../components/ui'
+import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, ScopeBar, Segmented, UnitMark, UrduName } from '../components/ui'
 import { usePhone } from '../lib/useMedia'
 import { formatDate, formatPrice } from '../lib/format'
 import { SCOPE_CITIES } from '../lib/scope'
@@ -32,7 +32,7 @@ export function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Today in the mandi" intro="Wholesale prices per kg as published by AMIS Punjab, each with the day it was observed." />
+      <PageHeader title="Today in the mandi" intro="Wholesale prices as published by AMIS Punjab, per kg unless marked, each with the day it was observed." />
       <ScopeBar>
         <Segmented full label="City" value={city} onChange={(c) => set({ city: c })}
           options={SCOPE_CITIES.map((c) => ({ value: c, label: CITY_LABEL[c] ?? c }))} />
@@ -111,13 +111,13 @@ function ListGroup({ title, items, selected, onPick, muted = false }: { title: s
                 {old ? (
                   // an old price never reads as today's (CLAUDE.md rule 5): its date, age and status instead of a change
                   <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                    <span className="num font-semibold text-muted">{formatPrice(i.latest!.price)}</span>
+                    <span className="num font-semibold text-muted">{formatPrice(i.latest!.price)}<UnitMark unit={i.unit} /></span>
                     <span className="text-xs text-muted">from {formatDate(i.latest!.date)}</span>
                     <FreshnessPill compact status={i.freshness!.status} ageDays={i.freshness!.age_days} />
                   </span>
                 ) : i.latest ? (
                   <span className="flex shrink-0 flex-col items-end text-right">
-                    <span className="num font-semibold">{formatPrice(i.latest.price)}</span>
+                    <span className="num font-semibold">{formatPrice(i.latest.price)}<UnitMark unit={i.unit} /></span>
                     <span className="text-xs"><Change pct={i.change_7d?.pct_change} /></span>
                   </span>
                 ) : (

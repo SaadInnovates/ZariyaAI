@@ -6,7 +6,7 @@ import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { PriceHero } from '../components/PriceHero'
 import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, ScopeBar, Segmented, Stat, StatGrid, Table } from '../components/ui'
-import { formatDate, formatPrice, plainNote, pointDate, titleCase, weeksAgo } from '../lib/format'
+import { formatDate, formatPrice, plainNote, pointDate, titleCase, unitWord, weeksAgo } from '../lib/format'
 
 type Freq = 'D' | 'W' | 'M'
 type Range = '1y' | '3y' | 'all'
@@ -62,7 +62,7 @@ export function Explorer() {
             {history.isError && <ErrorState error={history.error} onRetry={() => history.refetch()} />}
             {history.data && (history.data.points.length === 0 ? <EmptyState title="No prices in this period" /> : (
               <ChartOrTable
-                title={`${freq === 'D' ? 'Daily prices' : freq === 'W' ? 'Weekly average' : 'Monthly average'} (Rs/kg)`}
+                title={`${freq === 'D' ? 'Daily prices' : freq === 'W' ? 'Weekly average' : 'Monthly average'} (Rs/${unitWord(history.data.unit)})`}
                 chart={<PriceChart label={`Price history of ${sel.commodity} in ${sel.city}`} data={history.data.points.map((p) => ({ x: pointDate(p), price: 'isolated_spike' in p && p.isolated_spike ? null : p.price }))} />}
                 table={<Table caption="Price history" head={freq === 'D' ? ['Date', 'Price', 'Min', 'Max', 'Note'] : ['Period', 'Average price', 'Days observed']}
                   rows={[...history.data.points].reverse().map((p) => 'date' in p

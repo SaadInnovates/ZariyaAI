@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useCities, useMovers } from '../api/hooks'
+import { useCities, useCommodities, useMovers } from '../api/hooks'
 import type { MoverRow } from '../api/types'
-import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, RangeDot, ScopeBar, Segmented, Table, UrduName } from '../components/ui'
+import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, RangeDot, ScopeBar, Segmented, Table, UnitMark, UrduName } from '../components/ui'
 import { formatDate, formatPrice, titleCase } from '../lib/format'
 import { marketOf, SCOPE_CITIES } from '../lib/scope'
 
@@ -17,12 +17,12 @@ const HEAD = ['Commodity', 'Latest', 'Week', 'Month', 'Year', 'Past-year range',
 const ALIGN: Array<'left' | 'right'> = ['left', 'right', 'right', 'right', 'right', 'left', 'left']
 
 /** One table row; a fresh row gets the quiet compact pill, a delayed or stale one the full pill. */
-function moverRow(city: string) {
+function moverRow(city: string, unitOf: (code: string) => string | undefined) {
   return (r: MoverRow) => [
     <Link to={`/analytics?commodity=${r.commodity}&city=${city}`} className="font-medium text-primary hover:underline">
       {r.name_en} <UrduName text={r.name_ur} className="ml-1 font-normal text-muted" />
     </Link>,
-    <span>{formatPrice(r.latest.price)}<span className="block text-xs font-normal text-muted">{formatDate(r.latest.date)}</span></span>,
+    <span>{formatPrice(r.latest.price)}<UnitMark unit={unitOf(r.commodity)} /><span className="block text-xs font-normal text-muted">{formatDate(r.latest.date)}</span></span>,
     <Change pct={r.change_pct['7d']} />, <Change pct={r.change_pct['30d']} />, <Change pct={r.change_pct['365d']} />,
     <RangeDot low={r.week52.low} high={r.week52.high} position={r.week52.position} />,
     <FreshnessPill compact={r.freshness.status === 'fresh'} status={r.freshness.status} ageDays={r.freshness.age_days} />,
@@ -39,6 +39,9 @@ export function Movers() {
   const q = useMovers(marketOf(city))
 
   const rows = useMemo(() => q.data?.rows ?? [], [q.data])
+  // the unit each commodity is sold in, from the catalog (movers rows do not carry it)
+  const commodities = useCommodities()
+  const unitOf = (code: string) => commodities.data?.find((c) => c.code === code)?.default_unit
   const categories = useMemo(() => [...new Set(rows.map((r) => r.category))].sort(), [rows])
   const shown = rows.filter((r) => category === 'all' || r.category === category)
   const ranked = shown.filter((r) => current(r) && r.change_pct[win] != null)
@@ -48,7 +51,7 @@ export function Movers() {
   const table = [...shown].sort((a, b) => Number(current(b)) - Number(current(a))
     || Math.abs(b.change_pct[win] ?? -1) - Math.abs(a.change_pct[win] ?? -1))
 
-  const row = moverRow(city)
+  const row = moverRow(city, unitOf)
   const cityList = (cities.data ?? []).filter((c) => SCOPE_CITIES.includes(c.code))
     .sort((a, b) => SCOPE_CITIES.indexOf(a.code) - SCOPE_CITIES.indexOf(b.code))
 
@@ -72,9 +75,9 @@ export function Movers() {
       {q.data && (rows.length === 0 ? <EmptyState title="No prices for this mandi in the past year" /> : (
         <>
           <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <MoverList id="risers-h" title={`Biggest rises, ${WINDOW_LABEL[win].toLowerCase()}`} rows={risers} win={win} city={city}
+            <MoverList unitOf={unitOf} id="risers-h" title={`Biggest rises, ${WINDOW_LABEL[win].toLowerCase()}`} rows={risers} win={win} city={city}
               empty={`Nothing got dearer over the past ${SHORT[win]}.`} />
-            <MoverList id="fallers-h" title={`Biggest falls, ${WINDOW_LABEL[win].toLowerCase()}`} rows={fallers} win={win} city={city}
+            <MoverList unitOf={unitOf} id="fallers-h" title={`Biggest falls, ${WINDOW_LABEL[win].toLowerCase()}`} rows={fallers} win={win} city={city}
               empty={`Nothing got cheaper over the past ${SHORT[win]}.`} />
           </div>
 
@@ -94,7 +97,7 @@ export function Movers() {
               </>
             )}
             <p className="mt-3 border-t border-border pt-3 text-xs text-muted">
-              AMIS Punjab · wholesale per kg. Change compares the latest observed price with the one nearest to 7, 30 or 365 days
+              AMIS Punjab · wholesale, per kg unless marked. Change compares the latest observed price with the one nearest to 7, 30 or 365 days
               before it; "—" means no price that far back. Likely data-entry spikes are left out. Commodities without a recent
               price are listed apart and never counted as rises or falls.
             </p>
@@ -105,7 +108,7 @@ export function Movers() {
   )
 }
 
-function MoverList({ id, title, rows, win, city, empty }: { id: string; title: string; rows: MoverRow[]; win: Window; city: string; empty: string }) {
+function MoverList({ id, title, rows, win, city, empty, unitOf }: { id: string; title: string; rows: MoverRow[]; win: Window; city: string; empty: string; unitOf: (code: string) => string | undefined }) {
   return (
     <Card aria-labelledby={id}>
       <h2 id={id} className="section-title mb-2">{title}</h2>
@@ -117,7 +120,7 @@ function MoverList({ id, title, rows, win, city, empty }: { id: string; title: s
                 {r.name_en} <UrduName text={r.name_ur} className="ml-1 font-normal text-muted" />
               </Link>
               <span className="flex shrink-0 items-baseline gap-3">
-                <span className="num text-muted">{formatPrice(r.latest.price)}</span>
+                <span className="num text-muted">{formatPrice(r.latest.price)}<UnitMark unit={unitOf(r.commodity)} /></span>
                 <Change pct={r.change_pct[win]} />
               </span>
             </li>

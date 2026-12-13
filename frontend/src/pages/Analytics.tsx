@@ -6,7 +6,7 @@ import { C } from '../lib/chartTheme'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, ScopeBar, SectionIndex, sectionAnchor, Segmented, Table } from '../components/ui'
-import { formatCount, formatDate, formatMonth, formatPrice, titleCase, weeksAgo } from '../lib/format'
+import { formatCount, formatDate, formatMonth, formatPrice, titleCase, weeksAgo, unitWord } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -54,7 +54,7 @@ export function Analytics() {
         {trends.isError && <ErrorState error={trends.error} onRetry={() => trends.refetch()} />}
         {trends.data && (trends.data.points.length === 0 ? <EmptyState title="No prices in this period" /> : (
           <ChartOrTable
-            title={`Trend with ${trends.data.moving_average_periods}-${periodName} moving average (Rs/kg)`}
+            title={`Trend with ${trends.data.moving_average_periods}-${periodName} moving average (Rs/${unitWord(trends.data.unit)})`}
             chart={<MultiLineChart label="Trend: period average and moving average"
               data={trends.data.points.map((p) => ({ x: (p.period_end ?? p.period_start)!, price: p.price, ma: p.moving_average }))}
               series={[

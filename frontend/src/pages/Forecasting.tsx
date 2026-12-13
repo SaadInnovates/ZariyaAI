@@ -8,7 +8,7 @@ import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, ChartOrTable, Disclosure, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, ScopeBar, Segmented, Table } from '../components/ui'
-import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, plainNote, titleCase } from '../lib/format'
+import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, plainNote, titleCase, unitWord } from '../lib/format'
 import { cityOf } from '../lib/scope'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
 
@@ -18,6 +18,8 @@ export function Forecasting() {
   const overview = useForecastOverview()
   const commodities = useCommodities()
   const cName = (code: string) => commodities.data?.find((c) => c.code === code)?.name_en ?? titleCase(code)
+  // the unit comes from the catalog: the forecast response reports every series as per kg, which is wrong for bananas
+  const unit = commodities.data?.find((c) => c.code === sel.commodity)?.default_unit ?? q.data?.unit ?? 'pkr_per_kg'
 
   return (
     <div>
@@ -36,7 +38,7 @@ export function Forecasting() {
             <ForecastStrip block={q.data.forecast} status={q.data.status} reason={q.data.reason} lastObs={q.data.last_observation_date} />
             <div className="mt-7">
               <ChartOrTable
-                title="Observed and forecast (weekly average, Rs/kg)"
+                title={`Observed and forecast (weekly average, Rs/${unitWord(unit)})`}
                 chart={<ForecastChart label="Weekly actual prices and forecast" actual={q.data.actual} forecast={q.data.forecast} />}
                 table={<Table caption="Actual and forecast" head={['Week ending', 'Actual', 'Forecast']} align={['left', 'right', 'right']}
                   rows={[
@@ -47,7 +49,7 @@ export function Forecasting() {
               />
             </div>
           </Card>
-          <ModelCard model={q.data.forecast?.model ?? overview.data?.production_model ?? null} loading={overview.isLoading}
+          <ModelCard unit={unit} model={q.data.forecast?.model ?? overview.data?.production_model ?? null} loading={overview.isLoading}
             seriesName={`${cName(sel.commodity)}, ${titleCase(sel.city)}`} />
         </div>
       )}
@@ -117,7 +119,7 @@ function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (cod
   )
 }
 
-function ModelCard({ model, loading, seriesName }: { model: (ForecastModel & { stage?: string }) | null; loading: boolean; seriesName: string }) {
+function ModelCard({ model, loading, seriesName, unit }: { model: (ForecastModel & { stage?: string }) | null; loading: boolean; seriesName: string; unit: string }) {
   return (
     <Card aria-labelledby="model-h">
       <h2 id="model-h" className="section-title">The forecasting model</h2>
@@ -146,16 +148,16 @@ function ModelCard({ model, loading, seriesName }: { model: (ForecastModel & { s
             {horizons(model.metrics_by_horizon).map(([h, m]) => (
               <li key={h}>
                 <span className="font-medium">{h} week{h === '1' ? '' : 's'} ahead:</span>{' '}
-                {m.mae != null ? <>off by <span className="num font-medium">{formatPrice(m.mae)}</span> per kg on average</> : 'no error figure'}
+                {m.mae != null ? <>off by <span className="num font-medium">{formatPrice(m.mae)}</span> per {unitWord(unit)} on average</> : 'no error figure'}
                 {m.mase != null && <span className="text-muted"> — {versusNaive(m.mase)}</span>}
               </li>
             ))}
           </ul>
           <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen, over all forecast series together. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
           <h3 className="mt-5 mb-1 text-sm font-semibold">Exact figures</h3>
-          <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']} align={['left', 'right', 'right']}
+          <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', `MAE (Rs/${unitWord(unit)})`]} align={['left', 'right', 'right']}
             rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, formatDecimal(m.mase), formatDecimal(m.mae)])} />
-          <p className="mt-2 text-xs text-muted">MASE below 1 means the model's average error is smaller than simply repeating last week's price. MAE is the average error in rupees per kg.</p>
+          <p className="mt-2 text-xs text-muted">MASE below 1 means the model's average error is smaller than simply repeating last week's price. MAE is the average error in rupees per {unitWord(unit)}.</p>
         </>
       )}
     </Card>
@@ -206,7 +208,7 @@ function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
         <Table caption="Accuracy of this series and of all series" head={['Weeks', 'MASE here', 'Checks', 'All series']} align={['left', 'right', 'right', 'right']}
           rows={hs.map((h) => [h, formatDecimal(sm[h]?.mase), sm[h]?.n ?? '—', formatDecimal(pooled[h]?.mase)])} />
         <p className="mt-2 text-xs text-muted">MASE = the model's average error divided by the error of repeating last week's price (below 1 is better). "All series" pools the {model.series_evaluated ?? ''} series the model was tested on. A horizon is shown only with MASE below 1 over at least {min} past forecasts.
-          {pooled['1']?.mae != null && <> Across all series the average error is {hs.map((h) => pooled[h]?.mae != null ? `${formatPrice(pooled[h]!.mae)} (${h} wk)` : null).filter(Boolean).join(', ')} per kg.</>}</p>
+          {pooled['1']?.mae != null && <> Across all series the average error is {hs.map((h) => pooled[h]?.mae != null ? `${formatPrice(pooled[h]!.mae)} (${h} wk)` : null).filter(Boolean).join(', ')} per unit of sale (per kg for almost every series).</>}</p>
       </Disclosure>
     </>
   )

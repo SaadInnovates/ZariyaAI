@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
 import { scrubModelNames } from '../lib/brand'
-import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits } from '../lib/format'
+import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits, unitMark } from '../lib/format'
 import { usePhone } from '../lib/useMedia'
 import { IconChart, IconRetry, IconTable } from './icons'
 
@@ -344,6 +344,12 @@ export function ScrollX({ children }: { children: ReactNode }) {
 
 /** Classes for the row-header cell of a scrolling grid: it stays put while the cells scroll under it. */
 export const stickyCol = 'sticky left-0 z-[1] bg-surface'
+
+/** The unit after a price in a mixed list, shown only when it is not the usual kg ("/dozen"). */
+export function UnitMark({ unit }: { unit: string | null | undefined }) {
+  const m = unitMark(unit)
+  return m ? <span className="ml-0.5 text-xs font-normal text-muted">{m}</span> : null
+}
 
 /** A price as a figure: "Rs" set smaller and muted, the digits in the serif. Observed prices keep their paisa ("70.00");
  *  a forecast is whole rupees in the forecast colour. `old`: an observation that is not fresh is shown in muted ink. */

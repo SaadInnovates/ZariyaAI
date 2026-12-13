@@ -519,3 +519,15 @@ describe('Compare lists only series that have prices', () => {
     expect(unitWord(null)).toBe('kg')
   })
 })
+
+describe('Prices name their own unit', () => {
+  it('a per-dozen price reads "per dozen" on the card and "/dozen" in the list', async () => {
+    const d = F.dashboard(false)
+    d.items = d.items.map((i) => (i.commodity === 'tomato' ? { ...i, unit: 'pkr_per_dozen' } : i))
+    server.use(http.get(api('/dashboard/'), () => HttpResponse.json(d)))
+    renderApp('/dashboard')
+    expect(await screen.findByText('per dozen')).toBeInTheDocument()
+    expect(screen.getAllByText('/dozen').length).toBeGreaterThan(0)
+    expect(screen.queryByText('per kg')).not.toBeInTheDocument()
+  })
+})

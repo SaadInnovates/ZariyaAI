@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { DashboardItem } from '../api/types'
-import { formatDate } from '../lib/format'
+import { formatDate, unitWord } from '../lib/format'
 import { ForecastStrip } from './forecast'
 import { Change, PriceFigure, SourceLine, UrduName } from './ui'
 
@@ -25,7 +25,7 @@ export function PriceHero({ item, cityName, withForecast = true, children }: { i
         {item.latest ? (
           <>
             <p className="mt-5 text-hero-figure font-semibold leading-none lg:text-hero-figure-lg">
-              <PriceFigure value={item.latest.price} old={!!old} /><span className="ml-2 align-baseline font-sans text-base font-medium tracking-normal text-muted">per kg</span>
+              <PriceFigure value={item.latest.price} old={!!old} /><span className="ml-2 align-baseline font-sans text-base font-medium tracking-normal text-muted">per {unitWord(item.unit)}</span>
             </p>
             <div className="mt-3">
               <SourceLine source="AMIS" date={item.latest.date} status={item.freshness?.status} ageDays={item.freshness?.age_days} />

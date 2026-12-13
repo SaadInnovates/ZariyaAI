@@ -7,7 +7,7 @@ import { pct } from '../lib/reportFormat'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, ScopeBar, SectionIndex, sectionAnchor, Segmented, Stat, StatGrid, Table } from '../components/ui'
-import { formatCount, formatDate, formatDecimal, formatPercent, formatPrice, MINUS, titleCase } from '../lib/format'
+import { formatCount, formatDate, formatDecimal, formatPercent, formatPrice, MINUS, titleCase, unitWord } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -43,7 +43,7 @@ export function Report() {
       {series.data && <SeriesSection data={series.data} name={market.data?.commodities.find((c) => c.commodity === sel.commodity)?.name_en ?? titleCase(sel.commodity)} />}
 
       <p className="mt-6 text-xs text-muted">
-        Source: AMIS Punjab wholesale prices per kg, observed days only (2008–2018 one price a week); likely data-entry spikes left out.
+        Source: AMIS Punjab wholesale prices in the unit AMIS publishes (per kg for almost every commodity), observed days only (2008–2018 one price a week); likely data-entry spikes left out.
         These are past patterns, not predictions: storage costs, losses, transport and inflation are not counted. Not financial advice.
       </p>
     </div>
@@ -230,7 +230,7 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
 
       {markets.length > 1 && (
         <Card className={`mb-5 ${sectionAnchor}`} id="cities">
-          <ChartOrTable title={`${name} in each city (Rs/kg)`}
+          <ChartOrTable title={`${name} in each city (Rs/${unitWord(data.unit)})`}
             chart={<MultiLineChart label="Weekly average price in each city, last 3 years"
               data={data.cities.points.map((pt) => ({ x: pt.week_end, ...Object.fromEntries(markets.map((m) => [m, pt[m] as number | null])) }))}
               series={markets.map((m) => ({ key: m, name: titleCase(cityOf(m)) }))} endLabels />}

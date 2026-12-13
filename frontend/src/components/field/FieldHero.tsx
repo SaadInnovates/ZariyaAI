@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { formatDate, formatMonth, formatPrice, titleCase } from '../../lib/format'
+import { formatDate, formatMonth, formatPrice, titleCase, unitWord } from '../../lib/format'
 import { FIELD_WEEKS, useFieldData, type FieldRow } from './fieldData'
 import { FieldSvg } from './FieldSvg'
 
@@ -34,11 +34,11 @@ function readout(rows: FieldRow[], h: Hover): string {
   const r = rows[h.row]
   if (!r) return ''
   if (h.week == null) {
-    return `${r.name}: latest price ${formatPrice(r.latest.price)} per kg, observed ${formatDate(r.latest.date)}${r.forecast.length ? '. The dashed tip is its forecast' : ''}.`
+    return `${r.name}: latest price ${formatPrice(r.latest.price)} per ${unitWord(r.unit)}, observed ${formatDate(r.latest.date)}${r.forecast.length ? '. The dashed tip is its forecast' : ''}.`
   }
   const v = r.values[h.week]
   const d = formatDate(r.dates[h.week])
-  return v == null ? `${r.name}, week ending ${d}: no AMIS price that week.` : `${r.name}, week ending ${d}: ${formatPrice(v)} per kg (weekly average).`
+  return v == null ? `${r.name}, week ending ${d}: no AMIS price that week.` : `${r.name}, week ending ${d}: ${formatPrice(v)} per ${unitWord(r.unit)} (weekly average).`
 }
 
 /** The landing page's price field: real AMIS weekly series as the furrows of a field before dawn.

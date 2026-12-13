@@ -72,7 +72,6 @@ export function priceDigits(v: number | null | undefined, kind: 'observed' | 'fo
   return kind === 'forecast' ? pkrWhole.format(Math.round(v)) : pkr.format(v)
 }
 
-export const UNIT_LABEL: Record<string, string> = { pkr_per_kg: 'per kg' }
 
 /** Signed percentage with an arrow, so direction never depends on colour alone. Flat is "0.0 %" with no arrow. */
 export function formatPct(v: number | null | undefined, digits = 1): { text: string; dir: 'up' | 'down' | 'flat' | 'none' } {
@@ -172,4 +171,10 @@ export function plainNote(note: string | null | undefined): string {
 export function unitWord(unit: string | null | undefined): string {
   if (!unit) return 'kg'
   return unit.replace(/^pkr_per_/, '').replace(/_/g, ' ')
+}
+
+/** A short unit mark for prices in a mixed list: nothing for the usual kg, "/dozen" for anything else. */
+export function unitMark(unit: string | null | undefined): string {
+  const w = unitWord(unit)
+  return w === 'kg' ? '' : `/${w}`
 }

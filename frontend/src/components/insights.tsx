@@ -5,7 +5,7 @@ import { C } from '../lib/chartTheme'
 import { HeatLegend, SignedLineChart } from './reportCharts'
 import { Change, ChartOrTable, EmptyState, ScrollX, Stat, StatGrid, stickyCol, Table } from './ui'
 import { darkText, heat } from '../lib/reportFormat'
-import { formatCount, formatDate, formatPercent, formatPrice } from '../lib/format'
+import { formatCount, formatDate, formatPercent, formatPrice, unitWord } from '../lib/format'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -106,7 +106,7 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
       }
       table={<Table caption="Monthly average by year" head={['Month', 'Average', 'Index', 'Days']} align={['left', 'right', 'right', 'right']}
         rows={[...data.year_month].reverse().map((c) => [`${MONTHS[c.month - 1]} ${c.year}`, formatPrice(c.mean), c.index ?? '—', c.n_obs])} />}
-      footnote="Numbers: average price per kg in that month. Darker blue: dearer than that year's average; grey: cheaper. Blank: AMIS published no price that month. 2008–2018 is one price a week (Wednesdays)."
+      footnote={`Numbers: average price per ${unitWord(data.unit)} in that month. Darker blue: dearer than that year's average; grey: cheaper. Blank: AMIS published no price that month. 2008–2018 is one price a week (Wednesdays).`}
     />
   )
 }
@@ -147,7 +147,7 @@ export function DecompositionPanel({ data }: { data: Decomposition }) {
             series={[{ key: 'price', name: 'Weekly average', color: C.series[3], width: 1.5 }, { key: 'trend', name: 'Trend', color: C.primary, width: 2.5 }]} />
         </figure>
         <figure className="m-0">
-          <figcaption className="mb-2 text-sm font-medium">2. The usual yearly pattern (Rs/kg above or below the trend)</figcaption>
+          <figcaption className="mb-2 text-sm font-medium">2. The usual yearly pattern (Rs/{unitWord(data.unit)} above or below the trend)</figcaption>
           <SignedLineChart label="Seasonal part of the price" name="Season" data={pts.map((p) => ({ x: p.week_end, v: p.seasonal }))} height={300} />
         </figure>
         <figure className="m-0">

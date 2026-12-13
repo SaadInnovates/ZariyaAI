@@ -13,7 +13,7 @@ function rangeNote(block: ForecastBlock): string {
   const cov = block.model?.interval_coverage?.by_horizon
   const shares = cov ? Object.values(cov).map((v) => Math.round(v * 100)) : []
   const held = shares.length ? (Math.min(...shares) === Math.max(...shares) ? `${shares[0]} %` : `${Math.min(...shares)}–${Math.max(...shares)} %`) : null
-  return `"Likely" is the 80 % range (Rs/kg): the weekly average should fall inside it about 8 times in 10${held ? `; in past tests it did ${held} of the time` : ''}.`
+  return `"Likely" is the 80 % range: the weekly average should fall inside it about 8 times in 10${held ? `; in past tests it did ${held} of the time` : ''}.`
 }
 
 /** The forecast zone: one column per horizon in the forecast colour, split by dashed rules (dashed = forecast everywhere

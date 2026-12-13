@@ -5,7 +5,7 @@ import { IconInfo, IconSend } from '../components/icons'
 import { ForecastCell } from '../components/forecast'
 import { Disclosure, ErrorState, PageHeader, PriceFigure, Segmented, SourceLine } from '../components/ui'
 import { ASSISTANT_NAME, scrubModelNames } from '../lib/brand'
-import { titleCase } from '../lib/format'
+import { titleCase, unitWord } from '../lib/format'
 
 type Lang = 'auto' | 'en' | 'ur'
 interface Turn { id: number; question: string; answer?: AssistantAnswer; error?: unknown }
@@ -160,7 +160,7 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
             {observed.map((f, i) => (
               <li key={i} className="rounded-md border border-border bg-bg/60 p-3">
                 <p className="text-sm text-muted">{f.label}{f.kind === 'statistic' ? '' : f.note ? `, ${scrubModelNames(f.note)}` : ''}</p>
-                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} old={!!f.freshness && f.freshness !== 'fresh'} /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg</span></p>
+                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} old={!!f.freshness && f.freshness !== 'fresh'} /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per {unitWord(f.unit)}</span></p>
                 <div className="mt-1.5">
                   {f.kind !== 'statistic' && f.source && f.date
                     ? <SourceLine source={f.source} date={f.date} status={f.freshness ?? undefined} ageDays={f.age_days} />

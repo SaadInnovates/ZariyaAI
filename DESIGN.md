@@ -220,6 +220,7 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 - Lists split current from old: "Published recently" first, then "Not currently published" in `muted`, each old row with its date and age. Explorer's latest price is the `price-hero` without the forecast zone.
 - Footnotes and notes use plain words (`plainNote`): "weeks ending Wednesday", "empty periods stay empty"; no library names. Weather is two small charts on one week axis, never a dual-axis chart.
 - Assistant: the question sits on `sunken` in ink, left-aligned answers ≤ 48 rem; observed figures carry their provenance line; forecast facts use `ForecastCell`. On phones the composer is docked to the bottom above the safe area.
+- Units come from the data, never from the copy: a series names its own unit ("per dozen", "Rs/dozen") via `unitWord`; mixed lists mark only the exception with `UnitMark` ("/dozen"), and general copy says "per kg unless marked". Where a response reports the wrong unit, the commodity catalog's `default_unit` wins.
 - Nothing below 13 px on phones: the small text size grows to 13 px below 640 px.
 - Empty states say what is missing and give one next action. Errors say what failed, keep old numbers off screen and offer "Try again".
 - The assistant is named "Zariya Assistant" and forecasts are credited to the "Zariya forecast model" with its release date. Interface text never names the underlying AI models or providers; `frontend/src/lib/brand.ts` rewrites identifiers that arrive in server text.
