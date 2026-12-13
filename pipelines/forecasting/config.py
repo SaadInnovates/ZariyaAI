@@ -22,7 +22,10 @@ PERISHABLES = frozenset({"onion", "tomato", "potato"})   # metrics are reported 
 PERISHABLE_CATEGORIES = frozenset({"vegetable", "fruit"})  # catalog categories reported as "perishable" (ADR-0015)
 
 # ADR-0012 §1-2: weekly (W-WED) mean of the AMIS FQP in PKR/kg; horizons in weeks.
-SERVED_HORIZONS = (1, 2, 4)
+SERVED_HORIZONS = (1, 2, 4, 8, 12)   # 8 and 12 added by the owner 2026-12-13 (ADR-0012 note)
+# The promotion gate (ADR-0012 §6) still decides on 1 / 2 / 4 weeks; 8 and 12 weeks are shown only for series that
+# pass their own per-series check (MASE < 1 over at least SERIES_MIN_PAIRS past forecasts, ADR-0015).
+GATE_HORIZONS = (1, 2, 4)
 EVALUATED_HORIZONS = (1, 2, 4, 8, 12)
 
 # ADR-0012 §4-5: training data and walk-forward evaluation.

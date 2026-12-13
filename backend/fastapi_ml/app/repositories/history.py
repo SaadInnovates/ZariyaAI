@@ -6,7 +6,11 @@ from __future__ import annotations
 
 from typing import Protocol
 
+import logging
+
 import pandas as pd
+
+log = logging.getLogger(__name__)
 
 OBS_COLUMNS = ["commodity", "market", "city", "price_date", "quality_status",
                "min_price_std", "max_price_std", "avg_price_std", "fqp_price_std"]
@@ -48,11 +52,28 @@ class PostgresRepository:
         df = self._query("SELECT commodity FROM v_forecast_scope ORDER BY commodity", [], ["commodity"])
         return df["commodity"].tolist()
 
+    # ~320k rows for 41 commodities: one query timed out over a slow link (the pooler closed the SSL connection after
+    # ~300 s, 2026-12-13). Small batches finish quickly, and a batch that fails is retried on its own.
+    OBS_BATCH = 4
+    OBS_RETRIES = 2
+
     def observations(self, commodities: list[str]) -> pd.DataFrame:
         sql = (f"SELECT {', '.join(OBS_COLUMNS)} FROM v_price_observation "
                "WHERE source = 'amis' AND price_type = 'wholesale' AND quality_status <> 'invalid' "
                "AND commodity = ANY(%s)")
-        df = self._query(sql, [list(commodities)], OBS_COLUMNS)
+        codes = list(commodities)
+        parts = []
+        for i in range(0, len(codes), self.OBS_BATCH):
+            batch = codes[i:i + self.OBS_BATCH]
+            for attempt in range(self.OBS_RETRIES + 1):
+                try:
+                    parts.append(self._query(sql, [batch], OBS_COLUMNS))
+                    break
+                except RepositoryError:
+                    if attempt == self.OBS_RETRIES:
+                        raise
+                    log.warning("observations batch %s failed, retrying (%d)", batch, attempt + 1)
+        df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=OBS_COLUMNS)
         df["price_date"] = pd.to_datetime(df["price_date"])
         return df
 

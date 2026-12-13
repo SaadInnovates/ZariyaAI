@@ -43,6 +43,11 @@ LORA = {"r": 8, "lora_alpha": 16, "lora_dropout": 0.0, "target_modules": ["q", "
 TRAINING = {"learning_rate": 5e-5, "num_steps": 600, "batch_size": 64, "eval_every": 100, "grad_clip": 1.0,
             "weight_decay": 0.0, "seed": 42}
 QUICK_TRAINING = {**TRAINING, "num_steps": 6, "batch_size": 8, "eval_every": 3}
+# Final (served) fit: a fixed number of steps instead of picking the best step on the last 8 weeks. The yearly
+# backtest adapters (04i) kept steps 100 / 200 / 100 / 0; picking on only 8 weeks chose step 0 in the 2026-12-13 run,
+# which left the "ensemble" identical to zero-shot. 100 = the most common backtest choice.
+FINAL_STEPS = 100
+QUICK_FINAL_STEPS = 3
 
 
 @dataclass
@@ -120,15 +125,22 @@ class TuneResult:
     seconds: float
     trainable_parameters: int
     adapter_state: dict | None = None      # the kept LoRA weights (None when step 0 = the untouched model won)
+    steps_rule: str = "best validation step"
 
 
 def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = None, device: str | None = None,
-             quick: bool = False) -> TuneResult:
+             quick: bool = False, fixed_steps: int | None = None) -> TuneResult:
+    """LoRA on Chronos-3 small. Default: train `num_steps` and keep the step with the lowest validation loss (step 0
+    = the untouched model). `fixed_steps`: train exactly that many steps and keep them (validation only logged)."""
     import torch
     from chronos import Chronos3Pipeline
     from peft import LoraConfig, get_peft_model
 
-    cfg = QUICK_TRAINING if quick else TRAINING
+    cfg = dict(QUICK_TRAINING if quick else TRAINING)
+    if fixed_steps is not None:
+        if fixed_steps < 1:
+            raise ValueError("fixed_steps must be >= 1")
+        cfg.update(num_steps=fixed_steps, eval_every=fixed_steps)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg["seed"])
     rng = np.random.default_rng(cfg["seed"])
@@ -169,7 +181,7 @@ def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = No
         if step % cfg["eval_every"] == 0 or step == cfg["num_steps"]:
             ev = validate()
             log.append({"step": step, "eval_loss": ev})
-            if ev < best["loss"]:
+            if ev < best["loss"] or (fixed_steps is not None and step == cfg["num_steps"]):
                 best = {"step": step, "loss": ev,
                         "state": {k: v.detach().clone() for k, v in model.state_dict().items() if "lora_" in k}}
     model.load_state_dict(best["state"], strict=False)          # best validation step (0 = no change at all)
@@ -177,7 +189,8 @@ def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = No
     merged.eval()
     state = {k: v.cpu() for k, v in best["state"].items()} if best["step"] > 0 else None
     return TuneResult(Chronos3Pipeline(model=merged), pd.Timestamp(cutoff), len(train.contexts), len(val.contexts),
-                      log, int(best["step"]), round(time.time() - t0, 1), int(sum(p.numel() for p in params)), state)
+                      log, int(best["step"]), round(time.time() - t0, 1), int(sum(p.numel() for p in params)), state,
+                      f"fixed {fixed_steps} steps" if fixed_steps is not None else "best validation step")
 
 
 def make_predictor(pipe, batch_size: int = 256) -> F.Predictor:
@@ -213,7 +226,7 @@ def save_ensemble(result: TuneResult, directory, revision: str | None, weight: f
            "revision": revision, "adapter": adapter, "weight_finetuned": weight if adapter else 0.0,
            "weight_chosen_on": "walk-forward folds 2023-2024 (grid 0..1 by 0.1)", "lora": LORA, "training": TRAINING,
            "prediction_length": PREDICTION_LENGTH, "train_from": TRAIN_FROM, "trained_until": str(result.cutoff.date()),
-           "best_step": result.best_step, "train_examples": result.train_examples,
+           "best_step": result.best_step, "steps_rule": result.steps_rule, "train_examples": result.train_examples,
            "validation_examples": result.validation_examples, "trainable_parameters": result.trainable_parameters,
            "context_weeks": F.CONTEXT_WEEKS, "quantiles": list(F.QUANTILES), "zero_shot": adapter is None}
     (d / "foundation_config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")

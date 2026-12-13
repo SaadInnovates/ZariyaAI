@@ -40,6 +40,13 @@ definition. What the data shows (notebook 05):
    the "what is happening now" need.
 2. **Horizons: 1, 2 and 4 weeks** are served by the product. **8 and 12 weeks** are evaluated in the Sprint 4
    notebooks only and served later only if they beat the naive baseline clearly (naive MAPE is already 25–36 % there).
+   **Revised 2026-12-13 (owner decision):** 8 and 12 weeks are now served. The production model (zero-shot
+   Chronos-3 small) beats naive clearly there: MASE 0.761 / 0.727 over 20,723 / 20,119 walk-forward pairs (notebook 05,
+   snapshot `2026-12-12_2bad52a5`), 80 % range held 81.7 % / 83.0 %. The promotion gate still decides on 1 / 2 / 4
+   weeks (`config.GATE_HORIZONS`); 8 / 12 weeks are shown only for series that pass their own per-series check
+   (MASE < 1, n ≥ 20, ADR-0015): 79 / 81 of 120 series. The UI shows them apart, as "further ahead · a rough guide".
+   Added to the production model's files by `scripts/extend_served_horizons.py` from existing results (no refit);
+   a model without them simply serves 1 / 2 / 4 weeks.
 3. **Target:** AMIS **FQP** ("fair quality price") in PKR/kg, wholesale (`representative_price`). Min/max are kept for
    display and as possible features. Retail (PBS) is never mixed in.
 4. **Training window:** **2019-01 onwards** (≈ 410 weeks per series) is the primary training data. The 2008–2018

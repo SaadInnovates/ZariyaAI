@@ -18,7 +18,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Outlook',
     items: [
-      { to: '/forecasting', label: 'Forecasts', icon: IconForecast, hint: '1, 2 and 4 weeks ahead' },
+      { to: '/forecasting', label: 'Forecasts', icon: IconForecast, hint: '1 to 12 weeks ahead' },
       { to: '/assistant', label: 'Assistant', icon: IconAssistant, hint: 'Ask about prices in English or Urdu' },
     ],
   },

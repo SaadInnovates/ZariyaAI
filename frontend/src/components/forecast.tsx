@@ -4,6 +4,8 @@ import { formatDate, formatDateTime, formatPrice } from '../lib/format'
 import { unavailableText, warningText } from '../lib/forecastText'
 
 const HORIZONS = [1, 2, 4]
+/** Longer horizons (added 2026-12-13): shown apart, as a rough guide - their ranges are much wider. */
+const FAR = [8, 12]
 
 /** "Likely" = the 80 % range; say how often it held in past tests when that was measured. */
 function rangeNote(block: ForecastBlock): string {
@@ -28,13 +30,32 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
   }
   return (
     <div>
-      <ul className="grid grid-cols-3 divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-surface/80" aria-label="Forecast of the weekly average price">
-        {HORIZONS.map((h) => {
+      <HorizonRow block={block} horizons={HORIZONS} label="Forecast of the weekly average price" />
+      <p className="mt-3 mb-1.5 text-xs font-medium text-muted">Further ahead · a rough guide, with much wider ranges</p>
+      <HorizonRow block={block} horizons={FAR} label="Forecast further ahead" compact />
+      <p className="mt-2.5 text-xs text-muted">
+        Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
+        {block.model ? `, by the ${modelLabel(block.model)}` : ''}.
+        {block.points.some((p) => p.lower != null) && <> {rangeNote(block)}</>}
+      </p>
+      {block.warnings.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs text-delayed">
+          {block.warnings.map((w) => <li key={w} className="flex gap-1.5"><span aria-hidden>⚠</span>{warningText(w)}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function HorizonRow({ block, horizons, label, compact = false }: { block: ForecastBlock; horizons: number[]; label: string; compact?: boolean }) {
+  return (
+      <ul className={`grid ${horizons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-surface/80`} aria-label={label}>
+        {horizons.map((h) => {
           const p = block.points.find((x) => x.horizon === h)
           return p ? (
             <li key={h} className="px-2 py-3 text-center sm:px-3">
               <p className="text-xs font-medium text-forecast-text">In {h} week{h > 1 ? 's' : ''}</p>
-              <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-forecast-text sm:text-2xl">{formatPrice(p.yhat)}</p>
+              <p className={`figure mt-1 font-semibold leading-tight text-forecast-text ${compact ? 'text-lg' : 'text-[1.35rem] sm:text-2xl'}`}>{formatPrice(p.yhat)}</p>
               {p.lower != null && p.upper != null && (
                 <p className="num mt-0.5 text-[0.8125rem] text-forecast-text" title="80 % range: the weekly average is likely to fall between these two prices">
                   likely {Math.round(p.lower)}–{Math.round(p.upper)}
@@ -51,16 +72,5 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
           )
         })}
       </ul>
-      <p className="mt-2.5 text-xs text-muted">
-        Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
-        {block.model ? `, by the ${modelLabel(block.model)}` : ''}.
-        {block.points.some((p) => p.lower != null) && <> {rangeNote(block)}</>}
-      </p>
-      {block.warnings.length > 0 && (
-        <ul className="mt-2 space-y-1 text-xs text-delayed">
-          {block.warnings.map((w) => <li key={w} className="flex gap-1.5"><span aria-hidden>⚠</span>{warningText(w)}</li>)}
-        </ul>
-      )}
-    </div>
   )
 }

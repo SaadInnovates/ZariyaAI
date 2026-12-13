@@ -94,7 +94,7 @@ def gate_metrics(metrics: pd.DataFrame, model: str, horizons=C.SERVED_HORIZONS) 
 
 
 def rank_candidates(metrics: pd.DataFrame, candidates: list[str], production: dict | None = None,
-                    horizons=C.SERVED_HORIZONS) -> pd.DataFrame:
+                    horizons=C.GATE_HORIZONS) -> pd.DataFrame:
     """One row per candidate: mean MASE over the served horizons, promotion-gate result and reasons; best first.
     Candidates that pass the gate come first, then by mean MASE."""
     rows = []
@@ -152,7 +152,8 @@ def fit_final(model: str, wide: pd.DataFrame, wweather: pd.DataFrame | None, dir
         from pipelines.forecasting.models import chronos3_ft, foundation
 
         revision = foundation.resolve_revision(foundation.MODELS[chronos3_ft.BASE_MODEL]["repo"])
-        result = chronos3_ft.finetune(wide, wide.index[-1], revision=revision, device=device, quick=quick)
+        result = chronos3_ft.finetune(wide, wide.index[-1], revision=revision, device=device, quick=quick,
+                                      fixed_steps=chronos3_ft.QUICK_FINAL_STEPS if quick else chronos3_ft.FINAL_STEPS)
         cfg = chronos3_ft.save_ensemble(result, directory, revision)
         return {"features": [], "train_from": chronos3_ft.TRAIN_FROM, "foundation": cfg,
                 "finetune_seconds": result.seconds}

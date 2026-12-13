@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SERVED_HORIZONS = (1, 2, 4)
+SERVED_HORIZONS = (1, 2, 4, 8, 12)   # mirrors pipelines/forecasting/config.py
 ErrorCode = Literal["no_production_model", "series_not_served", "out_of_season", "unknown_series", "bad_horizon", "bad_request", "model_error",
                     "data_unavailable", "unauthorized"]
 

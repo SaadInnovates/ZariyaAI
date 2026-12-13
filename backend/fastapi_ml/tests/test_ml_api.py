@@ -224,3 +224,27 @@ def test_range_is_kept_around_the_point_forecast():
     assert _range((90.123, 112.456), 100.0) == {"lower": 90.12, "upper": 112.46}
     assert _range((101.0, 99.0), 100.0) == {"lower": 100.0, "upper": 100.0}   # crossing quantiles never exclude yhat
     assert _range((-3.0, 5.0), 2.0)["lower"] == 0.0                           # a price is never negative
+
+
+def test_observations_are_read_in_small_retried_batches():
+    import pandas as pd
+    from app.repositories.history import OBS_COLUMNS, PostgresRepository, RepositoryError
+
+    class Flaky(PostgresRepository):
+        def __init__(self):
+            super().__init__({})
+            self.calls, self.failed = [], False
+
+        def _query(self, sql, params, columns):
+            self.calls.append(list(params[0]))
+            if params[0] == ["e", "f"] and not self.failed:          # one batch drops once (slow link)
+                self.failed = True
+                raise RepositoryError("database error: OperationalError")
+            return pd.DataFrame([{c: (code if c == "commodity" else "2026-12-01" if c == "price_date" else None)
+                                  for c in columns} for code in params[0]], columns=OBS_COLUMNS)
+
+    repo = Flaky()
+    repo.OBS_BATCH = 2
+    df = repo.observations(["a", "b", "c", "d", "e", "f"])
+    assert repo.calls == [["a", "b"], ["c", "d"], ["e", "f"], ["e", "f"]]
+    assert sorted(df.commodity) == ["a", "b", "c", "d", "e", "f"]

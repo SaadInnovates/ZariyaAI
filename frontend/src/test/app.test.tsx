@@ -113,7 +113,9 @@ describe('Forecasting', () => {
     const partial = { ...F.forecastBlock, points: F.forecastBlock.points.filter((p) => p.horizon !== 4), warnings: ['h4_out_of_season'] }
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...F.seriesForecast(true), forecast: partial })))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('not forecast')).toBeInTheDocument()
+    const near = await screen.findByRole('list', { name: 'Forecast of the weekly average price' })
+    expect(within(near).getAllByText('not forecast')).toHaveLength(1)          // only the 4-week column
+    expect(screen.getByRole('list', { name: 'Forecast further ahead' })).toBeInTheDocument()
     expect(screen.getByText(/No 4-week forecast: it falls outside the months AMIS usually publishes/)).toBeInTheDocument()
   })
 })
@@ -321,7 +323,7 @@ describe('Per-series accuracy (2026-12-12)', () => {
     expect(screen.getByText(/Not better than last week's price here \(error 5 % larger\)/)).toBeInTheDocument()
     const card = screen.getByRole('region', { name: 'The forecasting model' })
     expect(within(card).getAllByText('Shown')).toHaveLength(2)
-    expect(within(card).getByText('Not shown')).toBeInTheDocument()
+    expect(within(card).getAllByText('Not shown')).toHaveLength(3)            // 4 weeks (worse) + 8 / 12 (no metrics here)
   })
 })
 

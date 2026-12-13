@@ -25,7 +25,8 @@ from zariya_common.utilities.timeutils import today_pkt
 
 REASONS = {"not_better_than_naive": "the model was not better than last week's price for this series in past weeks",
            "too_few_checks": f"too few past forecasts to check this series (fewer than {C.SERIES_MIN_PAIRS})",
-           "not_evaluated": "this series has not been evaluated with the current model yet"}
+           "not_evaluated": "this series has not been evaluated with the current model yet",
+           "not_served_by_model": "the current model does not forecast this many weeks ahead"}
 
 
 @dataclass
@@ -95,6 +96,9 @@ class ForecastService:
         p = self.panel()
         if sid not in scope_series(commodities=p.scope):
             raise InferenceError("unknown_series", f"{sid} is not in the forecasting scope (ADR-0015)")
+        if not any(h in self.forecaster.horizons for h in req.horizons):
+            raise InferenceError("bad_horizon", f"model {self.forecaster.metadata['name']} serves horizons "
+                                 f"{self.forecaster.horizons}, not {sorted(req.horizons)}")
         gate = p.gate[sid]
         if gate.status == "out_of_season":
             raise InferenceError("out_of_season", gate.reason, gate.last_obs_date)
@@ -105,10 +109,13 @@ class ForecastService:
             raise InferenceError("out_of_season", f"the requested weeks are out of season: AMIS usually publishes it "
                                  f"{gate.season}", gate.last_obs_date)
         horizons, why = self.forecaster.allowed_horizons(sid, in_season)
+        # horizons the model was simply not saved for are dropped silently (the page shows "-" for them)
+        why = {h: w for h, w in why.items() if w != "not_served_by_model"}
         if not horizons:
             reason = REASONS[next(iter(why.values()))] if why else REASONS["not_evaluated"]
             raise InferenceError("series_not_served", reason, gate.last_obs_date)
-        dropped = [f"h{h}_out_of_season" for h in req.horizons if h not in gate.horizons]
+        dropped = [f"h{h}_out_of_season" for h in req.horizons
+                   if h not in gate.horizons and h in self.forecaster.horizons]
         dropped += [f"h{h}_{w}" for h, w in sorted(why.items())]
         wide = complete_weeks(p.wide, p.as_of)
         wx = self.weekly_weather() if self.forecaster.uses_weather else None

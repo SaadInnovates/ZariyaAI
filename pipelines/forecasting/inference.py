@@ -49,12 +49,16 @@ class Forecaster:
         A horizon is served only if the model's MASE on this series and horizon is < 1 over >= SERIES_MIN_PAIRS
         scored forecasts. Models without per-series metrics serve the core commodities only (as before ADR-0015)."""
         commodity, _ = C.split_series_id(series)
+        # a horizon the model was not saved for (e.g. 8 / 12 weeks for a model from before 2026-12-13) is skipped,
+        # not an error: the other horizons are still served
+        why: dict[int, str] = {h: "not_served_by_model" for h in horizons if h not in self.horizons}
+        horizons = [h for h in horizons if h in self.horizons]
         if self.series_metrics is None:
             if commodity in C.CORE_COMMODITIES:
-                return list(horizons), {}
-            return [], {h: "not_evaluated" for h in horizons}
+                return list(horizons), why
+            return [], {**why, **{h: "not_evaluated" for h in horizons}}
         per_h = self.series_metrics.get(series) or {}
-        ok, why = [], {}
+        ok = []
         for h in horizons:
             m = per_h.get(str(h)) or per_h.get(h)
             if not m or m.get("n", 0) < C.SERIES_MIN_PAIRS or m.get("mase") is None or np.isnan(m["mase"]):

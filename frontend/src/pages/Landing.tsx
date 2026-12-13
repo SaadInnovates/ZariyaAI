@@ -11,7 +11,7 @@ const ANATOMY = [
   { term: 'The price, as published', body: 'The wholesale rate per kg exactly as AMIS Punjab published it. A missing day stays missing; Zariya never fills it in.' },
   { term: 'Where and when', body: 'The source and the day the price was observed, directly under the figure.' },
   { term: 'How fresh it is', body: 'Fresh, Delayed or Stale, with its age in days. An old price is never called today’s rate.' },
-  { term: 'What may come next', body: 'The 1, 2 and 4-week forecast sits in its own dashed amber zone. It appears only when its model has beaten “same as last week” on weeks it never saw.' },
+  { term: 'What may come next', body: 'The forecast, 1 to 12 weeks ahead, sits in its own dashed amber zone. It appears only when its model has beaten “same as last week” on weeks it never saw.' },
 ]
 
 // The path of one number, in order.

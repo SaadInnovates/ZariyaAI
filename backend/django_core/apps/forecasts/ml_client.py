@@ -9,7 +9,7 @@ import requests
 from django.conf import settings
 from pydantic import ValidationError
 
-from zariya_common.schemas.forecast import ErrorResponse, ForecastResponse
+from zariya_common.schemas.forecast import SERVED_HORIZONS, ErrorResponse, ForecastResponse
 
 
 class MLServiceUnavailable(Exception):
@@ -33,7 +33,7 @@ class MLClient:
     def _headers(self) -> dict:
         return {"X-Internal-Token": self.token} if self.token else {}
 
-    def forecast(self, commodity: str, market: str, horizons=(1, 2, 4), retries: int = 1) -> ForecastResult:
+    def forecast(self, commodity: str, market: str, horizons=SERVED_HORIZONS, retries: int = 1) -> ForecastResult:
         body = {"commodity": commodity, "market": market, "horizons": list(horizons)}
         last_exc: Exception | None = None
         for _ in range(retries + 1):

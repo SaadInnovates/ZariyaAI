@@ -21,7 +21,7 @@ export function Forecasting() {
 
   return (
     <div>
-      <PageHeader title="Forecasts" intro={`Expected weekly average wholesale price 1, 2 and 4 weeks ahead at the Lahore, Faisalabad and Multan mandis${overview.data ? ` — ${overview.data.series.filter((s) => s.status === 'served').length} of ${overview.data.series.length} series forecast now` : ''}. A series is forecast only where recent AMIS prices exist and the model beat last week's price on it. Forecasts are estimates, always shown apart from observed prices.`} />
+      <PageHeader title="Forecasts" intro={`Expected weekly average wholesale price 1 to 12 weeks ahead at the Lahore, Faisalabad and Multan mandis${overview.data ? ` — ${overview.data.series.filter((s) => s.status === 'served').length} of ${overview.data.series.length} series forecast now` : ''}. A series is forecast only where recent AMIS prices exist and the model beat last week's price on it. Forecasts are estimates, always shown apart from observed prices.`} />
       <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></Card>
 
       {q.isLoading && <Card><Loading lines={6} /></Card>}
@@ -100,12 +100,12 @@ function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (cod
       </div>
       <p className="mb-2 text-xs text-muted" aria-live="polite">{shown.length} of {rows.length} series</p>
       <div className="max-h-[32rem] overflow-auto">
-        <Table className="min-w-[680px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', 'Why / note']}
-          align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
+        <Table className="min-w-[820px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', '8 wk', '12 wk', 'Why / note']}
+          align={['left', 'left', 'left', 'right', 'right', 'right', 'right', 'right', 'left']}
           rows={shown.map((s) => [
             <Link className="font-medium text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{name(s)}</Link>,
             titleCase(cityOf(s.market)), <ForecastStatusPill status={s.status} />,
-            ...[1, 2, 4].map((h) => {
+            ...[1, 2, 4, 8, 12].map((h) => {
               const p = s.forecast?.points.find((x) => x.horizon === h)
               return p ? <span className="text-forecast-text">{formatPrice(p.yhat)}</span> : <span className="text-muted">—</span>
             }),
@@ -169,7 +169,7 @@ function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
   const sm = model.series_metrics ?? {}
   const pooled = model.metrics_by_horizon ?? {}
   const min = model.series_min_checks ?? 20
-  const hs = ['1', '2', '4']
+  const hs = ['1', '2', '4', '8', '12']
   return (
     <>
       <h3 className="mt-6 text-sm font-semibold">How reliable is this forecast?</h3>

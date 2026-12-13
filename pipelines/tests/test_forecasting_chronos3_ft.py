@@ -89,3 +89,21 @@ def test_serving_routes_the_ensemble_through_the_foundation_path(tmp_path, monke
     point, interval = f.forecast_with_interval(wide, sid, [1, 4])
     last = wide[sid].dropna().iloc[-1]
     assert point[1] == pytest.approx(last) and interval[4] == (pytest.approx(last * 0.9), pytest.approx(last * 1.1))
+
+
+def test_final_fit_trains_fixed_steps_and_always_keeps_an_adapter(tmp_path):
+    """The served fit must not fall back to step 0 (2026-12-13: best-step picking on 8 weeks kept the untouched
+    model, so the 'ensemble' was plain zero-shot). Uses the cached Chronos-3 small weights; skipped without them."""
+    pytest.importorskip("peft")
+    from huggingface_hub import try_to_load_from_cache
+
+    from pipelines.forecasting.models import foundation as F
+
+    if not isinstance(try_to_load_from_cache(F.MODELS[T.BASE_MODEL]["repo"], "config.json"), str):
+        pytest.skip("Chronos-3 small weights not cached")
+    res = T.finetune(wide(), wide().index[-1], device="cpu", quick=True, fixed_steps=T.QUICK_FINAL_STEPS)
+    assert res.best_step == T.QUICK_FINAL_STEPS and res.adapter_state and res.steps_rule == "fixed 3 steps"
+    cfg = T.save_ensemble(res, tmp_path, None)
+    assert cfg["adapter"] == T.ADAPTER_FILE and cfg["weight_finetuned"] == T.ENSEMBLE_WEIGHT and not cfg["zero_shot"]
+    with pytest.raises(ValueError):
+        T.finetune(wide(), wide().index[-1], device="cpu", quick=True, fixed_steps=0)

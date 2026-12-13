@@ -30,7 +30,7 @@ class GateResult:
 
 
 def promotion_gate(candidate: dict[int, dict[str, float]], production: dict[int, dict[str, float]] | None = None,
-                   horizons=C.SERVED_HORIZONS, tolerance: float = C.PROMOTION_TOLERANCE) -> GateResult:
+                   horizons=C.GATE_HORIZONS, tolerance: float = C.PROMOTION_TOLERANCE) -> GateResult:
     """`candidate` / `production`: {horizon: {"mase": .., "mae": ..}} on the SAME folds and pairs."""
     reasons = []
     for h in horizons:

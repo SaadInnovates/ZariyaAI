@@ -62,7 +62,7 @@ def test_months_label_wraps_and_splits():
 def test_in_season_coverage_lets_a_seasonal_series_pass():
     g = gate_for(seasonal_col(), date(2026, 12, 3), date(2026, 12, 2))
     assert g.passes and g.status == "ok" and g.seasonal and g.season == "Nov–Apr"
-    assert g.recent_share == pytest.approx(1.0) and g.horizons == (1, 2, 4)
+    assert g.recent_share == pytest.approx(1.0) and g.horizons == (1, 2, 4, 8, 12)   # Feb is still in season
 
 
 def test_out_of_season_is_its_own_status():
@@ -138,9 +138,9 @@ def test_series_metrics_file_content():
                 rows.append({"series": sid, "horizon": h, "y_true": y, "naive": y + rng.normal(0, 5),
                              "m": y + rng.normal(0, 5 * noise)})
     sm = series_metrics(pd.DataFrame(rows), "m")
-    assert set(sm) == {"carrot|lahore_amis", "radish|lahore_amis"} and set(sm["carrot|lahore_amis"]) == {"1", "2", "4"}
+    assert set(sm) == {"carrot|lahore_amis", "radish|lahore_amis"} and set(sm["carrot|lahore_amis"]) == {"1", "2", "4", "8"}
     assert sm["carrot|lahore_amis"]["1"]["n"] == 30 and sm["carrot|lahore_amis"]["1"]["mase"] < 1
     assert sm["radish|lahore_amis"]["4"]["mase"] > 1
-    assert series_served_count(sm) == {"1": 1, "2": 1, "4": 1}
-    ok, _ = Forecaster({"name": "m"}, None, sm).allowed_horizons("radish|lahore_amis", [1, 2, 4])
+    assert series_served_count(sm) == {"1": 1, "2": 1, "4": 1, "8": 1}
+    ok, _ = Forecaster({"name": "m", "horizons": [1, 2, 4, 8, 12]}, None, sm).allowed_horizons("radish|lahore_amis", [1, 2, 4])
     assert ok == []
