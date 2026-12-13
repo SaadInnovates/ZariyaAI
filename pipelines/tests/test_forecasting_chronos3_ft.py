@@ -2,6 +2,7 @@
 stay NaN. No weights are downloaded here."""
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from pipelines.forecasting.models import chronos3_ft as T
@@ -38,3 +39,53 @@ def test_gaps_stay_missing_and_contexts_end_at_the_origin():
     assert ctx[-1] == np.float32(w.loc[w.index[310], "tomato|lahore_amis"])   # context ends at the origin
     assert np.isnan(ctx).sum() == 5                                           # the 5-week gap is kept, never filled
     assert all(not np.isnan(c[-1]) for c in win.contexts)                     # every example starts from a price
+
+
+# ------------------------------------------------------------------------------------------- served ensemble
+
+def test_blend_averages_quantiles_by_the_weight():
+    zs = lambda contexts, steps: np.full((len(contexts), steps, 3), 100.0)          # noqa: E731
+    ft = lambda contexts, steps: np.full((len(contexts), steps, 3), 110.0)          # noqa: E731
+    out = T.blend(zs, ft, 0.3)([np.ones(5)], 2)
+    assert out.shape == (1, 2, 3) and np.allclose(out, 103.0)
+    assert T.blend(zs, None, 0.3) is zs and T.blend(zs, ft, 0.0) is zs              # no adapter: plain zero-shot
+
+
+def test_ensemble_is_its_own_family_and_saves_a_readable_config(tmp_path):
+    from pipelines.forecasting import experiment as X
+
+    assert X.family_of(T.ENSEMBLE) == "ensemble" and 0 < T.ENSEMBLE_WEIGHT < 1
+    res = T.TuneResult(pipeline=None, cutoff=pd.Timestamp("2026-12-09"), train_examples=10, validation_examples=2,
+                       log=[], best_step=0, seconds=1.0, trainable_parameters=5, adapter_state=None)
+    cfg = T.save_ensemble(res, tmp_path, "rev1")
+    assert cfg["adapter"] is None and cfg["weight_finetuned"] == 0.0 and cfg["zero_shot"] is True   # step 0 won
+    import json
+    assert json.loads((tmp_path / "foundation_config.json").read_text())["trained_until"] == "2026-12-09"
+    import torch
+    res.adapter_state, res.best_step = {"x.lora_A.weight": torch.zeros(2, 2)}, 200
+    cfg = T.save_ensemble(res, tmp_path, "rev1")
+    assert cfg["adapter"] == T.ADAPTER_FILE and cfg["weight_finetuned"] == T.ENSEMBLE_WEIGHT
+    assert (tmp_path / T.ADAPTER_FILE).exists()
+
+
+def test_serving_routes_the_ensemble_through_the_foundation_path(tmp_path, monkeypatch):
+    from pipelines.forecasting import registry
+    from pipelines.forecasting.inference import load_forecaster
+    from pipelines.tests.test_forecasting import synthetic_wide
+
+    d = registry.model_dir(tmp_path, T.ENSEMBLE, "v1")
+    res = T.TuneResult(None, pd.Timestamp("2024-12-25"), 1, 1, [], 0, 1.0, 5, None)
+    cfg = T.save_ensemble(res, d, "rev1")
+    good = {h: {"mase": 0.9, "mae": 1.0} for h in ("1", "2", "4")}
+    registry.save_metadata(tmp_path, {"name": T.ENSEMBLE, "version": "v1", "family": "ensemble", "horizons": [1, 2, 4],
+                                      "metrics_by_horizon": good, "code_commit": "t", "data_snapshot_sha256": "0" * 64,
+                                      "trained_until": "2024-12-25", "features": [], "train_from": T.TRAIN_FROM, "foundation": cfg})
+    assert registry.promote(tmp_path, T.ENSEMBLE, "v1", by="test").passed
+    fake = lambda contexts, steps: np.stack([np.repeat(c[~np.isnan(c)][-1], steps)[:, None] * [0.9, 1.0, 1.1] for c in contexts])  # noqa: E731
+    monkeypatch.setattr(T, "load_ensemble", lambda directory, device=None, batch_size=8: (cfg, fake))
+    f = load_forecaster(tmp_path)
+    wide = synthetic_wide()
+    sid = "tomato|lahore_amis"
+    point, interval = f.forecast_with_interval(wide, sid, [1, 4])
+    last = wide[sid].dropna().iloc[-1]
+    assert point[1] == pytest.approx(last) and interval[4] == (pytest.approx(last * 0.9), pytest.approx(last * 1.1))

@@ -130,7 +130,9 @@ function ModelCard({ model, loading, seriesName }: { model: (ForecastModel & { s
           <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Name</dt><dd className="text-right">{FORECAST_MODEL_NAME}</dd></div>
           {model.version && <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Version</dt><dd className="num text-right">{modelRelease(model.version)}</dd></div>}
           <div className="flex justify-between gap-3 border-b border-border py-2"><dt className="text-muted">Type</dt><dd className="text-right">{modelFamilyLabel(model.family)}</dd></div>
-          {model.family === 'foundation' ? (
+          {model.family === 'ensemble' ? (
+            <div className="flex justify-between gap-3 py-2"><dt className="shrink-0 text-muted">Training</dt><dd className="text-right">A pretrained model blended with a copy of it fine-tuned on AMIS prices{model.trained_until ? ` up to ${formatDate(model.trained_until)}` : ''}</dd></div>
+          ) : model.family === 'foundation' ? (
             <div className="flex justify-between gap-3 py-2"><dt className="shrink-0 text-muted">Training</dt><dd className="text-right">Pretrained, not trained on our prices; reads each series' weekly prices up to the forecast week</dd></div>
           ) : model.trained_until && <div className="flex justify-between gap-3 py-2"><dt className="text-muted">Trained on data up to</dt><dd>{formatDate(model.trained_until)}</dd></div>}
         </dl>

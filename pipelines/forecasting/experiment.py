@@ -42,6 +42,10 @@ def family_of(model: str) -> str:
         return "foundation"
     if model in ("arima", "gru", "lstm"):
         return model
+    from pipelines.forecasting.models.chronos3_ft import ENSEMBLE
+
+    if model == ENSEMBLE:
+        return "ensemble"
     raise ValueError(f"unknown model {model!r}")
 
 
@@ -143,6 +147,14 @@ def fit_final(model: str, wide: pd.DataFrame, wweather: pd.DataFrame | None, dir
 
         shutil.rmtree(directory / "_trainer", ignore_errors=True)       # trainer scratch, not part of the model
         return {"features": finetune.weather_features(model), "train_from": None, "foundation": cfg,
+                "finetune_seconds": result.seconds}
+    if family == "ensemble":                       # zero-shot Chronos-3 small + its LoRA copy, fitted up to the last week
+        from pipelines.forecasting.models import chronos3_ft, foundation
+
+        revision = foundation.resolve_revision(foundation.MODELS[chronos3_ft.BASE_MODEL]["repo"])
+        result = chronos3_ft.finetune(wide, wide.index[-1], revision=revision, device=device, quick=quick)
+        cfg = chronos3_ft.save_ensemble(result, directory, revision)
+        return {"features": [], "train_from": chronos3_ft.TRAIN_FROM, "foundation": cfg,
                 "finetune_seconds": result.seconds}
     if family == "arima":
         from pipelines.forecasting.models.arima import fit_params

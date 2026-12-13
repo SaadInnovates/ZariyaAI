@@ -6,6 +6,8 @@ Model files per family (written by the Colab notebook 05 with the `save` helpers
     gru | lstm   state_dict.pt + rnn_config.json (torch is imported only for these families)
     foundation   foundation_config.json (pretrained Chronos / TimesFM checkpoint + pinned revision, zero-shot;
                  the weights are downloaded from Hugging Face on first load and cached)
+    ensemble       foundation_config.json [+ lora_adapter.pt] (zero-shot Chronos-3 small blended with its LoRA-tuned copy,
+                   weight in the config; ADR-0014 note 2026-12-13)
     foundation_ft  foundation_config.json + lora_adapter/ (Chronos-2 fine-tuned with LoRA; the adapter is applied to
                  the pinned base checkpoint; weather variants list `wx_` features so the service passes weather)
 
@@ -103,7 +105,7 @@ class Forecaster:
             if out is None:
                 raise InferenceError("series_not_served", f"the ARIMA model has no parameters for {series}")
             return out, {}
-        if family == "foundation":
+        if family in ("foundation", "ensemble"):
             return self._foundation(wide, series, horizons)
         if family == "foundation_ft":
             return self._finetuned(wide, series, horizons, wweather)
@@ -184,6 +186,9 @@ def load_forecaster(root: Path) -> Forecaster | None:
     elif family == "foundation_ft":
         from pipelines.forecasting.models import finetune
         impl = finetune.load(d, batch_size=8)
+    elif family == "ensemble":
+        from pipelines.forecasting.models import chronos3_ft
+        impl = chronos3_ft.load_ensemble(d, batch_size=8)
     elif family in ("gru", "lstm"):
         from pipelines.forecasting.models import rnn
 

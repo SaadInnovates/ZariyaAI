@@ -10,6 +10,8 @@ export const FORECAST_MODEL_NAME = 'Zariya forecast model'
 /** Plain-language description of a forecast model family (never a product or vendor name). */
 const FAMILY_LABEL: Record<string, string> = {
   foundation: 'Pretrained time-series model',
+  ensemble: 'Pretrained model, fine-tuned on our prices',
+  foundation_ft: 'Pretrained model, fine-tuned on our prices',
   xgboost: 'Gradient-boosted trees',
   lightgbm: 'Gradient-boosted trees',
   gbm: 'Gradient-boosted trees',

@@ -16,6 +16,7 @@ All modelling code lives in pipelines/forecasting — the notebooks only call it
     04g_chronos2_lora_v2                Chronos-2 + LoRA v2: all series from 2015, yearly adapters, validation-picked
     04h_chronos3_correction             Chronos-3 small + a trained XGBoost correction (stacking), evaluation only
     04i_chronos3_small_lora             Chronos-3 small + LoRA via the model's own loss (experimental), evaluation only
+    04j_chronos3_small_ensemble         candidate for 05: zero-shot + LoRA-tuned Chronos-3 small, weighted average
     05_model_comparison_and_selection   same-pairs comparison, gate, final fit, registry + promotion
 """
 from pathlib import Path
@@ -1049,6 +1050,94 @@ if T.BASE_MODEL in m:
 }""")),
 ]
 
+# ================================================================================================ 04j
+NB["04j_chronos3_small_ensemble"] = [
+    ("md", header("04j — Ensemble: zero-shot + fine-tuned Chronos-3 small", "04j_chronos3_small_ensemble",
+                  "Builds the candidate `chronos3_small_ens` for notebook 05 from the walk-forward forecasts already "
+                  "made: zero-shot Chronos-3 small (notebook 04b) and its LoRA-tuned copy (notebook 04i), averaged "
+                  "with a fixed weight (`chronos3_ft.ENSEMBLE_WEIGHT`, the share of the tuned model). The weight is "
+                  "re-checked here on the **2023-2024 folds only** and the result shown on 2025-2026, so it is not "
+                  "picked on the years it is judged on. The 10 % / 50 % / 90 % quantiles are averaged the same way. "
+                  "Notebook 05 then compares it with every other candidate, applies the promotion gate and, if it "
+                  "wins, fine-tunes the adapter on all data (needs a GPU there)",
+                  "notebook 04b's and 04i's predictions and quantiles for the same snapshot (downloaded from the bucket)",
+                  "`artifacts/ml/<snapshot>/04j_chronos3_small_ensemble/`: `predictions.parquet` (the candidate for 05), "
+                  "`quantiles.parquet`, `weight_choice.csv`, `metrics.csv`, `interval_coverage.csv`",
+                  "**CPU is enough**: about 2 minutes")),
+    ("code", SETUP),
+    ("code", common_start("04j_chronos3_small_ensemble")),
+    ("md", "## 1. The two models' walk-forward forecasts"),
+    ("code", """
+from pipelines.forecasting.models import chronos3_ft as T
+from pipelines.forecasting.evaluate import metrics_table, pairs_table
+
+def fetch(nb):
+    tag = colab.results_tag(nb, QUICK)
+    d = settings.artifacts_dir / "ml" / snap.id / tag
+    if not (d / "quantiles.parquet").exists():
+        colab.download_results(snap.id, tag)
+    return d
+
+d04b, d04i = fetch("04b_chronos_zero_shot"), fetch("04i_chronos3_small_lora")
+frame = build_frame(wide, wweather=wweather)
+zs = X.align(frame, pd.read_parquet(d04b / "predictions.parquet"))[T.BASE_MODEL]
+ft = X.align(frame, pd.read_parquet(d04i / "evaluation_predictions.parquet"))[T.NAME]
+print(f"zero-shot: {int(zs.notna().sum()):,} forecasts | fine-tuned: {int(ft.notna().sum()):,} forecasts")
+"""),
+    ("md", "## 2. Re-check the weight on 2023-2024 only, show 2025-2026\nMean MASE at 1, 2 and 4 weeks for each share "
+           "of the fine-tuned model (0 = zero-shot only, 1 = fine-tuned only)."),
+    ("code", """
+grid = [round(0.1 * i, 1) for i in range(11)]
+mix = {f"w{w}": (1 - w) * zs + w * ft for w in grid}
+def served_mase(fs):
+    p = pairs_table(frame, fs, {"naive": frame.anchor, **mix})
+    p = p[p["w0.0"].notna() & p["w1.0"].notna()]
+    m = metrics_table(p, list(mix))
+    t = m[(m.group == "all") & m.horizon.isin(C.SERVED_HORIZONS)].pivot_table(index="model", columns="horizon", values="mase")
+    t["mean"] = t.mean(axis=1)
+    return t.loc[list(mix)]
+choose = served_mase([f for f in folds if f.start.year <= 2024])
+check = served_mase([f for f in folds if f.start.year >= 2025])
+weight_choice = choose.join(check, lsuffix="_2023_24", rsuffix="_2025_26").round(4)
+weight_choice.to_csv(OUTDIR / "weight_choice.csv")
+best = float(choose["mean"].idxmin().removeprefix("w"))
+print(f"best share on 2023-2024: {best} | configured ENSEMBLE_WEIGHT: {T.ENSEMBLE_WEIGHT}")
+if abs(best - T.ENSEMBLE_WEIGHT) > 1e-9:
+    print("NOTE: the data now prefers a different weight - review chronos3_ft.ENSEMBLE_WEIGHT before promoting")
+weight_choice
+"""),
+    ("md", "## 3. The candidate: forecasts, ranges and scores (all folds)"),
+    ("code", """
+w = T.ENSEMBLE_WEIGHT
+preds = {T.ENSEMBLE: (1 - w) * zs + w * ft}
+X.store_predictions(frame, preds, OUTDIR / "predictions.parquet")           # read by notebook 05
+qz = pd.read_parquet(d04b / "quantiles.parquet"); qz = qz[qz.model == T.BASE_MODEL]
+qf = pd.read_parquet(d04i / "quantiles.parquet")
+keys = ["series", "origin", "horizon"]
+q = qz[keys + ["q10", "q50", "q90"]].merge(qf[keys + ["q10", "q50", "q90"]], on=keys, suffixes=("_z", "_f"))
+for c in ("q10", "q50", "q90"):
+    q[c] = (1 - w) * q[f"{c}_z"] + w * q[f"{c}_f"]
+q = q[keys + ["q10", "q50", "q90"]].assign(model=T.ENSEMBLE)
+q.to_parquet(OUTDIR / "quantiles.parquet", index=False)
+pairs = pairs_table(frame, folds, {"naive": frame.anchor, **preds, T.BASE_MODEL: zs, T.NAME: ft})
+pairs = pairs[pairs[T.BASE_MODEL].notna() & pairs[T.NAME].notna()]
+metrics = metrics_table(pairs, [T.ENSEMBLE, T.BASE_MODEL, T.NAME])
+metrics.to_csv(OUTDIR / "metrics.csv", index=False)
+display(metrics.pivot_table(index=["group", "horizon"], columns="model", values="mase").round(3))
+scored = pairs[keys + ["y_true"]].merge(q, on=keys)
+scored["inside"] = (scored.y_true >= scored.q10) & (scored.y_true <= scored.q90)
+coverage = scored.groupby(["model", "horizon"]).inside.mean().unstack("horizon").round(3)
+coverage.to_csv(OUTDIR / "interval_coverage.csv")
+coverage
+"""),
+    ("md", "## 4. Run summary and upload"),
+    ("code", finish("04j_chronos3_small_ensemble", """{
+    "weight_finetuned": T.ENSEMBLE_WEIGHT, "best_weight_2023_2024": best,
+    "mase_all_by_horizon": {m: X.gate_metrics(metrics, m, C.EVALUATED_HORIZONS) for m in [T.ENSEMBLE, T.BASE_MODEL, T.NAME]},
+    "interval_coverage_80": {m: {str(h): float(v) for h, v in row.items()} for m, row in coverage.iterrows()},
+}""")),
+]
+
 # ================================================================================================ 05
 NB["05_model_comparison_and_selection"] = [
     ("md", header("05 — Model comparison, selection and promotion", "05_model_comparison_and_selection",
@@ -1067,7 +1156,7 @@ NB["05_model_comparison_and_selection"] = [
     ("code", '''
 STEPS = ["01_dataset_and_baselines", "02_arima_baseline", "03_xgboost_global", "04_gru_lstm_global",
          "04b_chronos_zero_shot", "04c_timesfm_zero_shot", "04d_chronos2_lora", "04f_tirex2_zero_shot",
-         "04g_chronos2_lora_v2"]
+         "04g_chronos2_lora_v2", "04j_chronos3_small_ensemble"]
 # 04e (TimesFM 3.0) writes benchmark_predictions.parquet only: non-commercial weights are never a candidate
 frame = build_frame(wide, wweather=wweather)
 preds, found = {}, {}

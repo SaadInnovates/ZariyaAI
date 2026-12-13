@@ -51,7 +51,7 @@ export function AdminOverview() {
               rows={models.data.models.map((m) => [
                 <span><span className="font-medium">{FORECAST_MODEL_NAME}</span><span className="block text-xs text-muted">{modelRelease(m.version)}</span></span>,
                 <StatusPill tone={STAGE_TONE[m.stage] ?? 'neutral'}>{m.stage.charAt(0).toUpperCase() + m.stage.slice(1)}</StatusPill>,
-                modelFamilyLabel(m.family), m.family === 'foundation' ? 'pretrained' : formatDate(m.trained_until), formatDateTime(m.promoted_at),
+                modelFamilyLabel(m.family), m.family === 'foundation' ? 'pretrained' : m.family === 'ensemble' ? `pretrained + tuned to ${formatDate(m.trained_until)}` : formatDate(m.trained_until), formatDateTime(m.promoted_at),
               ])} /></div>)}
       </Card>
     </div>

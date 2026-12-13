@@ -30,6 +30,12 @@ from pipelines.forecasting.models import foundation as F
 
 NAME = "chronos3_small_lora"
 BASE_MODEL = "chronos3_small"
+# Served model (owner decision 2026-12-13): a weighted average of zero-shot Chronos-3 small and the LoRA-tuned copy.
+# The weight was chosen on the 2023-2024 walk-forward folds only (grid 0..1 by 0.1, best mean MASE at 1 / 2 / 4
+# weeks) and then checked on 2025-2026: 0.9279 / 0.8923 / 0.8254 vs zero-shot 0.9292 / 0.8950 / 0.8287.
+ENSEMBLE = "chronos3_small_ens"
+ENSEMBLE_WEIGHT = 0.3                  # share of the fine-tuned model; 1 - this = zero-shot Chronos-3 small
+ADAPTER_FILE = "lora_adapter.pt"
 TRAIN_FROM = "2015-01-01"
 PREDICTION_LENGTH = 8          # up to 4 weeks ahead + an anchor up to 4 weeks old
 VALIDATION_WEEKS = 8
@@ -113,6 +119,7 @@ class TuneResult:
     best_step: int
     seconds: float
     trainable_parameters: int
+    adapter_state: dict | None = None      # the kept LoRA weights (None when step 0 = the untouched model won)
 
 
 def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = None, device: str | None = None,
@@ -168,8 +175,9 @@ def finetune(wide: pd.DataFrame, cutoff: pd.Timestamp, revision: str | None = No
     model.load_state_dict(best["state"], strict=False)          # best validation step (0 = no change at all)
     merged = copy.deepcopy(model).merge_and_unload()
     merged.eval()
+    state = {k: v.cpu() for k, v in best["state"].items()} if best["step"] > 0 else None
     return TuneResult(Chronos3Pipeline(model=merged), pd.Timestamp(cutoff), len(train.contexts), len(val.contexts),
-                      log, int(best["step"]), round(time.time() - t0, 1), int(sum(p.numel() for p in params)))
+                      log, int(best["step"]), round(time.time() - t0, 1), int(sum(p.numel() for p in params)), state)
 
 
 def make_predictor(pipe, batch_size: int = 256) -> F.Predictor:
@@ -183,3 +191,70 @@ def make_predictor(pipe, batch_size: int = 256) -> F.Predictor:
         return np.stack([np.asarray(t.float().cpu()).reshape(steps, len(F.QUANTILES)) for t in q])
 
     return predict
+
+
+# ------------------------------------------------------------------------------------------- served ensemble
+
+def save_ensemble(result: TuneResult, directory, revision: str | None, weight: float = ENSEMBLE_WEIGHT) -> dict:
+    """foundation_config.json (+ the LoRA weights when training helped). With no adapter (best step 0) the ensemble
+    is plain zero-shot Chronos-3 small, and the config says so."""
+    import json
+    from pathlib import Path
+
+    import torch
+
+    d = Path(directory)
+    d.mkdir(parents=True, exist_ok=True)
+    adapter = None
+    if result.adapter_state is not None:
+        torch.save(result.adapter_state, d / ADAPTER_FILE)
+        adapter = ADAPTER_FILE
+    cfg = {"model": ENSEMBLE, "library": "chronos", "base": BASE_MODEL, "repo": F.MODELS[BASE_MODEL]["repo"],
+           "revision": revision, "adapter": adapter, "weight_finetuned": weight if adapter else 0.0,
+           "weight_chosen_on": "walk-forward folds 2023-2024 (grid 0..1 by 0.1)", "lora": LORA, "training": TRAINING,
+           "prediction_length": PREDICTION_LENGTH, "train_from": TRAIN_FROM, "trained_until": str(result.cutoff.date()),
+           "best_step": result.best_step, "train_examples": result.train_examples,
+           "validation_examples": result.validation_examples, "trainable_parameters": result.trainable_parameters,
+           "context_weeks": F.CONTEXT_WEEKS, "quantiles": list(F.QUANTILES), "zero_shot": adapter is None}
+    (d / "foundation_config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    return cfg
+
+
+def blend(zero_shot: F.Predictor, tuned: F.Predictor | None, weight: float) -> F.Predictor:
+    """Weighted average of the two models' quantiles (each quantile averaged separately)."""
+    if tuned is None or weight <= 0:
+        return zero_shot
+
+    def predict(contexts: list[np.ndarray], steps: int) -> np.ndarray:
+        return (1 - weight) * zero_shot(contexts, steps) + weight * tuned(contexts, steps)
+
+    return predict
+
+
+def load_ensemble(directory, device: str | None = None, batch_size: int = 8) -> tuple[dict, F.Predictor]:
+    """Pinned Chronos-3 small (zero-shot) + a copy with the saved LoRA weights merged in, blended by the saved weight."""
+    import json
+    from pathlib import Path
+
+    import torch
+    from chronos import Chronos3Pipeline
+
+    d = Path(directory)
+    cfg = json.loads((d / "foundation_config.json").read_text(encoding="utf-8"))
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    base = Chronos3Pipeline.from_pretrained(cfg["repo"], revision=cfg.get("revision"), dtype=torch.float32,
+                                            device_map=device)
+    tuned = None
+    if cfg.get("adapter"):
+        from peft import LoraConfig, get_peft_model
+
+        model = get_peft_model(copy.deepcopy(base.model), LoraConfig(**cfg["lora"]))
+        state = torch.load(d / cfg["adapter"], map_location=device)
+        missing = [k for k in state if k not in model.state_dict()]
+        if missing:
+            raise RuntimeError(f"adapter does not match the model: {missing[:3]}")
+        model.load_state_dict(state, strict=False)
+        merged = model.merge_and_unload()
+        merged.eval()
+        tuned = make_predictor(Chronos3Pipeline(model=merged), batch_size=batch_size)
+    return cfg, blend(make_predictor(base, batch_size=batch_size), tuned, float(cfg.get("weight_finetuned", 0.0)))

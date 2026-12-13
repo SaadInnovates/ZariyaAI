@@ -72,6 +72,16 @@ there, and the GRU/LSTM need a GPU to finish in minutes. The owner chose Google 
     `registry.promote` refuses it even with an owner override (`foundation.BENCHMARK_ONLY`).
   - Every foundation notebook now checks that a series forecast alone equals the same series forecast in a batch
     (guard against the Chronos-3 look-ahead of 2026-12-10).
+- **2026-12-13 (owner decision): ensemble candidate `chronos3_small_ens`.** The owner's project requirement asks for a
+  model trained on our data in the app. Chronos-3 small cannot be fine-tuned through its library, but its own training
+  loss can drive LoRA adapters in our loop (notebook 04i, `models/chronos3_ft.py`). Alone it was not better at 1–4
+  weeks; a weighted average with zero-shot Chronos-3 small (share of the tuned model 0.3, chosen on the 2023–2024
+  folds, checked on 2025–2026) was slightly better at every served horizon in 2025–2026 (0.9279 / 0.8923 / 0.8254 vs
+  0.9292 / 0.8950 / 0.8287) and over all folds equal at 1 week and 0.2 / 0.5 % better at 2 / 4 weeks. Notebook 04j
+  writes it as a candidate; notebook 05 applies the usual gate and, if it wins, fine-tunes the adapter on all data
+  (GPU). Served as family `ensemble`: both models run and their quantiles are averaged; if the final fine-tune's best
+  validation step is 0, no adapter is saved and the served model is plain zero-shot Chronos-3 small (said in the
+  model config).
 - Same rules as every candidate: same origins and pairs, naive-scaled MASE, promotion only through the gate. The
   checkpoint revision (Hugging Face commit) is pinned in the model's `foundation_config.json`; serving loads exactly
   that revision. Missing weeks stay NaN (Chronos reads them as missing; TimesFM 2.5 interpolates inside its own
