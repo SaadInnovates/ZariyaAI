@@ -245,6 +245,7 @@ def test_observations_are_read_in_small_retried_batches():
 
     repo = Flaky()
     repo.OBS_BATCH = 2
+    repo.RETRY_WAIT_SECONDS = 0
     df = repo.observations(["a", "b", "c", "d", "e", "f"])
     assert repo.calls == [["a", "b"], ["c", "d"], ["e", "f"], ["e", "f"]]
     assert sorted(df.commodity) == ["a", "b", "c", "d", "e", "f"]

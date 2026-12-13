@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Protocol
 
 import logging
+import time
 
 import pandas as pd
 
@@ -56,6 +57,7 @@ class PostgresRepository:
     # ~300 s, 2026-12-13). Small batches finish quickly, and a batch that fails is retried on its own.
     OBS_BATCH = 4
     OBS_RETRIES = 2
+    RETRY_WAIT_SECONDS = 2.0
 
     def observations(self, commodities: list[str]) -> pd.DataFrame:
         sql = (f"SELECT {', '.join(OBS_COLUMNS)} FROM v_price_observation "
@@ -73,6 +75,7 @@ class PostgresRepository:
                     if attempt == self.OBS_RETRIES:
                         raise
                     log.warning("observations batch %s failed, retrying (%d)", batch, attempt + 1)
+                    time.sleep(self.RETRY_WAIT_SECONDS * 2 ** attempt)        # ride out a short network drop
         df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=OBS_COLUMNS)
         df["price_date"] = pd.to_datetime(df["price_date"])
         return df
