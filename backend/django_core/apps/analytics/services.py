@@ -83,13 +83,13 @@ def load_series(key: SeriesKey, date_from: date | None = None, date_to: date | N
           .exclude(quality_status=QualityStatus.INVALID))
     if key.source:
         qs = qs.filter(source__code=key.source)
-    sources = sorted(set(qs.values_list("source__code", flat=True).distinct()))
+    sources = sorted(set(qs.order_by().values_list("source__code", flat=True).distinct()))
     if not sources:
         raise AnalyticsError(f"no data for {key.commodity} @ {key.market} ({key.price_type})"
                              + (f" from {key.source}" if key.source else ""), status=404)
     if len(sources) > 1:
         raise AnalyticsError(f"several sources publish this series ({', '.join(sources)}); pass source=", status=400)
-    units = sorted(set(qs.values_list("unit_std__code", flat=True).distinct()))
+    units = sorted(set(qs.order_by().values_list("unit_std__code", flat=True).distinct()))
     if len(units) > 1:
         raise AnalyticsError(f"series has several units ({', '.join(units)}); they are never mixed", status=400)
 
@@ -436,7 +436,7 @@ def series_report(key: SeriesKey, today: date | None = None) -> dict:
 
     others = (PriceObservation.objects.filter(commodity__code=key.commodity, price_type=key.price_type,
                                               source__code=data.source)
-              .exclude(quality_status=QualityStatus.INVALID).values_list("market__code", flat=True).distinct())
+              .exclude(quality_status=QualityStatus.INVALID).order_by().values_list("market__code", flat=True).distinct())
     weekly, markets = {}, []
     since = s.index[-1] - pd.DateOffset(years=3)
     for m in sorted(set(others)):

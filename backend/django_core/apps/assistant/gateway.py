@@ -50,7 +50,7 @@ class DjangoServiceGateway:
             # generic aliases only (Roman Urdu etc.); source aliases are spellings of one source's table
             for a in CommodityAlias.objects.filter(source__isnull=True).select_related("commodity"):
                 aliases.setdefault(a.commodity.code, []).append(a.alias)
-            with_data = set(PriceObservation.objects.values_list("commodity__code", flat=True).distinct())
+            with_data = set(PriceObservation.objects.order_by().values_list("commodity__code", flat=True).distinct())
             commodities = [CatalogCommodity(c.code, c.name_en, c.name_ur, c.category, tuple(aliases.get(c.code, ())),
                                             has_data=c.code in with_data)
                            for c in Commodity.objects.filter(is_active=True)]

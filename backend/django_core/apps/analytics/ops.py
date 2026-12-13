@@ -55,7 +55,8 @@ def health(ml_client: MLClient | None = None) -> dict:
     ml = (ml_client or MLClient()).health() if deployed else None
     last_runs = {}
     if db == "ok":
-        for job in IngestionRun.objects.values_list("job_name", flat=True).distinct():
+        # order_by() clears the model ordering; with it DISTINCT runs per row (177 queries, ~45 s on Vercel 2026-12-13)
+        for job in IngestionRun.objects.order_by().values_list("job_name", flat=True).distinct():
             r = IngestionRun.objects.filter(job_name=job).order_by("-started_at", "-id").first()
             last_runs[job] = {"status": r.status, "started_at": r.started_at, "finished_at": r.finished_at}
     last_fc = ForecastRun.objects.first() if db == "ok" else None
