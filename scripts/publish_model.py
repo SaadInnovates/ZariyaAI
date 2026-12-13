@@ -77,7 +77,7 @@ def main() -> int:
             return 1
         # the first request loads the price history and warms the model up: give it more than the default 10 s
         out = subprocess.run([*MANAGE, "regenerate_forecasts"], check=True, cwd=ROOT, capture_output=True, text=True,
-                             env={**os.environ, "FASTAPI_ML_TIMEOUT_SECONDS": "60"})
+                             env={**os.environ, "FASTAPI_ML_TIMEOUT_SECONDS": "300"})
         print(out.stdout.strip())
         if "status=failed" in out.stdout:
             print("forecast run FAILED - the app still shows the previous forecasts (see the run's error above)",
