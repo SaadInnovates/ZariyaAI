@@ -11,6 +11,7 @@
     },
     "api": {
       "root": "./",
+      "framework": "python",
       "entrypoint": "vercel_app:application",
       "functions": {
         "vercel_app.py": {
