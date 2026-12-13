@@ -13,12 +13,15 @@ const ACROSS = 10                      // vertices across one furrow
 const PLACEHOLDER_ROWS = 6
 const SOIL_ROWS = 60
 
-const SKY_FOG = '#0c1828'
-const TROUGH = new THREE.Color('#0f1d30')
-const CREST = new THREE.Color('#58789f')
-const LINE = '#d3e1f3'
+// owner palette: navy soil, pink crests, white for the line in focus; the forecast keeps its amber (meaning colour)
+const SKY_FOG = '#0f183d'
+const TROUGH = new THREE.Color('#0b1230')
+const CREST = new THREE.Color('#ff3d8b')
+const LINE = '#ffbbd6'
 const LINE_HOT = '#ffffff'
 const FORECAST = '#e2a64b'
+const PINK = '#ff3d8b'
+const MOTES = 420                      // drifting specks of light above the field (decoration, never data)
 
 export interface FieldSceneProps {
   rows: FieldRow[] | null
@@ -54,7 +57,7 @@ function buildFieldGeometry(heights: Array<Array<number | null>>, weeks: number)
       const h = heights[row]?.[i] ?? 0
       const y = p * h
       pos[k] = xOfWeek(i, weeks); pos[k + 1] = y; pos[k + 2] = z
-      c.copy(TROUGH).lerp(CREST, Math.min(1, p * (0.35 + h * 0.55)))
+      c.copy(TROUGH).lerp(CREST, Math.min(0.85, Math.pow(p, 3) * (0.25 + h * 0.6)))
       col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b
       k += 3
     }
@@ -85,7 +88,7 @@ function buildSoilGeometry() {
     const u = (((z / ROW_PITCH) % 1) + 1) % 1 * 2 - 1
     const y = profile(u) * 0.14 - 0.02
     pos.setY(v, y)
-    c.copy(TROUGH).lerp(CREST, profile(u) * 0.22)
+    c.copy(TROUGH).lerp(CREST, Math.pow(profile(u), 3) * 0.12)
     col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
@@ -155,7 +158,86 @@ function ForecastTip({ row, z, weeks, dim }: { row: FieldRow; z: number; weeks: 
   return <group><primitive object={objs.line} material-opacity={opacity} /><primitive object={objs.dots} material-opacity={opacity} /></group>
 }
 
-function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHover }: Omit<FieldSceneProps, 'lowPower'>) {
+/** The observed crest of each furrow as a polyline (observed weeks only), for the travelling pulse. */
+function crestPath(heights: Array<number | null>, z: number, weeks: number): THREE.Vector3[] {
+  const pts: THREE.Vector3[] = []
+  heights.forEach((h, i) => { if (h != null) pts.push(new THREE.Vector3(xOfWeek(i, weeks), h + 0.03, z)) })
+  return pts
+}
+
+/** A pink light that runs along each furrow's observed prices, left (oldest) to right (newest), then rests at the
+ *  newest week. Decoration that follows the data, so it never shows a price the data does not have. */
+function Pulses({ rows, weeks, clock }: { rows: FieldRow[]; weeks: number; clock: RefObject<number> }) {
+  const paths = useMemo(() => rows.map((r, i) => crestPath(r.heights, -i * ROW_PITCH, weeks)), [rows, weeks])
+  const core = useRef<THREE.InstancedMesh>(null)
+  const halo = useRef<THREE.InstancedMesh>(null)
+  const m = useMemo(() => new THREE.Matrix4(), [])
+  const v = useMemo(() => new THREE.Vector3(), [])
+  useFrame(() => {
+    const t = clock.current ?? 0
+    paths.forEach((path, i) => {
+      if (path.length < 2) { m.makeScale(0, 0, 0); core.current?.setMatrixAt(i, m); halo.current?.setMatrixAt(i, m); return }
+      // each furrow on its own phase; 7 s to cross two years of weeks, then a short rest
+      const phase = ((t / 7000 + i * 0.17) % 1.25)
+      const f = Math.min(1, phase) * (path.length - 1)
+      const k = Math.floor(f), a = path[k], b = path[Math.min(k + 1, path.length - 1)]
+      v.copy(a).lerp(b, f - k)
+      m.makeTranslation(v.x, v.y, v.z); core.current?.setMatrixAt(i, m)
+      halo.current?.setMatrixAt(i, m)
+    })
+    if (core.current) core.current.instanceMatrix.needsUpdate = true
+    if (halo.current) halo.current.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <>
+      <instancedMesh ref={core} args={[undefined, undefined, rows.length]}>
+        <sphereGeometry args={[0.06, 12, 8]} />
+        <meshBasicMaterial color="#ffffff" />
+      </instancedMesh>
+      <instancedMesh ref={halo} args={[undefined, undefined, rows.length]}>
+        <sphereGeometry args={[0.22, 16, 12]} />
+        <meshBasicMaterial color={PINK} transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </instancedMesh>
+    </>
+  )
+}
+
+/** Specks of pink and white light drifting up through the air above the field, like dust in the first light. */
+function Motes({ clock }: { clock: RefObject<number> }) {
+  const geom = useMemo(() => {
+    const pos = new Float32Array(MOTES * 3)
+    const col = new Float32Array(MOTES * 3)
+    const pink = new THREE.Color(PINK), white = new THREE.Color('#ffffff')
+    // a fixed hash, not Math.random: the same sky on every visit
+    const rnd = (n: number) => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x) }
+    for (let i = 0; i < MOTES; i++) {
+      pos[i * 3] = (rnd(i * 4) - 0.5) * 30
+      pos[i * 3 + 1] = rnd(i * 4 + 1) * 7
+      pos[i * 3 + 2] = -rnd(i * 4 + 2) * 34 + 4
+      const c = rnd(i * 4 + 3) < 0.7 ? pink : white
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return g
+  }, [])
+  useEffect(() => () => geom.dispose(), [geom])
+  const pts = useRef<THREE.Points>(null)
+  useFrame(() => {
+    if (!pts.current) return
+    const t = (clock.current ?? 0) / 1000
+    pts.current.position.y = (t * 0.12) % 1.5 - 0.75
+    pts.current.rotation.y = Math.sin(t * 0.05) * 0.08
+  })
+  return (
+    <points ref={pts} geometry={geom}>
+      <pointsMaterial vertexColors size={0.07} sizeAttenuation transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} />
+    </points>
+  )
+}
+
+function Field({ rows, weeks, reducedMotion, paused, lowPower, highlight, labelRefs, onHover }: FieldSceneProps) {
   const invalidate = useThree((s) => s.invalidate)
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
@@ -164,6 +246,9 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
   const pointer = useRef({ x: 0, y: 0 })
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const look = useMemo(() => new THREE.Vector3(), [])
+  // the ambient motion (pulses, motes) runs only with motion allowed, on capable devices, while the field is in view
+  const ambient = !reducedMotion && !paused && !lowPower
+  const clock = useRef(0)
 
   // Staging. The field is turned so the past recedes into the fog on the left and the present, with its forecast
   // tips, comes toward the viewer on the right. Phones turn it further so the newest weeks stay in frame.
@@ -213,8 +298,9 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
     return fc ? { lastX, lastY, endX: xOfDate(fc.week, r.dates[0], weeks), endY: fc.height } : { lastX, lastY, endX: lastX, endY: lastY }
   }), [rows, heights, weeks])
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     let moving = false
+    if (ambient) { clock.current += Math.min(delta, 0.05) * 1000; moving = true }
     if (rise.current && group.current) {
       const t = Math.min(1, (performance.now() - rise.current.start) / 1500)
       group.current.scale.y = 0.06 + 0.94 * (1 - Math.pow(1 - t, 3))
@@ -272,10 +358,11 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
 
   return (
     <>
-      <hemisphereLight args={['#6d88b0', '#0b1626', 0.75]} />
-      <directionalLight position={[-5, 9, 8]} intensity={1.25} color="#c4d6ef" />
+      <hemisphereLight args={['#8a90b0', '#0b1230', 0.8]} />
+      <directionalLight position={[-5, 9, 8]} intensity={1.25} color="#ffffff" />
       {/* the first light of the day, low on the horizon behind the field */}
-      <directionalLight position={[5, 1.6, -14]} intensity={1.5} color="#f4e2c0" />
+      <directionalLight position={[5, 1.6, -14]} intensity={1.5} color="#ff3d8b" />
+      {ambient && <Motes clock={clock} />}
       <group rotation-y={stage.yaw} position-x={stage.shift}>
         <mesh geometry={soil}>
           <meshStandardMaterial vertexColors roughness={1} metalness={0} flatShading />
@@ -284,6 +371,7 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
           <mesh geometry={field} onPointerMove={onMove} onPointerOut={() => onHover(null)}>
             <meshStandardMaterial vertexColors roughness={0.92} metalness={0} flatShading />
           </mesh>
+          {rows && ambient && <Pulses rows={rows} weeks={weeks} clock={clock} />}
           {rows?.map((r, i) => (
             <group key={r.id}>
               <Crest heights={r.heights} z={-i * ROW_PITCH} weeks={weeks} state={highlight == null ? 'normal' : highlight === i ? 'hot' : 'dim'} />

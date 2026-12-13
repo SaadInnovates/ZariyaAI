@@ -3,23 +3,28 @@ version: alpha
 name: Zariya
 description: Mandi price intelligence for Punjab. Every number carries its source, observation date and freshness; forecasts are always visibly apart from observed prices.
 colors:
-  primary: "#1d5fae"
-  primary-strong: "#174c8b"
-  primary-soft: "#e9f0f9"
-  primary-line: "#b9cde8"
-  bg: "#f3f5f8"
+  navy: "#0f183d"
+  pink: "#ff3d8b"
+  pink-hover: "#e73983"
+  accent: "#ff3d8b"
+  accent-ink: "#0f183d"
+  primary: "#0f183d"
+  primary-strong: "#0f183d"
+  primary-soft: "#ffeef5"
+  primary-line: "#ffbbd6"
+  bg: "#f7f7f8"
   surface: "#ffffff"
-  sunken: "#eceff3"
-  border: "#dde3ea"
-  border-strong: "#c3ccd7"
-  text: "#142030"
-  muted: "#536173"
-  faint: "#8794a5"
-  night: "#0c1828"
-  night-raised: "#13233a"
-  night-rule: "#263954"
-  night-text: "#e7eef7"
-  night-muted: "#9fb2c9"
+  sunken: "#eff0f2"
+  border: "#e2e3e8"
+  border-strong: "#c5c8d0"
+  text: "#0f183d"
+  muted: "#525973"
+  faint: "#9397a8"
+  night: "#0f183d"
+  night-raised: "#1d2649"
+  night-rule: "#3a4260"
+  night-text: "#ffffff"
+  night-muted: "#bcbec9"
   forecast: "#b7791f"
   forecast-bright: "#e2a64b"
   forecast-text: "#8a5a12"
@@ -30,22 +35,22 @@ colors:
   delayed-soft: "#fdf0e7"
   stale: "#b42318"
   stale-soft: "#fdecea"
-  series-1: "#1d5fae"
-  series-2: "#0b7a8f"
-  series-3: "#3d4a5c"
-  series-4: "#8794a5"
-  series-5: "#2f7fb3"
-  series-6: "#5f7323"
-  heat-up-1: "#eef3fa"
-  heat-up-2: "#d3e1f3"
-  heat-up-3: "#a9c3e6"
-  heat-up-4: "#5d8dca"
-  heat-up-5: "#1d5fae"
-  heat-down-1: "#f6f7f9"
-  heat-down-2: "#e6eaef"
-  heat-down-3: "#d2d9e1"
-  heat-down-4: "#b3bdc9"
-  scrim: "rgb(20 32 48 / 0.32)"
+  series-1: "#ff3d8b"
+  series-2: "#0f183d"
+  series-3: "#7b8094"
+  series-4: "#ff87b7"
+  series-5: "#444b68"
+  series-6: "#ffa8cb"
+  heat-up-1: "#ffeff6"
+  heat-up-2: "#ffd8e8"
+  heat-up-3: "#ffb1d1"
+  heat-up-4: "#ff7bb0"
+  heat-up-5: "#ff3d8b"
+  heat-down-1: "#f8f8f9"
+  heat-down-2: "#ecedef"
+  heat-down-3: "#dbdce2"
+  heat-down-4: "#c1c3cd"
+  scrim: "rgb(15 24 61 / 0.45)"
 typography:
   sans:
     fontFamily: IBM Plex Sans Variable
@@ -148,18 +153,19 @@ components:
 
 ## Overview
 
-Zariya shows Punjab's official wholesale mandi prices to traders who check them on a phone before the mandi opens, and to analysts on a desktop. The design language is a quiet, exact ledger: one muted blue for action and the observed price, cool paper surfaces, a serif for headings and price figures, and provenance (source, observed date, freshness) printed under every number. `DESIGN-BRIEF.md` holds the owner's decisions; this file turns them into implementation rules. The tokens live in `frontend/src/index.css` (`@theme`).
+Zariya shows Punjab's official wholesale mandi prices to traders who check them on a phone before the mandi opens, and to analysts on a desktop. The design language is an exact ledger in the owner's three colours (2026-12-13): navy `#0F183D`, white and hot pink `#FF3D8B`; navy surfaces frame the app, white paper carries the data, pink marks action and the observed price, a serif for headings and price figures, and provenance (source, observed date, freshness) printed under every number. `DESIGN-BRIEF.md` holds the owner's decisions; this file turns them into implementation rules. The tokens live in `frontend/src/index.css` (`@theme`).
 
 ## Colors
 
-- `primary` is reserved for actions, links, the selected state and the observed-price line in charts. Never use it as decoration or as a section background.
+- Palette (owner decision 2026-12-13): navy, white and hot pink only; every neutral is navy or pink mixed into white (or white into navy), never a new hue. The meaning colours below (forecast amber, fresh/delayed/stale, price up/down) are the only exceptions.
+- Pink on white is 3.3:1, so small text is never pink on white. Pink carries primary buttons (`accent` with `accent-ink` navy text, 5.2:1), the selected-page bar, the title rule, chart lines (`series-1`) and big figures; pink text is allowed on navy (5.2:1). Links and selected text are navy (`primary`).
 - `forecast` (dashed lines, dashed borders) and `forecast-text` (figures and labels) mean "estimate" everywhere, including the 3D field, where `forecast-bright` is used on the night background. Never colour anything amber that is not a forecast.
 - `fresh`, `delayed` and `stale` carry status only and always appear with a word ("Fresh · 1 day old"). Price up/down uses `fresh`/`stale` together with an arrow and a sign.
 - `delayed` is rust (`#a4440f`, changed 2026-12-13 with the owner's approval) so "Delayed" never reads as a forecast.
 - `faint` is for icons and rules; it fails text contrast, so never set text in it.
-- The `night` family is used only by the landing hero. Application pages are always light.
-- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts. Non-forecast series use `series-1` to `series-4` (at most four; `series-4` at least 2 px wide). Compare alone may add `series-5` (sky) and `series-6` (a dark olive, the one green-leaning series, kept well apart from `fresh`), and there every line is named at its end.
-- Heat grids use `heat-up-1..5` (ink text on 1–4, white on 5) and `heat-down-1..4` (ink text).
+- The `night` (navy) family is the landing hero, the app sidebar, the phone top bar and Menu sheet, and the band behind each page title. Data always sits on white or `bg` paper.
+- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts. Non-forecast series are pink and navy and their tints: `series-1` pink, `series-2` navy, `series-3` slate, `series-4` light pink (at most four; `series-4` at least 2 px wide). Compare alone may add `series-5` (dark slate) and `series-6` (pale pink), and there every line is named at its end.
+- Heat grids use `heat-up-1..5` (pink steps) and `heat-down-1..4` (navy-grey steps), with navy text on every step (5.2:1 even on full pink). The theme is `@theme static`, so tokens read only from JS (`var(--color-heat-…)`) are always emitted.
 
 ## Numbers and dates
 
@@ -179,18 +185,18 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 
 ## Layout
 
-- The application shell is a grouped sidebar (Prices, Outlook, System) from 1024 px and a sticky top bar with a Menu sheet below that. The sidebar is sticky and full height and sits in the same place on every page. The selected page is shown three ways: `primary-soft` fill, `primary` text and a 3 px `primary` bar on the left.
+- The application shell is a grouped sidebar (Prices, Outlook, System) from 1024 px and a sticky top bar with a Menu sheet below that. The sidebar is sticky and full height and sits in the same place on every page. The sidebar is navy; the selected page is shown three ways: a `night-raised` fill, white text and a 3 px pink bar on the left (its icon pink).
 - The Menu sheet is a modal dialog from the right over the `scrim`: focus is trapped inside it, Esc or a tap on the scrim closes it, and focus returns to the Menu button. It lists every page.
 - The sidebar foot and the Menu sheet foot always show the latest AMIS observation date and its freshness.
 - App pages end with one line of source credits and "Forecasts are estimates, not observed prices. Not financial advice." The full footer is on the landing page only.
-- Page content is left aligned, capped at about 76rem, and opens with a serif title and a one-sentence intro.
+- Page content is left aligned, capped at about 76rem, and opens with a serif title in white, a short pink rule and a one-sentence intro on a navy band; the band's height follows the `PageHeader` (`--band-h`), so it always ends just under the intro.
 - The Dashboard must fit today's price, its provenance, the weekly change and the forecast strip on one 390 px phone screen.
 - Groups of figures sit in a ledger grid (one outer border, hairlines between cells), not in separate cards.
 
 ## Elevation & Depth
 
 - Surfaces are flat with a 1 px `border`. Only floating layers (menu sheet, tooltips, the assistant composer) and the price hero cast a shadow.
-- The landing hero is the one place with depth: a lazy-loaded Three.js field in which each furrow is a real AMIS weekly series and forecast tips are dashed amber. It renders on demand, follows the pointer only when motion is allowed, and falls back to a static SVG of the same data when WebGL is unavailable. Do not add 3D elsewhere without a data reason. Furrow labels sit just past the end of their line (the last forecast dot), at least 20 px apart, flip to the left of the line's end near the right edge and are never cut off; on wide screens a solid-night scrim keeps every field line off the headline, intro and buttons. The hero is at most 86 % of the window tall so the next section shows. The data sources are listed once on the landing page; its footer keeps only the credit line.
+- The landing hero is the one place with depth: a lazy-loaded Three.js field in which each furrow is a real AMIS weekly series and forecast tips are dashed amber. It renders on demand, follows the pointer only when motion is allowed, and falls back to a static SVG of the same data when WebGL is unavailable. In the owner palette the soil is navy, crests glow pink, the line in focus is white, a pink light runs along each furrow's observed weeks (never past them), and pink and white motes drift in the air; the ambient motion runs only with motion allowed, on capable devices, while the hero is in view. The only other 3D is `AmbientWave`: a decorative sheet of points behind the page-title band, loaded lazily only from 768 px, with motion allowed and on a capable device (phones get the plain band), at ~30 fps and paused off screen. No other 3D. Furrow labels sit just past the end of their line (the last forecast dot), at least 20 px apart, flip to the left of the line's end near the right edge and are never cut off; on wide screens a solid-night scrim keeps every field line off the headline, intro and buttons. The hero is at most 86 % of the window tall so the next section shows. The data sources are listed once on the landing page; its footer keeps only the credit line.
 
 ## Shapes
 
@@ -209,13 +215,13 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 - Status pills (`FreshnessPill`, `StatusPill`) have a compact variant (dot and word, no fill) for dense lists.
 - Ledger cells (`Stat` in `StatGrid`) let their notes wrap; nothing is cut off with an ellipsis.
 - `button-primary`: at most one per view. Secondary actions use `button-secondary` or a text link. On phones every button and field is at least 44 px tall.
-- Segmented controls are radio groups: the selected option is a raised `surface` chip with `primary` text, and arrow keys move the selection.
+- Segmented controls are radio groups: the selected option is a raised `surface` chip with navy text, and arrow keys move the selection.
 - Every chart has a "Show as table" toggle and a footnote with its source and date. Its legend sits top left under the title; each swatch draws its mark (a band is a filled rectangle, bars a square, a dashed line dashed).
 - Axes (`frontend/src/lib/chartAxis.ts`): 4–6 round value ticks (1, 2, 2.5, 5 × 10ⁿ), date ticks on the first week of a month ("Mar", "Jan 2026"), gridlines in `border`, 12 px `muted` labels, no rotated axis titles (the unit goes in the chart title, e.g. "Weekly average (Rs/kg)"). Zero lines are solid; a dashed line is always a forecast.
-- Series: observed solid 2 px; forecast dashed (6 4) 2 px without point markers; at most four coloured series (`series-1..4`) per chart, except Compare, which takes up to six (`series-5` sky `#2f7fb3`, `series-6` olive `#5f7323`; owner decision 2026-12-13). Lines that are compared are named at their right end on wide screens. Compare offers only series that can be drawn: a commodity is listed for a city only if that AMIS series has a price in the compared period (from the Data health series list), a city without the commodity is shown disabled with the reason, and a commodity in another unit (banana, per dozen) is disabled once a per-kg pick exists. Titles and footnotes name the real unit.
+- Series: observed solid 2 px; forecast dashed (6 4) 2 px without point markers; at most four coloured series (`series-1..4`) per chart, except Compare, which takes up to six (`series-5` dark slate, `series-6` pale pink; owner decisions 2026-12-13). Lines that are compared are named at their right end on wide screens. Compare offers only series that can be drawn: a commodity is listed for a city only if that AMIS series has a price in the compared period (from the Data health series list), a city without the commodity is shown disabled with the reason, and a commodity in another unit (banana, per dozen) is disabled once a per-kg pick exists. Titles and footnotes name the real unit.
 - The forecast chart opens on the last 12 weeks plus the forecast on phones, with a button for the whole history, and labels the "Last observed week" rule.
 - Tables: sticky header, numbers right aligned and tabular. Long tables show their first rows and "Show all" instead of a fixed-height box. Below 640 px, Movers, the Forecasts series table and Data health tables become stacked rows (title, then label–value pairs). Heatmaps and matrices keep their grid, scroll sideways with a sticky first column, and fade at the right edge while there is more. Heat cells use `heat-up-1..5` / `heat-down-1..4` in steps.
-- Every heat grid has a `HeatLegend` above it: the grey and blue steps with each end named in words.
+- Every heat grid has a `HeatLegend` above it: the grey and pink steps with each end named in words.
 - Scope controls (commodity, city, period) sit in a `ScopeBar` under the page title, not inside the header. Long pages (Analytics, Market report) add a sticky `SectionIndex` ("On this page") with one link per section; sections carry `sectionAnchor` so their heading is not hidden under it.
 - Lists split current from old: "Published recently" first, then "Not currently published" in `muted`, each old row with its date and age. Explorer's latest price is the `price-hero` without the forecast zone.
 - Footnotes and notes use plain words (`plainNote`): "weeks ending Wednesday", "empty periods stay empty"; no library names. Weather is two small charts on one week axis, never a dual-axis chart.
@@ -228,6 +234,6 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 ## Do's and Don'ts
 
 - Do show the source and observed date with every price; never present an old price as today's.
-- Do keep motion to 150–200 ms ease-out feedback; the only orchestrated moment is the landing headline settling and the field rising once when its data arrives. `prefers-reduced-motion` turns all of it off.
-- Don't use gradients, glow or glass as decoration. The hero's night sky and the legibility scrim behind its copy are the only gradients.
-- Don't use purple, a loud agricultural green brand colour, or a dark theme for application pages.
+- Do keep motion to 150–200 ms ease-out feedback; the orchestrated moments are the landing headline settling, the field rising once when its data arrives, and the quiet ambient loops of the two 3D scenes. `prefers-reduced-motion` turns all of it off.
+- Don't use gradients, glow or glass as decoration. The legibility scrims (behind the hero copy, the fade of the title-band wave) and the pink glow of the 3D scenes are the only ones.
+- Don't add any colour outside navy, white, pink and the meaning colours; don't use a dark theme for the data area of application pages.

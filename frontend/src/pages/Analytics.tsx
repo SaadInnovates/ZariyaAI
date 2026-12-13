@@ -77,7 +77,7 @@ export function Analytics() {
             chart={<SeasonalityChart label="Seasonal index by month" months={season.data.months} />}
             table={<Table caption="Seasonal index" head={['Month', 'Index', 'Lowest', 'Highest', 'Years']} align={['left', 'right', 'right', 'right', 'right']}
               rows={season.data.months.map((m) => [MONTHS[m.month - 1], m.index_mean, m.index_min, m.index_max, m.n_years])} />}
-            footnote={`Dark blue: that month is usually dearer than the year's average; pale blue: cheaper. Whiskers show the range over ${Math.max(...season.data.months.map((m) => m.n_years))} full years of AMIS prices. A pattern, not a promise.`}
+            footnote={`Pink: that month is usually dearer than the year's average; grey: cheaper. Whiskers show the range over ${Math.max(...season.data.months.map((m) => m.n_years))} full years of AMIS prices. A pattern, not a promise.`}
           />
         ))}
       </Card>

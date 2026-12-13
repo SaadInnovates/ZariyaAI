@@ -39,10 +39,10 @@ export function FieldSvg({ rows, weeks, highlight }: { rows: FieldRow[] | null; 
           : ''
         return (
           <g key={r.id} opacity={dim ? 0.4 : 1}>
-            <path d={area} fill="#122237" />
-            <path d={line} fill="none" stroke={highlight === row ? '#ffffff' : '#d3e1f3'} strokeOpacity={highlight === row ? 1 : 0.75} strokeWidth={1.4} />
+            <path d={area} fill="#1d2649" />
+            <path d={line} fill="none" stroke={highlight === row ? '#ffffff' : '#ffbbd6'} strokeOpacity={highlight === row ? 1 : 0.75} strokeWidth={1.4} />
             {fc && <path d={fc} fill="none" stroke="#e2a64b" strokeWidth={1.6} strokeDasharray="5 4" />}
-            {r.name && <text x={x(0, row) - 12} y={b - 4} textAnchor="end" fill="#9fb2c9" fontSize={14}>{r.name}</text>}
+            {r.name && <text x={x(0, row) - 12} y={b - 4} textAnchor="end" fill="#bcbec9" fontSize={14}>{r.name}</text>}
           </g>
         )
       })}

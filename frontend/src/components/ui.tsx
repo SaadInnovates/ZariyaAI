@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
 import { scrubModelNames } from '../lib/brand'
 import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits, unitMark } from '../lib/format'
@@ -14,17 +14,33 @@ export function Card({ children, className = '', as: Tag = 'section', ...rest }:
 
 /** Page title (serif) with a one-sentence plain-language intro and an optional right-hand slot; sets the document title. */
 export function PageHeader({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
+  // The title sits on the layout's navy band: the band reads this header's bottom edge (BAND_PAD below it) from
+  // --band-h on the nearest [data-band-root], so it always ends just under the intro, however long the intro is.
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const root = el?.closest<HTMLElement>('[data-band-root]')
+    if (!el || !root) return
+    const set = () => root.style.setProperty('--band-h', `${el.getBoundingClientRect().bottom - root.getBoundingClientRect().top + BAND_PAD}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty('--band-h') }
+  }, [])
   return (
-    <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+    <header ref={ref} className="mb-14 flex flex-col gap-4 sm:mb-16 sm:flex-row sm:items-end sm:justify-between">
       <title>{`${title} | Zariya`}</title>
       <div className="min-w-0">
-        <h1 className="display text-page-title font-semibold lg:text-page-title-lg">{title}</h1>
-        {intro && <p className="mt-2 max-w-[var(--measure-intro)] text-body text-muted">{intro}</p>}
+        <h1 className="display text-page-title font-semibold text-night-text lg:text-page-title-lg">{title}</h1>
+        <span aria-hidden className="mt-3 block h-1 w-12 rounded-full bg-pink" />
+        {intro && <p className="mt-3 max-w-[var(--measure-intro)] text-body text-night-muted">{intro}</p>}
       </div>
       {children && <div className="shrink-0">{children}</div>}
     </header>
   )
 }
+
+const BAND_PAD = 32   // px of navy band below the page intro
 
 /** The scope of the page (city, commodity) in one strip under the title, so every page sets its scope the same way. */
 export function ScopeBar({ children }: { children: ReactNode }) {

@@ -92,7 +92,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
           </>)}
           table={<Table caption="Crop calendar" head={['Commodity', 'Usually dearest', 'Usually cheapest', 'Swing', 'Years']} align={['left', 'left', 'left', 'right', 'right']}
             rows={seasonal.map((c) => [c.name_en, MONTHS[(c.seasonal.dearest_month ?? 1) - 1], MONTHS[(c.seasonal.cheapest_month ?? 1) - 1], `${c.seasonal.swing_pct} pts`, c.seasonal.n_years])} />}
-          footnote="100 = that year's average price. Blue: usually dearer than average that month (a better time to sell); grey: usually cheaper (a better time to buy). Averaged over every full year of prices. Seasonal crops without 12 months of prices a year are not shown. Click a name to see it in detail below."
+          footnote="100 = that year's average price. Pink: usually dearer than average that month (a better time to sell); grey: usually cheaper (a better time to buy). Averaged over every full year of prices. Seasonal crops without 12 months of prices a year are not shown. Click a name to see it in detail below."
         />
       </Card>
 
@@ -131,7 +131,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
           )}
           table={<Table caption="Correlations" head={['Pair', 'Correlation']} align={['left', 'right']}
             rows={pairs(data).slice(0, 30).map((p) => [`${p.a} and ${p.b}`, formatDecimal(p.v).replace('-', MINUS)])} />}
-          footnote={`Correlation of week-to-week price changes since ${formatDate(data.correlation.since)}: 1 = always move together, 0 = unrelated, below 0 = tend to move opposite. Blue = together, grey = opposite. Useful for spreading risk across crops. Moving together does not mean one causes the other.`}
+          footnote={`Correlation of week-to-week price changes since ${formatDate(data.correlation.since)}: 1 = always move together, 0 = unrelated, below 0 = tend to move opposite. Pink = together, grey = opposite. Useful for spreading risk across crops. Moving together does not mean one causes the other.`}
         />
       </Card>
     </>
@@ -189,7 +189,7 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
             { key: 'up', head: 'Years it rose', cells: MONTHS.map((_, i) => { const s = store.find((x) => x.month === i + 1); return { v: s?.share_up == null ? null : (s.share_up - 50) * 0.8, text: s?.share_up == null ? '' : `${s.share_up}%`, title: s ? `${s.share_up} % of ${s.n_years} years` : 'no data' } }) },
           ]} />
         <p className="mt-3 border-t border-border pt-3 text-xs text-muted">
-          Change from the buying month's average price to the average {hold} month{Number(hold) > 1 ? 's' : ''} later, over every year with both months. Blue: usually gained; grey: usually lost.
+          Change from the buying month's average price to the average {hold} month{Number(hold) > 1 ? 's' : ''} later, over every year with both months. Pink: usually gained; grey: usually lost.
           Storage cost, weight loss, spoilage and interest are not included: a small gain can still be a loss.
         </p>
       </Card>

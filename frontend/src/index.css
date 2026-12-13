@@ -6,35 +6,42 @@
 @import "@fontsource-variable/source-serif-4/opsz.css";
 @import "@fontsource/noto-nastaliq-urdu/400.css";
 
-@theme {
-  /* brand: a muted deep blue (owner decision, DESIGN-BRIEF). Actions, links, selection, the actual-price line. */
-  --color-primary: #1d5fae;
-  --color-primary-strong: #174c8b;
-  --color-primary-soft: #e9f0f9;
-  --color-primary-line: #b9cde8;
+@theme static {   /* static: every token is emitted, also those only read from JS as var(--…), e.g. the heat steps */
+  /* Owner palette (2026-12-13): navy #0F183D, white #FFFFFF, hot pink #FF3D8B. Every other neutral below is navy or
+     pink mixed into white (or white into navy), never a new hue. Pink on white is only 3.3:1, so small text is navy;
+     pink carries buttons (with navy text, 5.2:1), accents, selection marks, big figures and chart lines. */
+  --color-navy: #0f183d;
+  --color-pink: #ff3d8b;
+  --color-pink-hover: #e73983;   /* pink with a little navy, for hover */
+  --color-accent: #ff3d8b;
+  --color-accent-ink: #0f183d;          /* text on pink */
+  --color-primary: #0f183d;             /* links, selected text, focus ring */
+  --color-primary-strong: #0f183d;
+  --color-primary-soft: #ffeef5;          /* selected backgrounds: a pink wash */
+  --color-primary-line: #ffbbd6;
 
   /* paper and ink */
-  --color-bg: #f3f5f8;
+  --color-bg: #f7f7f8;
   --color-surface: #ffffff;
-  --color-sunken: #eceff3;
-  --color-muted-soft: #eceff3;
-  --color-border: #dde3ea;
-  --color-border-strong: #c3ccd7;
-  --color-text: #142030;
-  --color-muted: #536173;
-  --color-faint: #8794a5;      /* icons and rules only: below 4.5:1, never for text */
+  --color-sunken: #eff0f2;
+  --color-muted-soft: #eff0f2;
+  --color-border: #e2e3e8;
+  --color-border-strong: #c5c8d0;
+  --color-text: #0f183d;
+  --color-muted: #525973;               /* 6.9:1 on white */
+  --color-faint: #9397a8;               /* icons and rules only: below 4.5:1, never for text */
 
-  /* before dawn: the landing hero only */
-  --color-night: #0c1828;
-  --color-night-raised: #13233a;
-  --color-night-rule: #263954;
-  --color-night-text: #e7eef7;
-  --color-night-muted: #9fb2c9;
-  --color-dawn: #f1d9a8;        /* the first light on the horizon; decoration in the hero, never data */
+  /* the navy surfaces: landing hero, sidebar, page bands */
+  --color-night: #0f183d;
+  --color-night-raised: #1d2649;
+  --color-night-rule: #3a4260;
+  --color-night-text: #ffffff;
+  --color-night-muted: #bcbec9;         /* 9.3:1 on navy */
+  --color-dawn: #ff3d8b;
 
-  /* meaning only, never decoration */
+  /* meaning only, never decoration (owner kept these as the only exceptions to the palette) */
   --color-forecast: #b7791f;
-  --color-forecast-bright: #e2a64b;  /* forecast on the night background */
+  --color-forecast-bright: #e2a64b;  /* forecast on navy */
   --color-forecast-text: #8a5a12;
   --color-forecast-soft: #fcf5e8;
   --color-fresh: #1f7a4d;
@@ -45,28 +52,28 @@
   --color-stale: #b42318;
   --color-stale-soft: #fdecea;
 
-  /* chart series (non-forecast lines): blue, teal, slate, grey. Never amber, green, red or purple; at most four.
-     series-4 is light: draw it at least 2 px wide. */
-  --color-series-1: #1d5fae;
-  --color-series-2: #0b7a8f;
-  --color-series-3: #3d4a5c;
-  --color-series-4: #8794a5;
-  --color-series-5: #2f7fb3;   /* Compare only: up to six lines */
-  --color-series-6: #5f7323;
+  /* chart series (non-forecast lines): pink, navy, then their tints. series-4 and -6 are light: draw them at least
+     2 px wide and name them at the line's end. */
+  --color-series-1: #ff3d8b;
+  --color-series-2: #0f183d;
+  --color-series-3: #7b8094;
+  --color-series-4: #ff87b7;
+  --color-series-5: #444b68;   /* Compare only: up to six lines */
+  --color-series-6: #ffa8cb;
 
-  /* heat scales (calendar, correlation): ink text on 1-4, white text on up-5 */
-  --color-heat-up-1: #eef3fa;
-  --color-heat-up-2: #d3e1f3;
-  --color-heat-up-3: #a9c3e6;
-  --color-heat-up-4: #5d8dca;
-  --color-heat-up-5: #1d5fae;
-  --color-heat-down-1: #f6f7f9;
-  --color-heat-down-2: #e6eaef;
-  --color-heat-down-3: #d2d9e1;
-  --color-heat-down-4: #b3bdc9;
+  /* heat scales (calendar, correlation): pink above, navy tints below; navy text on every step */
+  --color-heat-up-1: #ffeff6;
+  --color-heat-up-2: #ffd8e8;
+  --color-heat-up-3: #ffb1d1;
+  --color-heat-up-4: #ff7bb0;
+  --color-heat-up-5: #ff3d8b;
+  --color-heat-down-1: #f8f8f9;
+  --color-heat-down-2: #ecedef;
+  --color-heat-down-3: #dbdce2;
+  --color-heat-down-4: #c1c3cd;
 
   /* behind the menu sheet and dialogs */
-  --color-scrim: rgb(20 32 48 / 0.32);
+  --color-scrim: rgb(15 24 61 / 0.45);
 
   --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
@@ -178,8 +185,8 @@
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   /* phones: every button and field is at least 44 px tall (a thumb, not a mouse) */
   @media (max-width: 639.98px) { .btn, .field { min-height: 2.75rem; } }
-  .btn-primary { background: var(--color-primary); color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: var(--color-primary-strong); }
+  .btn-primary { background: var(--color-accent); color: var(--color-accent-ink); font-weight: 600; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-pink-hover); }
   .btn-secondary { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); }
   .btn-secondary:hover:not(:disabled) { border-color: var(--color-faint); background: var(--color-bg); }
   .btn-sm { padding: 0.4rem 0.75rem; font-size: 0.875rem; }

@@ -124,16 +124,30 @@ dashed amber, phone-first Dashboard) still holds. `DESIGN.md` records the result
 | Product naming | The assistant is "Zariya Assistant"; forecasts are credited to the "Zariya forecast model" with its release date. Underlying AI models and providers are not named in the UI (they remain in docs, ADRs and Django Admin) | Owner decision; backend and integrations unchanged |
 | Wordmark | Source Serif 4 600 "Zariya" + "ذریعہ" in Nastaliq | Matches the new type |
 
+## Revision — 2026-12-13 (brand refresh)
+The owner asked for a more modern, attractive look with Three.js animation, in three colours only: navy `#0F183D`,
+white `#FFFFFF` and hot pink `#FF3D8B`. These decisions replace the matching rows above (blue primary, cool greys,
+"app pages stay light", "one 3D moment"); provenance, freshness honesty, forecasts in dashed amber and the phone-first
+Dashboard still hold. `DESIGN.md` records the tokens.
+
+| Decision | What changed | Why |
+|----------|-------------|-----|
+| Palette | Navy, white, hot pink only; every neutral is a mix of them. Meaning colours stay as the only exceptions: forecast amber, fresh / delayed / stale, price up / down | Owner decision; meaning must not be lost to the brand |
+| Pink contrast | Pink on white is 3.3:1, so small text on white is navy. Pink is for buttons (navy text, 5.2:1), accents, chart lines and big figures; pink text only on navy | WCAG AA for body text |
+| App shell | Navy sidebar, phone top bar and Menu sheet; a navy band behind each page title with a pink rule. Data stays on white paper | Modern, branded frame without a dark data area |
+| 3D | Landing hero bold: navy field with pink crests, a pink pulse along each furrow's observed weeks, drifting motes. App pages: a light point-wave behind the title band, only from 768 px with motion allowed on capable devices | Owner chose "landing bold + light in the app"; phones stay fast |
+| Charts | Series pink, navy and their tints; heat grids pink above average, navy-grey below | One palette across the site |
+
 ## Ruled Out
 _Directions explicitly rejected during this session. Do not re-propose them without reopening the decision._
 
 | Direction | Why it was rejected |
 |-----------|-------------------|
-| Deep-green brand color / "green = agriculture" identity | Owner chose a cool blue; green is kept for status meaning only |
+| Deep-green brand color / "green = agriculture" identity | Owner chose a cool blue, then (2026-12-13) navy, white and hot pink; green is kept for status meaning only |
 | Dark default theme | Phones in daylight and sun; poor readability |
 | Bilingual EN/UR toggle with RTL layout | About 1 extra day; Urdu names cover recognition |
 | Marketing-first site | The data app is the product; the landing stays small |
-| Expressive animation (chart draw-in, staggered cards) | Slow on older phones; distracts from the numbers |
+| Expressive animation (chart draw-in, staggered cards) | Slow on older phones; distracts from the numbers (the 2026-12-13 3D accents are ambient, outside the data, and off on phones and with reduced motion) |
 | Noto Naskh / system fonts for Urdu | Nastaliq is what traders read; system Urdu rendering is unreliable |
 | Sharp 4 px dense terminal look | Too hard for a non-technical trader on a phone |
 

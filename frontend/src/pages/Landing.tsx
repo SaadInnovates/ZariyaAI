@@ -28,14 +28,14 @@ export function Landing() {
     <>
       <title>Zariya | Mandi prices with their date and source</title>
       <section aria-labelledby="hero-title" className="relative isolate flex flex-col overflow-hidden bg-night text-night-text lg:h-[86dvh] lg:min-h-[40rem] lg:max-h-[52rem]"
-        style={{ backgroundImage: 'linear-gradient(180deg, #0a1524 0%, #13223a 38%, #1b2b42 58%, #0c1828 100%)' }}>
+>
         <header className="relative z-20 mx-auto flex w-full max-w-[76rem] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10 lg:py-6">
           <Link to="/" aria-label="Zariya home"><Wordmark tone="night" /></Link>
           <nav aria-label="Site" className="flex items-center gap-1 text-sm">
             {[['/dashboard', 'Prices'], ['/forecasting', 'Forecasts'], ['/assistant', 'Assistant'], ['/data-health', 'Data health']].map(([to, label]) => (
               <Link key={to} to={to} className="hidden rounded-md px-3 py-2 text-night-muted transition-colors duration-150 hover:text-night-text md:inline-block">{label}</Link>
             ))}
-            <Link to="/dashboard" className="btn btn-sm ml-2 bg-night-text text-night hover:bg-white">Open the app</Link>
+            <Link to="/dashboard" className="btn btn-primary btn-sm ml-2">Open the app</Link>
           </nav>
         </header>
 
@@ -49,8 +49,8 @@ export function Landing() {
             for the coming weeks is always marked as a forecast.
           </p>
           <div className="settle settle-3 pointer-events-auto mt-8 flex flex-wrap gap-3">
-            <Link to="/dashboard" className="btn bg-night-text px-5 text-night hover:bg-white">See today’s prices</Link>
-            <Link to="/forecasting" className="btn border border-night-rule px-5 text-night-text hover:border-night-muted">How forecasts are checked</Link>
+            <Link to="/dashboard" className="btn btn-primary px-5">See today’s prices</Link>
+            <Link to="/forecasting" className="btn border border-night-rule px-5 text-night-text hover:border-pink">How forecasts are checked</Link>
           </div>
         </div>
 
@@ -58,7 +58,7 @@ export function Landing() {
           <FieldHero />
           {/* scrim on wide screens: solid night behind the headline, intro and buttons, so no furrow line crosses the copy;
               the field shows from just past the text */}
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-[72%] bg-[linear-gradient(90deg,var(--color-night)_0%,var(--color-night)_58%,rgb(12_24_40/0.75)_70%,transparent_100%)] lg:block" />
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-[72%] bg-[linear-gradient(90deg,var(--color-night)_0%,var(--color-night)_58%,rgb(15_24_61/0.75)_70%,transparent_100%)] lg:block" />
         </div>
       </section>
 

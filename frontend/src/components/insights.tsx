@@ -4,7 +4,7 @@ import { MultiLineChart, VolatilityChart } from './charts'
 import { C } from '../lib/chartTheme'
 import { HeatLegend, SignedLineChart } from './reportCharts'
 import { Change, ChartOrTable, EmptyState, ScrollX, Stat, StatGrid, stickyCol, Table } from './ui'
-import { darkText, heat } from '../lib/reportFormat'
+import { heat } from '../lib/reportFormat'
 import { formatCount, formatDate, formatPercent, formatPrice, unitWord } from '../lib/format'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -88,9 +88,8 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
                     <th scope="row" className={`num pr-2 text-right font-medium text-muted ${stickyCol}`}>{y}</th>
                     {MONTHS.map((_, i) => {
                       const c = cells.get(`${y}-${i + 1}`)
-                      const dark = c?.index != null && darkText(c.index - 100, 35)
                       return (
-                        <td key={i} className={`num h-7 rounded-[3px] text-center ${dark ? 'text-white' : 'text-text'}`}
+                        <td key={i} className="num h-7 rounded-[3px] text-center text-text"
                           style={{ background: c ? bg(c.index) : 'transparent' }}
                           title={c ? `${MONTHS[i]} ${y}: ${formatPrice(c.mean)} · index ${c.index} · ${c.n_obs} days` : `${MONTHS[i]} ${y}: no prices`}>
                           {c ? (show === 'price' ? Math.round(c.mean ?? 0) : Math.round(c.index ?? 0)) : ''}
@@ -106,7 +105,7 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
       }
       table={<Table caption="Monthly average by year" head={['Month', 'Average', 'Index', 'Days']} align={['left', 'right', 'right', 'right']}
         rows={[...data.year_month].reverse().map((c) => [`${MONTHS[c.month - 1]} ${c.year}`, formatPrice(c.mean), c.index ?? '—', c.n_obs])} />}
-      footnote={`Numbers: average price per ${unitWord(data.unit)} in that month. Darker blue: dearer than that year's average; grey: cheaper. Blank: AMIS published no price that month. 2008–2018 is one price a week (Wednesdays).`}
+      footnote={`Numbers: average price per ${unitWord(data.unit)} in that month. Darker pink: dearer than that year's average; grey: cheaper. Blank: AMIS published no price that month. 2008–2018 is one price a week (Wednesdays).`}
     />
   )
 }

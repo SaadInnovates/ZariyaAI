@@ -5,14 +5,14 @@ import {
 import { formatDate, formatPercent, formatPrice, formatPriceChange, formatSignedPct } from '../lib/format'
 import { axis, C, legend, tip } from '../lib/chartTheme'
 import { monthTickLabel, monthTicks, niceAxis } from '../lib/chartAxis'
-import { darkText, heat, pct } from '../lib/reportFormat'
+import { heat, pct } from '../lib/reportFormat'
 import { ChartBox } from './charts'
 import { ScrollX, stickyCol } from './ui'
 
 // Report charts (farmers / investors). Same palette rules as charts.tsx: no amber (= forecast), no green/red
 // (= status); blue = above / gain, slate = below / loss, so no chart hints at a meaning it does not carry.
 
-/** The key to a heat grid: the grey steps (below) and the blue steps (above), each end named in words. */
+/** The key to a heat grid: the grey steps (below) and the pink steps (above), each end named in words. */
 export function HeatLegend({ below, above }: { below: string; above: string }) {
   const down = [4, 3, 2, 1].map((n) => `var(--color-heat-down-${n})`)
   const up = [1, 2, 3, 4, 5].map((n) => `var(--color-heat-up-${n})`)
@@ -47,7 +47,7 @@ export function HeatGrid({ label, cols, rows, scale, format, minWidth = '36rem',
               <th scope="row" className={`whitespace-nowrap pr-2 text-left font-medium ${stickyCol}`}>{r.head}</th>
               {r.cells.map((c, i) => (
                 <td key={i} title={c.title} style={{ background: heat(c.v, scale) }}
-                  className={`num h-7 min-w-[2.4rem] rounded-[3px] px-1 text-center ${darkText(c.v, scale) ? 'text-white' : 'text-text'}`}>
+                  className="num h-7 min-w-[2.4rem] rounded-[3px] px-1 text-center text-text">
                   {c.text ?? (c.v == null ? '' : format(c.v))}
                 </td>
               ))}
@@ -109,7 +109,7 @@ export function RankedBars({ data, label, valueName }: { data: Array<{ name: str
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 48, bottom: 0, left: 8 }}>
         <CartesianGrid stroke={C.grid} horizontal={false} />
         <XAxis type="number" tickFormatter={(v: number) => `${v}%`} {...axis} />
-        <YAxis type="category" dataKey="name" width={170} interval={0} {...axis} tick={{ fill: '#142030', fontSize: 12 }} />
+        <YAxis type="category" dataKey="name" width={170} interval={0} {...axis} tick={{ fill: C.ink, fontSize: 12 }} />
         <ReferenceLine x={0} stroke={C.muted} />
         <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} formatter={(v) => [pct(Number(v)), valueName]} />
         <Bar dataKey="v" radius={2} isAnimationActive={false}>
