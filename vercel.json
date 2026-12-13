@@ -16,6 +16,7 @@
       "functions": {
         "vercel_app.py": {
           "maxDuration": 300,
+          "regions": ["syd1"],
           "excludeFiles": "{frontend/**,notebooks/**,artifacts/**,data/**,docs/**,deployment/**,**/tests/**,**/test_*.py,.github/**,**/__pycache__/**,*.ipynb}"
         }
       }
