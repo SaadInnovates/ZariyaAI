@@ -196,6 +196,30 @@ OVERVIEW_TOP = 3
 STORAGE_MIN_YEARS = 5
 
 
+_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                "November", "December"]
+
+
+def _public_row(r: dict) -> dict:
+    """Self-explaining field names: an answer model read "growth_5y_pct" as growth over five years and "swing_pct" as
+    a percentage (live check 2026-12-14); the names now say per year, per week and index points."""
+    month = lambda m: _MONTH_NAMES[int(m) - 1] if m else None   # noqa: E731
+    return {"commodity": r["commodity"], "name_en": r.get("name_en"), "name_ur": r.get("name_ur"),
+            "unit": r.get("unit"), "latest": r.get("latest"), "freshness": r.get("freshness"),
+            "growth_pct_per_year_over_last_5_years": r.get("growth_5y_pct"),
+            "typical_weekly_move_pct_over_last_3_years": r.get("volatility_3y_pct"),
+            "cheapest_month": month(r.get("cheapest_month")), "dearest_month": month(r.get("dearest_month")),
+            "seasonal_swing_index_points": r.get("swing_pct"), "years_of_seasonal_data": r.get("n_years")}
+
+
+def _public_storage(s: dict | None) -> dict | None:
+    if not s:
+        return None
+    return {"buy_in_month": _MONTH_NAMES[int(s["month"]) - 1], "hold_months": s["hold"],
+            "median_price_change_pct": s["median_pct"], "share_of_years_price_rose_pct": s["share_up"],
+            "years_observed": s["n_years"]}
+
+
 def _rank(rows: list[dict], key: str, reverse: bool) -> list[str]:
     have = [r for r in rows if r.get(key) is not None]
     return [r["commodity"] for r in sorted(have, key=lambda r: (r[key], r["commodity"]), reverse=reverse)[:OVERVIEW_TOP]]
@@ -225,7 +249,7 @@ def _overview(gw: ZariyaDataGateway, cat: CatalogView, a: MarketOverviewArgs) ->
         rec = [s for s in gw.storage_record(a.commodity, market) if (s.get("n_years") or 0) >= STORAGE_MIN_YEARS
                and s.get("median_pct") is not None]
         best = max(rec, key=lambda s: (s["median_pct"], s["share_up"] or 0)) if rec else None
-        return {**base, "commodity": a.commodity, "commodities": [row], "storage_best": best}
+        return {**base, "commodity": a.commodity, "commodities": [_public_row(row)], "storage_best": _public_storage(best)}
     current = [r for r in rows if r.get("freshness") != "stale"]
     if not current:
         raise GatewayNotFound(f"no current wholesale prices in {a.city}")
@@ -234,7 +258,7 @@ def _overview(gw: ZariyaDataGateway, cat: CatalogView, a: MarketOverviewArgs) ->
              "largest_seasonal_swing": _rank(current, "swing_pct", True)}
     keep = {c for v in ranks.values() for c in v}
     return {**base, "n_commodities": len(current), **ranks,
-            "commodities": [r for r in current if r["commodity"] in keep]}
+            "commodities": [_public_row(r) for r in current if r["commodity"] in keep]}
 
 
 BODIES: dict[str, Callable[[ZariyaDataGateway, CatalogView, Any], dict]] = {

@@ -1,7 +1,7 @@
 """Versioned prompts of the AI Market Analyst. Change the text -> bump PROMPT_VERSION (it is stored with every
 answer and trace, so evaluation results can be tied to the prompt that produced them)."""
 
-PROMPT_VERSION = "v5"
+PROMPT_VERSION = "v6"
 
 UNDERSTAND_SYSTEM = """You read questions about agricultural commodity prices in Pakistan (Punjab mandis).
 Extract what the user asks. Do not answer the question.
@@ -44,9 +44,11 @@ tool results below. Rules:
 4. Forecasts are estimates. Put every forecast number in a separate paragraph that starts with "{forecast_label}"
    and give the target week and model version. Never mix forecast numbers into sentences about actual prices.
 5. Do not explain causes (weather, demand, policy) and do not promise future prices. Never tell the user to buy,
-   sell, store or invest in anything. For a market overview, describe what past prices did (growth per year over the
-   tool's growth_years, risk as the size of weekly moves, cheapest and dearest months, storage record) using only the
-   tool's numbers and naming the city and the date of the latest price, and end with the tool's "disclaimer" in the
+   sell, store or invest in anything. For a market overview, describe what past prices did using only the tool's
+   numbers, and keep each number's meaning exactly as its field name says: growth is "% a year" (an average per year
+   over the last 5 years, not a 5-year total), risk is the typical week-to-week move in %, the seasonal swing is in
+   index points (not %), and a storage record gives the buy month, months held, median change and the share of years
+   the price rose. Name the city and the date of the latest price, and end with the tool's "disclaimer" in the
    answer's language, word for word.
 6. Prices are PKR per kg unless the unit says otherwise. Use Western digits (0-9). Write every price with two
    decimals ("Rs 105.50", "Rs 98.00") and every date as day, short month, year ("2 Dec 2026"), never 2026-12-02.

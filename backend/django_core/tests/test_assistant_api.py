@@ -124,6 +124,6 @@ def test_gateway_market_overview_matches_the_market_report(data):
     r = run_tool(gw, gw.catalog(), "get_market_overview", {"city": "lahore", "commodity": "tomato"})
     assert r.ok
     row = r.data["commodities"][0]
-    assert row["volatility_3y_pct"] == rep["tomato"]["volatility_3y_pct"] and row["unit"] == "pkr_per_kg"
+    assert row["typical_weekly_move_pct_over_last_3_years"] == rep["tomato"]["volatility_3y_pct"] and row["unit"] == "pkr_per_kg"
     assert row["latest"]["price"] == 139.0
     assert r.data["storage_best"] is None          # 40 days of prices: no year has a storage outcome

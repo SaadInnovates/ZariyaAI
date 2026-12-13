@@ -277,8 +277,16 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
     return ""
 
 
+_FULL_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+                "november", "december"]
+
+
 def _month(m: Any, lang: str) -> str:
-    return MONTHS[lang][int(m) - 1] if m else "—"
+    """Short month name in the answer's language, from a month number or an English month name."""
+    if not m:
+        return "—"
+    i = int(m) - 1 if str(m).isdigit() else _FULL_MONTHS.index(str(m).lower())
+    return MONTHS[lang][i]
 
 
 def _ov_name(r: dict, lang: str) -> str:
@@ -300,37 +308,37 @@ def _overview_text(d: dict, cities: dict[str, str], lang: str) -> str:
         if lang == "ur":
             parts = [f"{city} منڈی میں {name} (AMIS، {asof} تک کی قیمتیں): آخری قیمت {fmt_price(lat.get('price'), lang)} {unit} "
                      f"({fmt_date(lat.get('date'), lang)})۔"]
-            if r.get("growth_5y_pct") is not None:
-                parts.append(f"پچھلے {gy} سال میں قیمت اوسطاً {fmt_pct(r['growth_5y_pct'])} سالانہ بدلی (مہنگائی سے پہلے)۔")
-            if r.get("volatility_3y_pct") is not None:
-                parts.append(f"پچھلے {ry} سال میں عام ہفتہ وار اتار چڑھاؤ {r['volatility_3y_pct']:.1f}% رہا (زیادہ = زیادہ خطرہ)۔")
+            if r.get("growth_pct_per_year_over_last_5_years") is not None:
+                parts.append(f"پچھلے {gy} سال میں قیمت اوسطاً {fmt_pct(r['growth_pct_per_year_over_last_5_years'])} سالانہ بدلی (مہنگائی سے پہلے)۔")
+            if r.get("typical_weekly_move_pct_over_last_3_years") is not None:
+                parts.append(f"پچھلے {ry} سال میں عام ہفتہ وار اتار چڑھاؤ {r['typical_weekly_move_pct_over_last_3_years']:.1f}% رہا (زیادہ = زیادہ خطرہ)۔")
             if r.get("cheapest_month"):
                 parts.append(f"عام طور پر سب سے سستا {_month(r['cheapest_month'], lang)} اور سب سے مہنگا {_month(r['dearest_month'], lang)} "
-                             f"میں ({r.get('swing_pct')} پوائنٹس کا فرق، {r.get('n_years')} سال کا ڈیٹا)۔")
+                             f"میں ({r.get('seasonal_swing_index_points')} پوائنٹس کا فرق، {r.get('years_of_seasonal_data')} سال کا ڈیٹا)۔")
             if st:
-                parts.append(f"ذخیرہ: {_month(st['month'], lang)} میں خرید کر {st['hold']} مہینے رکھنے پر قیمت {st['n_years']} میں سے "
-                             f"{st['share_up']:.0f}% سالوں میں بڑھی، درمیانی تبدیلی {fmt_pct(st['median_pct'])}۔")
+                parts.append(f"ذخیرہ: {_month(st['buy_in_month'], lang)} میں خرید کر {st['hold_months']} مہینے رکھنے پر قیمت {st['years_observed']} میں سے "
+                             f"{st['share_of_years_price_rose_pct']:.0f}% سالوں میں بڑھی، درمیانی تبدیلی {fmt_pct(st['median_price_change_pct'])}۔")
             return " ".join(parts) + "\n\n" + disclaimer
         parts = [f"{name} in the {city} mandi (AMIS, prices up to {asof}): latest {fmt_price(lat.get('price'), lang)} {unit} "
                  f"on {fmt_date(lat.get('date'), lang)}."]
-        if r.get("growth_5y_pct") is not None:
-            parts.append(f"Over the last {gy} years the price changed {fmt_pct(r['growth_5y_pct'])} a year on average (before inflation).")
-        if r.get("volatility_3y_pct") is not None:
-            parts.append(f"A typical week-to-week move over the last {ry} years was {r['volatility_3y_pct']:.1f}% (higher = riskier).")
+        if r.get("growth_pct_per_year_over_last_5_years") is not None:
+            parts.append(f"Over the last {gy} years the price changed {fmt_pct(r['growth_pct_per_year_over_last_5_years'])} a year on average (before inflation).")
+        if r.get("typical_weekly_move_pct_over_last_3_years") is not None:
+            parts.append(f"A typical week-to-week move over the last {ry} years was {r['typical_weekly_move_pct_over_last_3_years']:.1f}% (higher = riskier).")
         if r.get("cheapest_month"):
             parts.append(f"It is usually cheapest in {_month(r['cheapest_month'], lang)} and dearest in {_month(r['dearest_month'], lang)}, "
-                         f"{r.get('swing_pct')} points apart ({r.get('n_years')} years of data).")
+                         f"{r.get('seasonal_swing_index_points')} points apart ({r.get('years_of_seasonal_data')} years of data).")
         if st:
-            parts.append(f"Storage record: bought in {_month(st['month'], lang)} and held {st['hold']} months, the price rose in "
-                         f"{st['share_up']:.0f}% of {st['n_years']} years, with a median change of {fmt_pct(st['median_pct'])}.")
+            parts.append(f"Storage record: bought in {_month(st['buy_in_month'], lang)} and held {st['hold_months']} months, the price rose in "
+                         f"{st['share_of_years_price_rose_pct']:.0f}% of {st['years_observed']} years, with a median change of {fmt_pct(st['median_price_change_pct'])}.")
         return " ".join(parts) + "\n\n" + disclaimer
 
     def line(codes: list[str], fn) -> str:
         return ", ".join(fn(rows[c]) for c in codes if c in rows)
-    g = line(d.get("fastest_growth", []), lambda r: f"{_ov_name(r, lang)} {fmt_pct(r['growth_5y_pct'])}")
-    s = line(d.get("steadiest", []), lambda r: f"{_ov_name(r, lang)} {r['volatility_3y_pct']:.1f}%")
+    g = line(d.get("fastest_growth", []), lambda r: f"{_ov_name(r, lang)} {fmt_pct(r['growth_pct_per_year_over_last_5_years'])}")
+    s = line(d.get("steadiest", []), lambda r: f"{_ov_name(r, lang)} {r['typical_weekly_move_pct_over_last_3_years']:.1f}%")
     w = line(d.get("largest_seasonal_swing", []), lambda r: (
-        f"{_ov_name(r, lang)} ({_month(r['cheapest_month'], lang)} → {_month(r['dearest_month'], lang)}, {r['swing_pct']})"))
+        f"{_ov_name(r, lang)} ({_month(r['cheapest_month'], lang)} → {_month(r['dearest_month'], lang)}, {r['seasonal_swing_index_points']})"))
     n = d.get("n_commodities")
     if lang == "ur":
         out = [f"{city} منڈی میں AMIS کی پچھلی قیمتوں کے مطابق ({asof} تک، {n} اشیاء جن کی قیمتیں تازہ ہیں):"]
