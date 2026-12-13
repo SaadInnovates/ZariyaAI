@@ -154,3 +154,16 @@ export function titleCase(code: string): string {
 
 /** The date of a history point, whatever its frequency (D: date, W: period_end, M: period_start). */
 export const pointDate = (p: DailyPoint | PeriodPoint) => ('date' in p ? p.date : p.period_end ?? p.period_start ?? '')
+
+/** Server notes in plain words: pandas frequency codes and library names are not for readers.
+ *  "weekly (W-WED) mean" -> "weekly mean (weeks ending Wednesday)". */
+export function plainNote(note: string | null | undefined): string {
+  if (!note) return ''
+  return note
+    .replace(/weekly \(W-WED\) mean/g, 'weekly mean (weeks ending Wednesday)')
+    .replace(/\(W-WED\)/g, '(weeks ending Wednesday)')
+    .replace(/W-WED/g, 'weeks ending Wednesday')
+    .replace(/empty periods have price null/g, 'empty periods stay empty')
+    .replace(/statsmodels, /g, '')
+    .replace(/\s*\(statsmodels\)/g, '')
+}

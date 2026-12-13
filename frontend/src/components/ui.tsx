@@ -5,7 +5,7 @@ import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits } from '../l
 import { usePhone } from '../lib/useMedia'
 import { IconChart, IconRetry, IconTable } from './icons'
 
-type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }
+type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; id?: string; 'aria-labelledby'?: string; 'aria-label'?: string }
 
 /** A panel: white surface, 1 px border, no shadow (flat; only floating layers cast shadows). */
 export function Card({ children, className = '', as: Tag = 'section', ...rest }: CardProps) {
@@ -25,6 +25,30 @@ export function PageHeader({ title, intro, children }: { title: string; intro?: 
     </header>
   )
 }
+
+/** The scope of the page (city, commodity) in one strip under the title, so every page sets its scope the same way. */
+export function ScopeBar({ children }: { children: ReactNode }) {
+  return <div role="group" aria-label="Scope" className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-end sm:gap-5">{children}</div>
+}
+
+/** An in-page index for long pages: sticky under the top bar on phones (top of the window on wide screens), one link
+ *  per section. Sections need an id and `scroll-mt-*` so their heading is not hidden under the bar. */
+export function SectionIndex({ items }: { items: Array<{ id: string; label: string }> }) {
+  return (
+    <nav aria-label="On this page" className="sticky top-14 z-[var(--z-sticky)] -mx-4 mb-5 border-b border-border bg-bg/95 px-4 py-2 backdrop-blur-[2px] sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
+      <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+        {items.map((it) => (
+          <li key={it.id} className="shrink-0">
+            <a href={`#${it.id}`} className="inline-flex min-h-9 items-center rounded-control px-2.5 text-sm font-medium whitespace-nowrap text-muted hover:bg-surface hover:text-text">{it.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** Margin kept above a section when an index link scrolls to it (top bar + index on phones, index on desktop). */
+export const sectionAnchor = 'scroll-mt-32 lg:scroll-mt-16'
 
 /** A heading for a panel, with optional controls on the right. */
 export function PanelHeader({ id, title, children, sub }: { id?: string; title: ReactNode; children?: ReactNode; sub?: ReactNode }) {

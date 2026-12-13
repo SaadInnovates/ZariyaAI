@@ -222,33 +222,44 @@ export function MultiLineChart({ data, series, label, endLabels = false }: { dat
   )
 }
 
-/** Weekly temperature against its normal, and rainfall (Open-Meteo). The normal is a solid thin grey line: a dashed
- *  line would read as a forecast. */
+/** Weekly temperature against its normal, and rainfall (Open-Meteo), as two small charts on one shared week axis
+ *  (no dual axis: each chart has one unit). The normal is a solid thin grey line: a dashed line would read as a forecast. */
 export function WeatherChart({ weekly, label }: { weekly: Array<{ week_end: string; temp_mean_c: number | null; temp_normal_c: number | null; precip_mm: number | null }>; label: string }) {
   const phone = usePhone()
   const data = weekly.map((w) => ({ x: w.week_end, ...w }))
+  const x = dateAxis(data.map((d) => d.x), phone ? 4 : 6)
   const t = niceAxis(weekly.flatMap((w) => [w.temp_mean_c, w.temp_normal_c]))
-  const p = niceAxis(weekly.map((w) => w.precip_mm), { zero: true })
+  const p = niceAxis(weekly.map((w) => w.precip_mm), { zero: true, target: 2 })
+  const margin = { top: 6, right: 8, bottom: 0, left: 0 }
+  const when = (l: unknown) => `Week ending ${formatDate(String(l))}`
   return (
     <div>
       <ChartLegend items={[
-        { label: 'Mean temperature (°C)', color: C.primary, mark: 'line' },
+        { label: 'Mean temperature', color: C.primary, mark: 'line' },
         { label: 'Normal for the week', color: C.series[3], mark: 'thin' },
-        { label: 'Rainfall (mm)', color: C.below, mark: 'bar' },
+        { label: 'Rainfall', color: C.below, mark: 'bar' },
       ]} />
-      <ChartBox label={label} height={240}>
-        <ComposedChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke={C.grid} vertical={false} yAxisId="t" />
-          <XAxis dataKey="x" {...dateAxis(data.map((d) => d.x), phone ? 4 : 6)} {...axis} />
-          <YAxis yAxisId="t" width={36} domain={t.domain} ticks={t.ticks} {...axis} unit="°" />
-          <YAxis yAxisId="p" orientation="right" width={40} domain={p.domain} ticks={p.ticks} {...axis} unit=" mm" />
-          <Tooltip {...tip} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`}
-            formatter={(v, n) => [n === 'precip_mm' ? `${formatDecimal(Number(v), 1)} mm` : `${formatDecimal(Number(v), 1)} °C`,
-              ({ temp_mean_c: 'Mean temperature', temp_normal_c: 'Normal for the week', precip_mm: 'Rainfall' } as Record<string, string>)[String(n)] ?? String(n)]} />
-          <Bar yAxisId="p" dataKey="precip_mm" fill={C.below} isAnimationActive={false} />
-          <Line yAxisId="t" dataKey="temp_normal_c" stroke={C.series[3]} strokeWidth={1.5} dot={false} isAnimationActive={false} />
-          <Line yAxisId="t" dataKey="temp_mean_c" stroke={C.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
-        </ComposedChart>
+      <p className="text-label font-medium text-muted lg:text-label-lg">Temperature (°C)</p>
+      <ChartBox label={`${label}: temperature`} height={170}>
+        <LineChart data={data} margin={margin} syncId="weather">
+          <CartesianGrid stroke={C.grid} vertical={false} />
+          <XAxis dataKey="x" {...x} {...axis} tick={false} height={4} />
+          <YAxis width={40} domain={t.domain} ticks={t.ticks} {...axis} />
+          <Tooltip {...tip} labelFormatter={when}
+            formatter={(v, n) => [`${formatDecimal(Number(v), 1)} °C`, n === 'temp_normal_c' ? 'Normal for the week' : 'Mean temperature']} />
+          <Line dataKey="temp_normal_c" stroke={C.series[3]} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+          <Line dataKey="temp_mean_c" stroke={C.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ChartBox>
+      <p className="mt-2 text-label font-medium text-muted lg:text-label-lg">Rainfall (mm per week)</p>
+      <ChartBox label={`${label}: rainfall`} height={120}>
+        <BarChart data={data} margin={margin} syncId="weather">
+          <CartesianGrid stroke={C.grid} vertical={false} />
+          <XAxis dataKey="x" {...x} {...axis} />
+          <YAxis width={40} domain={p.domain} ticks={p.ticks} {...axis} />
+          <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} labelFormatter={when} formatter={(v) => [`${formatDecimal(Number(v), 1)} mm`, 'Rainfall']} />
+          <Bar dataKey="precip_mm" fill={C.below} isAnimationActive={false} />
+        </BarChart>
       </ChartBox>
     </div>
   )

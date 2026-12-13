@@ -34,6 +34,8 @@ colors:
   series-2: "#0b7a8f"
   series-3: "#3d4a5c"
   series-4: "#8794a5"
+  series-5: "#2f7fb3"
+  series-6: "#5f7323"
   heat-up-1: "#eef3fa"
   heat-up-2: "#d3e1f3"
   heat-up-3: "#a9c3e6"
@@ -156,7 +158,7 @@ Zariya shows Punjab's official wholesale mandi prices to traders who check them 
 - `delayed` is rust (`#a4440f`, changed 2026-12-13 with the owner's approval) so "Delayed" never reads as a forecast.
 - `faint` is for icons and rules; it fails text contrast, so never set text in it.
 - The `night` family is used only by the landing hero. Application pages are always light.
-- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts. Non-forecast series use `series-1` to `series-4` (at most four; `series-4` at least 2 px wide).
+- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts. Non-forecast series use `series-1` to `series-4` (at most four; `series-4` at least 2 px wide). Compare alone may add `series-5` (sky) and `series-6` (a dark olive, the one green-leaning series, kept well apart from `fresh`), and there every line is named at its end.
 - Heat grids use `heat-up-1..5` (ink text on 1–4, white on 5) and `heat-down-1..4` (ink text).
 
 ## Numbers and dates
@@ -210,9 +212,14 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 - Segmented controls are radio groups: the selected option is a raised `surface` chip with `primary` text, and arrow keys move the selection.
 - Every chart has a "Show as table" toggle and a footnote with its source and date. Its legend sits top left under the title; each swatch draws its mark (a band is a filled rectangle, bars a square, a dashed line dashed).
 - Axes (`frontend/src/lib/chartAxis.ts`): 4–6 round value ticks (1, 2, 2.5, 5 × 10ⁿ), date ticks on the first week of a month ("Mar", "Jan 2026"), gridlines in `border`, 12 px `muted` labels, no rotated axis titles (the unit goes in the chart title, e.g. "Weekly average (Rs/kg)"). Zero lines are solid; a dashed line is always a forecast.
-- Series: observed solid 2 px; forecast dashed (6 4) 2 px without point markers; at most four coloured series (`series-1..4`), so Compare takes up to four. Lines that are compared are named at their right end on wide screens.
+- Series: observed solid 2 px; forecast dashed (6 4) 2 px without point markers; at most four coloured series (`series-1..4`) per chart, except Compare, which takes up to six (`series-5` sky `#2f7fb3`, `series-6` olive `#5f7323`; owner decision 2026-12-13). Lines that are compared are named at their right end on wide screens.
 - The forecast chart opens on the last 12 weeks plus the forecast on phones, with a button for the whole history, and labels the "Last observed week" rule.
 - Tables: sticky header, numbers right aligned and tabular. Long tables show their first rows and "Show all" instead of a fixed-height box. Below 640 px, Movers, the Forecasts series table and Data health tables become stacked rows (title, then label–value pairs). Heatmaps and matrices keep their grid, scroll sideways with a sticky first column, and fade at the right edge while there is more. Heat cells use `heat-up-1..5` / `heat-down-1..4` in steps.
+- Every heat grid has a `HeatLegend` above it: the grey and blue steps with each end named in words.
+- Scope controls (commodity, city, period) sit in a `ScopeBar` under the page title, not inside the header. Long pages (Analytics, Market report) add a sticky `SectionIndex` ("On this page") with one link per section; sections carry `sectionAnchor` so their heading is not hidden under it.
+- Lists split current from old: "Published recently" first, then "Not currently published" in `muted`, each old row with its date and age. Explorer's latest price is the `price-hero` without the forecast zone.
+- Footnotes and notes use plain words (`plainNote`): "weeks ending Wednesday", "empty periods stay empty"; no library names. Weather is two small charts on one week axis, never a dual-axis chart.
+- Assistant: the question sits on `sunken` in ink, left-aligned answers ≤ 48 rem; observed figures carry their provenance line; forecast facts use `ForecastCell`. On phones the composer is docked to the bottom above the safe area.
 - Nothing below 13 px on phones: the small text size grows to 13 px below 640 px.
 - Empty states say what is missing and give one next action. Errors say what failed, keep old numbers off screen and offer "Try again".
 - The assistant is named "Zariya Assistant" and forecasts are credited to the "Zariya forecast model" with its release date. Interface text never names the underlying AI models or providers; `frontend/src/lib/brand.ts` rewrites identifiers that arrive in server text.

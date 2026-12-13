@@ -51,6 +51,8 @@
   --color-series-2: #0b7a8f;
   --color-series-3: #3d4a5c;
   --color-series-4: #8794a5;
+  --color-series-5: #2f7fb3;   /* Compare only: up to six lines */
+  --color-series-6: #5f7323;
 
   /* heat scales (calendar, correlation): ink text on 1-4, white text on up-5 */
   --color-heat-up-1: #eef3fa;

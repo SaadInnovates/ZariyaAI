@@ -1,8 +1,8 @@
 // Series colours avoid amber (= forecast), green/red (= status) and purple: a line's colour never suggests a meaning
-// it lacks. Values mirror the tokens in index.css (Recharts needs literal colours). At most four coloured series.
+// it lacks. Values mirror the tokens in index.css (Recharts needs literal colours). At most six coloured series (Compare); other charts use up to four.
 export const C = {
   primary: '#1d5fae', primaryDeep: '#0f3a6b', forecast: '#b7791f', forecastText: '#8a5a12', grid: '#dde3ea', muted: '#536173', axisLine: '#c3ccd7', below: '#b9cde8',
-  series: ['#1d5fae', '#0b7a8f', '#3d4a5c', '#8794a5'],   // --color-series-1..4
+  series: ['#1d5fae', '#0b7a8f', '#3d4a5c', '#8794a5', '#2f7fb3', '#5f7323'],   // --color-series-1..6
 }
 /** 12 px muted tick labels, no tick marks; the unit goes in the chart title, never in a rotated axis title. */
 export const axis = { stroke: C.axisLine, tick: { fill: C.muted, fontSize: 12 }, tickLine: false }

@@ -14,6 +14,7 @@ export function DataHealth() {
   const health = useHealth()
   const data = useDataHealth()
   const runs = useIngestionRuns(15)
+  const anyNote = (runs.data?.runs ?? []).some((r) => r.error_summary.trim() !== '')
   const [city, setCity] = useState('lahore')
   const weather = useWeather(city)
   const [onlyScope, setOnlyScope] = useState(true)
@@ -88,9 +89,12 @@ export function DataHealth() {
         {runs.isError && <ErrorState error={runs.error} onRetry={() => runs.refetch()} />}
         {runs.data && (runs.data.runs.length === 0 ? <EmptyState title="No runs recorded yet" /> : (
           <div className="overflow-x-auto">
-            <Table stack limit={15} className="min-w-[680px]" caption="Ingestion runs" head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', 'Note']} align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
+            <Table stack limit={15} className="min-w-[680px]" caption="Ingestion runs"
+              // the Note column appears only when some run has a note
+              head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', ...(anyNote ? ['Note'] : [])]} align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
               rows={runs.data.runs.map((r) => [formatDateTime(r.started_at), r.job_name, <RunStatusPill status={r.status} />,
-                r.rows_inserted, r.rows_updated, r.rows_rejected, <span className="text-xs text-muted">{scrubModelNames(r.error_summary.split('\n')[0])}</span>])} />
+                r.rows_inserted, r.rows_updated, r.rows_rejected,
+                ...(anyNote ? [<span className="text-xs text-muted">{scrubModelNames(r.error_summary.split('\n')[0])}</span>] : [])])} />
           </div>
         ))}
       </Card>

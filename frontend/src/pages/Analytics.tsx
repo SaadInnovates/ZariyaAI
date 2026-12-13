@@ -5,7 +5,7 @@ import { MultiLineChart, SeasonalityChart } from '../components/charts'
 import { C } from '../lib/chartTheme'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, Table } from '../components/ui'
+import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, ScopeBar, SectionIndex, sectionAnchor, Segmented, Table } from '../components/ui'
 import { formatCount, formatDate, formatMonth, formatPrice, titleCase, weeksAgo } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
@@ -25,9 +25,13 @@ export function Analytics() {
   return (
     <div>
       <PageHeader title="Price analytics" intro="Today's price against its whole history, trends with a moving average, the typical pattern across the year, and how jumpy the price is." />
-      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
+      <ScopeBar><div className="w-full lg:max-w-[48rem]"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></div></ScopeBar>
+      <SectionIndex items={[
+        { id: 'context', label: 'In context' }, { id: 'trend', label: 'Trend' }, { id: 'season', label: 'Season' },
+        { id: 'years', label: 'Year on year' }, { id: 'swings', label: 'Swings' }, { id: 'months', label: 'Every month' }, { id: 'split', label: 'What moves it' },
+      ]} />
 
-      <section aria-labelledby="context-h" className="mb-5">
+      <section id="context" aria-labelledby="context-h" className={`mb-5 ${sectionAnchor}`}>
         <h2 id="context-h" className="section-title mb-3">Today's price in context</h2>
         {insights.isLoading && <Card><Loading lines={3} /></Card>}
         {insights.isError && <ErrorState error={insights.error} onRetry={() => insights.refetch()} />}
@@ -44,7 +48,7 @@ export function Analytics() {
         )}
       </section>
 
-      <Card className="mb-5">
+      <Card className={`mb-5 ${sectionAnchor}`} id="trend">
         <div className="mb-5"><Segmented size="sm" label="Trend frequency" value={freq} onChange={setFreq} options={[{ value: 'W', label: 'Weekly (2 years)' }, { value: 'M', label: 'Monthly (5 years)' }]} /></div>
         {trends.isLoading && <Loading lines={6} />}
         {trends.isError && <ErrorState error={trends.error} onRetry={() => trends.refetch()} />}
@@ -64,7 +68,21 @@ export function Analytics() {
         ))}
       </Card>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <Card className={`mb-5 ${sectionAnchor}`} id="season">
+        {season.isLoading && <Loading lines={6} />}
+        {season.isError && <ErrorState error={season.error} onRetry={() => season.refetch()} />}
+        {season.data && (season.data.months.length === 0 ? <EmptyState title="Not enough history for a seasonal pattern">{season.data.note}</EmptyState> : (
+          <ChartOrTable
+            title="Seasonal pattern (100 = yearly average)"
+            chart={<SeasonalityChart label="Seasonal index by month" months={season.data.months} />}
+            table={<Table caption="Seasonal index" head={['Month', 'Index', 'Lowest', 'Highest', 'Years']} align={['left', 'right', 'right', 'right', 'right']}
+              rows={season.data.months.map((m) => [MONTHS[m.month - 1], m.index_mean, m.index_min, m.index_max, m.n_years])} />}
+            footnote={`Blue: that month is usually dearer than the year's average; grey: cheaper. Whiskers show the range over ${Math.max(...season.data.months.map((m) => m.n_years))} full years of AMIS prices. A pattern, not a promise.`}
+          />
+        ))}
+      </Card>
+
+      <div id="years" className={`grid items-start gap-5 lg:grid-cols-2 ${sectionAnchor}`}>
         <Card aria-labelledby="yoy-h">
           <h2 id="yoy-h" className="section-title mb-3">Year-on-year change</h2>
           {monthly.isLoading && <Loading lines={6} />}
@@ -72,38 +90,25 @@ export function Analytics() {
           {monthly.data && <YoyList points={monthly.data.points} />}
         </Card>
 
-        <Card>
-          {season.isLoading && <Loading lines={6} />}
-          {season.isError && <ErrorState error={season.error} onRetry={() => season.refetch()} />}
-          {season.data && (season.data.months.length === 0 ? <EmptyState title="Not enough history for a seasonal pattern">{season.data.note}</EmptyState> : (
-            <ChartOrTable
-              title="Seasonal pattern (100 = yearly average)"
-              chart={<SeasonalityChart label="Seasonal index by month" months={season.data.months} />}
-              table={<Table caption="Seasonal index" head={['Month', 'Index', 'Lowest', 'Highest', 'Years']} align={['left', 'right', 'right', 'right', 'right']}
-                rows={season.data.months.map((m) => [MONTHS[m.month - 1], m.index_mean, m.index_min, m.index_max, m.n_years])} />}
-              footnote={`Blue: that month is usually dearer than the year's average; grey: cheaper. Whiskers show the range over ${Math.max(...season.data.months.map((m) => m.n_years))} full years of AMIS prices. A pattern, not a promise.`}
-            />
-          ))}
-        </Card>
+        {insights.data && (
+          <Card aria-labelledby="same-month-h">
+            <h2 id="same-month-h" className="section-title mb-3">
+              {insights.data.same_month.month ? `${MONTHS[insights.data.same_month.month - 1]} in every year` : 'This month in every year'}
+            </h2>
+            <SameMonthYears data={insights.data} />
+            <p className="mt-3 border-t border-border pt-3 text-xs text-muted">Average of observed days in that month; the dark bar is this year, month to date.</p>
+          </Card>
+        )}
       </div>
 
       {insights.data && (
         <>
-          <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <Card aria-labelledby="same-month-h">
-              <h2 id="same-month-h" className="section-title mb-3">
-                {insights.data.same_month.month ? `${MONTHS[insights.data.same_month.month - 1]} in every year` : 'This month in every year'}
-              </h2>
-              <SameMonthYears data={insights.data} />
-              <p className="mt-3 border-t border-border pt-3 text-xs text-muted">Average of observed days in that month; the dark bar is this year, month to date.</p>
-            </Card>
-            <Card><VolatilityPanel data={insights.data} /></Card>
-          </div>
-          <Card className="mt-5"><YearMonthHeatmap data={insights.data} /></Card>
+          <Card className={`mt-5 ${sectionAnchor}`} id="swings"><VolatilityPanel data={insights.data} /></Card>
+          <Card className={`mt-5 ${sectionAnchor}`} id="months"><YearMonthHeatmap data={insights.data} /></Card>
         </>
       )}
 
-      <Card className="mt-5" aria-labelledby="stl-h">
+      <Card className={`mt-5 ${sectionAnchor}`} id="split" aria-labelledby="stl-h">
         <h2 id="stl-h" className="section-title mb-1">What moves the price: trend, season and the rest</h2>
         <p className="mb-4 text-sm text-muted">The last five years of weekly prices split into three parts that add up to the price.</p>
         {decomp.isLoading && <Loading lines={6} />}

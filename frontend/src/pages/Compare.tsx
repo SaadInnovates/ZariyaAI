@@ -3,6 +3,7 @@ import { useCities, useCommodities, useCompare } from '../api/hooks'
 import { MultiLineChart } from '../components/charts'
 import { Card, ChartOrTable, CheckboxChip, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table, UrduName } from '../components/ui'
 import { formatDate, formatPrice, weeksAgo } from '../lib/format'
+import { C } from '../lib/chartTheme'
 import { byFeatured, marketOf, SCOPE_CITIES } from '../lib/scope'
 
 type Mode = 'cities' | 'commodities'
@@ -31,7 +32,7 @@ export function Compare() {
     return mode === 'cities' ? cityName(m.replace(/_amis$/, '')) : cName(c)
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
-    set(list.includes(v) ? list.filter((x) => x !== v) : list.length < 4 ? [...list, v] : list)
+    set(list.includes(v) ? list.filter((x) => x !== v) : list.length < 6 ? [...list, v] : list)
   const scopeC = (commodities.data ?? []).filter((c) => c.forecast_enabled).sort(byFeatured)   // AMIS city-market commodities
 
   return (
@@ -59,7 +60,7 @@ export function Compare() {
             <div className="text-sm font-medium">City
               <div className="mt-1.5"><Segmented full label="City" value={city} onChange={setCity} options={SCOPE_CITIES.map((c) => ({ value: c, label: cityName(c) }))} /></div>
             </div>
-            <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 4)</legend>
+            <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 6)</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {scopeC.map((c) => (
                   <CheckboxChip key={c.code} checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)}>{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></CheckboxChip>
@@ -87,15 +88,15 @@ export function Compare() {
           </Card>
           <Card>
             <h2 className="section-title mb-3">Latest price of each</h2>
-            {/* four columns are wider than a 390 px phone: the table scrolls, the page does not */}
-            <div className="overflow-x-auto">
-            <Table caption="Latest prices" head={['Series', 'Latest price', 'Observed', 'Freshness']} align={['left', 'right', 'right', 'right']}
-              rows={q.data.series.map((s) => {
+            {/* evenly spaced columns; on phones each series becomes a stacked block */}
+            <Table stack className="table-fixed" caption="Latest prices" head={['Series', 'Latest price', 'Observed', 'Freshness']} align={['left', 'right', 'right', 'right']}
+              rows={q.data.series.map((s, i) => {
                 const c = commodities.data?.find((x) => x.code === s.commodity)
-                return [<span>{label(s.id)} {mode === 'commodities' && <UrduName text={c?.name_ur} className="ml-1 text-sm text-muted" />}</span>,
+                return [<span className="inline-flex flex-wrap items-center gap-x-2">
+                  <span aria-hidden className="h-0.5 w-4 shrink-0 rounded-full" style={{ background: C.series[Math.min(i, C.series.length - 1)] }} />
+                  {label(s.id)} {mode === 'commodities' && <UrduName text={c?.name_ur} className="text-sm text-muted" />}</span>,
                   <span className="font-semibold">{formatPrice(s.latest.price)}</span>, formatDate(s.latest.date), <FreshnessPill status={s.freshness.status} ageDays={s.freshness.age_days} />]
               })} />
-            </div>
           </Card>
         </div>
       )}

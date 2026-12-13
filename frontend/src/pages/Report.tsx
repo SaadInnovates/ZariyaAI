@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import { useMarketReport, useSeriesReport } from '../api/hooks'
 import type { MarketReport, ReportCommodity, SeriesReport } from '../api/types'
 import { MultiLineChart } from '../components/charts'
-import { DrawdownChart, GrowthRiskChart, HeatGrid, MovesHistogram, PctLineChart, RankedBars, YearlyRangeChart } from '../components/reportCharts'
+import { DrawdownChart, GrowthRiskChart, HeatGrid, HeatLegend, MovesHistogram, PctLineChart, RankedBars, YearlyRangeChart } from '../components/reportCharts'
 import { pct } from '../lib/reportFormat'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, Stat, StatGrid, Table } from '../components/ui'
+import { Card, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, ScopeBar, SectionIndex, sectionAnchor, Segmented, Stat, StatGrid, Table } from '../components/ui'
 import { formatCount, formatDate, formatDecimal, formatPercent, formatPrice, MINUS, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
@@ -26,14 +26,18 @@ export function Report() {
     <div>
       <PageHeader title="Market report"
         intro="Eighteen years of AMIS mandi prices turned into planning charts: when each crop is usually dear or cheap, whether storing it has paid, which city pays more, and how much each price grows and swings." />
-      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></Card>
+      <ScopeBar><div className="w-full lg:max-w-[48rem]"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} /></div></ScopeBar>
+      <SectionIndex items={[
+        { id: 'calendar', label: 'Crop calendar' }, { id: 'risk', label: 'Growth and risk' }, { id: 'growth', label: 'Growth' },
+        { id: 'together', label: 'Move together' }, { id: 'detail', label: 'One commodity' }, { id: 'storage', label: 'Storage' }, { id: 'cities', label: 'Cities' },
+      ]} />
 
       <h2 className="mb-3 display text-xl">The whole {city} mandi</h2>
       {market.isLoading && <Card className="mb-5"><Loading label="Building the report" lines={8} /><p className="mt-3 text-sm text-muted">Reading every price since 2008 for every commodity. The first load can take about half a minute; after that it is quick.</p></Card>}
       {market.isError && <ErrorState error={market.error} onRetry={() => market.refetch()} />}
       {market.data && <MarketSection data={market.data} onPick={(c) => sel.set({ commodity: c })} />}
 
-      <h2 className="mb-3 mt-8 display text-xl">One commodity in detail</h2>
+      <h2 id="detail" className={`mb-3 mt-8 display text-xl ${sectionAnchor}`}>One commodity in detail</h2>
       {series.isLoading && <Card><Loading lines={8} /></Card>}
       {series.isError && <ErrorState error={series.error} onRetry={() => series.refetch()} />}
       {series.data && <SeriesSection data={series.data} name={market.data?.commodities.find((c) => c.commodity === sel.commodity)?.name_en ?? titleCase(sel.commodity)} />}
@@ -70,10 +74,11 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
         </div>
       )}
 
-      <Card className="mb-5">
+      <Card className={`mb-5 ${sectionAnchor}`} id="calendar">
         <ChartOrTable
           title="Crop calendar: when each price is usually high or low"
-          chart={seasonal.length === 0 ? <EmptyState title="No commodity here has 3 full years of prices" /> : (
+          chart={seasonal.length === 0 ? <EmptyState title="No commodity here has 3 full years of prices" /> : (<>
+            <HeatLegend below="Cheaper than its yearly average" above="Dearer" />
             <HeatGrid label="Seasonal index by commodity and month" cols={[...MONTHS, 'Swing']} rowHead="Commodity (biggest swing first)" scale={35} minWidth="44rem"
               format={(v) => `${Math.round(v + 100)}`}
               rows={seasonal.map((c) => ({
@@ -84,7 +89,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
                   { v: null, text: `${Math.round(c.seasonal.swing_pct ?? 0)} pts`, title: 'Dearest month minus cheapest month, in index points' },
                 ],
               }))} />
-          )}
+          </>)}
           table={<Table caption="Crop calendar" head={['Commodity', 'Usually dearest', 'Usually cheapest', 'Swing', 'Years']} align={['left', 'left', 'left', 'right', 'right']}
             rows={seasonal.map((c) => [c.name_en, MONTHS[(c.seasonal.dearest_month ?? 1) - 1], MONTHS[(c.seasonal.cheapest_month ?? 1) - 1], `${c.seasonal.swing_pct} pts`, c.seasonal.n_years])} />}
           footnote="100 = that year's average price. Blue: usually dearer than average that month (a better time to sell); grey: usually cheaper (a better time to buy). Averaged over every full year of prices. Seasonal crops without 12 months of prices a year are not shown. Click a name to see it in detail below."
@@ -92,7 +97,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
       </Card>
 
       <div className="mb-5 grid items-start gap-5">
-        <Card>
+        <Card className={sectionAnchor} id="risk">
           <ChartOrTable
             title="Growth against risk"
             chart={scatter.length === 0 ? <EmptyState title="Not enough history" /> : <GrowthRiskChart label="Growth per year against weekly price swings, by commodity" points={scatter} />}
@@ -101,7 +106,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
             footnote={`Up = prices grew faster over the last 5 years; right = bigger week-to-week swings. ${steady.length ? `Best growth for the risk taken: ${steady.map((s) => s.name).join(', ')}.` : ''} Commodities without a recent price are left out. Growth is in rupees, before inflation.`}
           />
         </Card>
-        <Card>
+        <Card className={sectionAnchor} id="growth">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h3 className="section-title">Long-run price growth</h3>
             <Segmented size="sm" label="Period" value={growthSpan} onChange={setGrowthSpan} options={[{ value: '5', label: '5 years' }, { value: '10', label: '10 years' }]} />
@@ -111,17 +116,18 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
         </Card>
       </div>
 
-      <Card className="mb-5">
+      <Card className={`mb-5 ${sectionAnchor}`} id="together">
         <ChartOrTable
           title="Which prices move together"
           chart={data.correlation.commodities.length < 2 ? <EmptyState title="Too few commodities with recent weekly prices" /> : (
+            <><HeatLegend below="Move in opposite directions" above="Move together" />
             <HeatGrid label="Correlation of weekly price moves" cols={data.correlation.commodities.map((c) => short(byName[c]))} scale={1} minWidth="52rem"
               format={(v) => formatDecimal(v, 2).replace(/^(-?)0\./, '$1.').replace('-', MINUS)}
               rows={data.correlation.commodities.map((a, i) => ({
                 key: a, head: byName[a]?.name_en ?? a,
                 cells: data.correlation.matrix[i].map((v, j) => ({ v: i === j ? null : v, text: i === j ? '—' : undefined,
                   title: `${byName[a]?.name_en} and ${byName[data.correlation.commodities[j]]?.name_en}: ${v ?? 'too few common weeks'}` })),
-              }))} />
+              }))} /></>
           )}
           table={<Table caption="Correlations" head={['Pair', 'Correlation']} align={['left', 'right']}
             rows={pairs(data).slice(0, 30).map((p) => [`${p.a} and ${p.b}`, formatDecimal(p.v).replace('-', MINUS)])} />}
@@ -159,8 +165,8 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
     <>
       <div className="mb-5">
         <StatGrid cols={4}>
-          <Stat label={`Best month to store (${hold} months)`} value={best ? `Buy in ${MONTHS[best.month - 1]}` : '—'}
-            sub={best ? `median ${pct(best.median_pct)}, rose in ${best.share_up} % of ${best.n_years} years` : 'not enough years'} />
+          <Stat label={`Best month to buy for ${hold} months of storage`} value={best ? `${MONTHS[best.month - 1]} (historically)` : '—'}
+            sub={best ? `median ${pct(best.median_pct)}; the price rose in ${best.share_up} % of ${best.n_years} years` : 'not enough years'} />
           <Stat label="Normal week (9 in 10 weeks)" value={p.p5 != null ? `${pct(p.p5, 0)} to ${pct(p.p95, 0)}` : '—'}
             sub={`${formatCount(data.moves.n)} weekly moves`} />
           <Stat label="Below its all-time high" value={data.drawdown.current_pct != null ? pct(data.drawdown.current_pct) : '—'}
@@ -170,11 +176,12 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
         </StatGrid>
       </div>
 
-      <Card className="mb-5">
+      <Card className={`mb-5 ${sectionAnchor}`} id="storage">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="section-title">Does storing {name} pay? Buy in a month, sell later</h3>
+          <h3 className="section-title">Has storing {name} paid? Bought in one month, sold later</h3>
           <Segmented size="sm" label="Hold for" value={hold} onChange={setHold} options={HOLDS.map((h) => ({ value: String(h), label: `${h} month${h > 1 ? 's' : ''}` }))} />
         </div>
+        <HeatLegend below="Price fell" above="Price rose" />
         <HeatGrid label={`Price change after storing for ${hold} months, by buying month`} cols={MONTHS} rowHead="" scale={40} minWidth="40rem"
           format={(v) => pct(v, 0)}
           rows={[
@@ -222,7 +229,7 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
       </div>
 
       {markets.length > 1 && (
-        <Card className="mb-5">
+        <Card className={`mb-5 ${sectionAnchor}`} id="cities">
           <ChartOrTable title={`${name} in each city (Rs/kg)`}
             chart={<MultiLineChart label="Weekly average price in each city, last 3 years"
               data={data.cities.points.map((pt) => ({ x: pt.week_end, ...Object.fromEntries(markets.map((m) => [m, pt[m] as number | null])) }))}

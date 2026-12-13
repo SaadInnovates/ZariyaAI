@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { DashboardItem } from '../api/types'
 import { formatDate } from '../lib/format'
@@ -7,7 +8,7 @@ import { Change, PriceFigure, SourceLine, UrduName } from './ui'
 /** The dashboard price card (DESIGN-BRIEF, Google Weather): today's rate as one big figure, its source, date and
  *  freshness right under it, the change since last week; then, in its own tinted zone with a dashed edge, the
  *  1/2/4-week forecast, so an estimate can never be read as an observed price. Also used on the Landing page. */
-export function PriceHero({ item, cityName }: { item: DashboardItem; cityName: string }) {
+export function PriceHero({ item, cityName, withForecast = true, children }: { item: DashboardItem; cityName: string; withForecast?: boolean; children?: ReactNode }) {
   const fc = item.forecast
   const old = item.freshness && item.freshness.status !== 'fresh'
   return (
@@ -46,7 +47,9 @@ export function PriceHero({ item, cityName }: { item: DashboardItem; cityName: s
         )}
       </div>
 
-      <div className="border-t border-dashed border-forecast/40 bg-forecast-soft/60 px-5 pt-4 pb-5 sm:px-7">
+      {children && <div className="border-t border-border px-5 pt-4 pb-5 sm:px-7">{children}</div>}
+
+      {withForecast && <div className="border-t border-dashed border-forecast/40 bg-forecast-soft/60 px-5 pt-4 pb-5 sm:px-7">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h3 className="text-sm font-semibold text-forecast-text">Next weeks (forecast)</h3>
           <Link to={`/forecasting?commodity=${item.commodity}&city=${item.market.replace(/_amis$/, '')}`} className="text-sm font-medium text-primary hover:text-primary-strong hover:underline">
@@ -54,7 +57,7 @@ export function PriceHero({ item, cityName }: { item: DashboardItem; cityName: s
           </Link>
         </div>
         <ForecastStrip tone="tinted" block={fc?.forecast ?? null} status={fc?.status ?? 'no_forecast'} reason={fc?.reason ?? ''} lastObs={item.latest?.date ?? null} />
-      </div>
+      </div>}
     </article>
   )
 }

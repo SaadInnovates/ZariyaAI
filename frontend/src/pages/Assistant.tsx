@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAskAssistant, useAssistantStatus } from '../api/hooks'
 import type { AssistantAnswer, AssistantFact } from '../api/types'
-import { IconSend } from '../components/icons'
-import { Disclosure, ErrorState, FreshnessPill, PageHeader, PriceFigure, Segmented } from '../components/ui'
+import { IconInfo, IconSend } from '../components/icons'
+import { ForecastCell } from '../components/forecast'
+import { Disclosure, ErrorState, PageHeader, PriceFigure, Segmented, SourceLine } from '../components/ui'
 import { ASSISTANT_NAME, scrubModelNames } from '../lib/brand'
-import { formatDate, titleCase } from '../lib/format'
+import { titleCase } from '../lib/format'
 
 type Lang = 'auto' | 'en' | 'ur'
 interface Turn { id: number; question: string; answer?: AssistantAnswer; error?: unknown }
@@ -51,7 +52,7 @@ export function Assistant() {
 
       {status.data && (
         <p className="-mt-3 mb-6 flex items-start gap-2 text-sm text-muted sm:-mt-5" data-testid="assistant-mode">
-          <span aria-hidden className={`mt-1.5 size-1.5 shrink-0 rounded-full ${status.data.llm_configured ? 'bg-fresh' : 'bg-faint'}`} />
+          <IconInfo aria-hidden size={16} className="mt-0.5 shrink-0 text-faint" />
           <span>
             {status.data.llm_configured
               ? <>Answers are written by the {ASSISTANT_NAME}; every number in them is checked against Zariya’s data before it is shown.</>
@@ -80,14 +81,15 @@ export function Assistant() {
         <div ref={bottom} />
       </div>
 
-      <form onSubmit={onSubmit} className="sticky bottom-0 z-10 -mx-4 mt-8 bg-gradient-to-t from-bg via-bg to-bg/0 px-4 pt-6 pb-4 sm:mx-0 sm:px-0">
+      {/* docked to the bottom on phones, above the home indicator (safe area) */}
+      <form onSubmit={onSubmit} className="sticky bottom-0 z-[var(--z-sticky)] -mx-4 mt-8 border-t border-border bg-bg/95 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:mx-0 sm:border-0 sm:bg-bg sm:px-0 sm:pt-4">
         <div className="rounded-card border border-border-strong bg-surface p-2 shadow-[var(--shadow-float)] focus-within:border-primary">
           <label htmlFor="assistant-q" className="sr-only">Your question</label>
           <div className="flex items-center gap-2">
             <input id="assistant-q" type="text" dir="auto" value={query} maxLength={500} autoComplete="off"
               onChange={(e) => setQuery(e.target.value)} placeholder="Ask, for example: tomato price in Lahore"
               className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-faint" />
-            <button type="submit" disabled={ask.isPending || query.trim().length < 2} className="btn btn-primary btn-sm h-9">
+            <button type="submit" disabled={ask.isPending || query.trim().length < 2} className="btn btn-primary btn-sm min-h-11 sm:min-h-9">
               <IconSend size={15} />{ask.isPending ? 'Answering…' : 'Ask'}
             </button>
           </div>
@@ -105,8 +107,8 @@ export function Assistant() {
 function TurnView({ turn, onRetry }: { turn: Turn; onRetry: () => void }) {
   const a = turn.answer
   return (
-    <article className="space-y-3" aria-label={`Question: ${turn.question}`}>
-      <p dir="auto" className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-primary px-4 py-2.5 text-white">{turn.question}</p>
+    <article className="scroll-mt-16 space-y-3 lg:scroll-mt-4" aria-label={`Question: ${turn.question}`}>
+      <p dir="auto" className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-sunken px-4 py-2.5 text-text">{turn.question}</p>
       {!a && !turn.error && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted">
           <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-primary" />Looking this up in Zariya’s data…
@@ -158,12 +160,12 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
             {observed.map((f, i) => (
               <li key={i} className="rounded-md border border-border bg-bg/60 p-3">
                 <p className="text-sm text-muted">{f.label}{f.kind === 'statistic' ? '' : f.note ? `, ${scrubModelNames(f.note)}` : ''}</p>
-                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg</span></p>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span className="font-medium text-text">{f.source}</span>
-                  <span>{f.kind === 'statistic' ? scrubModelNames(f.note) : `Observed ${formatDate(f.date)}`}</span>
-                  {f.freshness && <FreshnessPill status={f.freshness} ageDays={f.age_days} />}
-                </p>
+                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} old={!!f.freshness && f.freshness !== 'fresh'} /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg</span></p>
+                <div className="mt-1.5">
+                  {f.kind !== 'statistic' && f.source && f.date
+                    ? <SourceLine source={f.source} date={f.date} status={f.freshness ?? undefined} ageDays={f.age_days} />
+                    : <p className="text-xs text-muted"><span className="font-medium text-text">{f.source}</span> {scrubModelNames(f.note)}</p>}
+                </div>
               </li>
             ))}
           </ul>
@@ -172,15 +174,12 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
       {forecast.length > 0 && (
         <section aria-label="Forecasts">
           <h3 className="text-sm font-semibold text-forecast-text">Forecast — an estimate, not an observed price</h3>
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-2 grid grid-cols-2 divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-forecast-soft/60" aria-label="Forecast figures">
             {forecast.map((f, i) => (
-              <li key={i} className="rounded-md border border-dashed border-forecast bg-forecast-soft p-3">
-                <p className="text-sm text-forecast-text">{f.label}, week to {formatDate(f.date)}</p>
-                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} kind="forecast" /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg (weekly average)</span></p>
-                {f.note && <p className="mt-1 text-xs text-muted">{scrubModelNames(f.note)}</p>}
-              </li>
+              <ForecastCell key={i} horizon={0} title={f.label} point={{ yhat: f.value ?? NaN, lower: null, upper: null, target_week: f.date ?? '' }} />
             ))}
           </ul>
+          {forecast.some((f) => f.note) && <p className="mt-1.5 text-xs text-muted">{forecast.map((f) => f.note && scrubModelNames(f.note)).filter(Boolean).join(' ')}</p>}
         </section>
       )}
     </div>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Decomposition, Insights } from '../api/types'
 import { MultiLineChart, VolatilityChart } from './charts'
 import { C } from '../lib/chartTheme'
-import { SignedLineChart } from './reportCharts'
+import { HeatLegend, SignedLineChart } from './reportCharts'
 import { Change, ChartOrTable, EmptyState, ScrollX, Stat, StatGrid, stickyCol, Table } from './ui'
 import { darkText, heat } from '../lib/reportFormat'
 import { formatCount, formatDate, formatPercent, formatPrice } from '../lib/format'
@@ -70,7 +70,8 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
       title="Every month since the data begins"
       chart={
         <div>
-          <div className="mb-3 flex justify-end">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <HeatLegend below="Cheaper than that year's average" above="Dearer" />
             <button type="button" onClick={() => setShow((s) => (s === 'price' ? 'index' : 'price'))} aria-pressed={show === 'index'}
               className="rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary-soft">
               {show === 'price' ? 'Show index (100 = year average)' : 'Show prices'}
@@ -155,7 +156,7 @@ export function DecompositionPanel({ data }: { data: Decomposition }) {
         </figure>
       </div>
       <p className="mt-3 border-t border-border pt-3 text-xs text-muted">
-        STL decomposition (statsmodels) of the weekly average, {formatDate(data.from)} – {formatDate(data.to)} ({data.weeks} weeks): price = trend + yearly pattern + rest.
+        Seasonal-trend split (STL) of the weekly average, {formatDate(data.from)} – {formatDate(data.to)} ({data.weeks} weeks): price = trend + yearly pattern + rest.
         {data.bridged_weeks > 0 && ` ${data.bridged_weeks} week${data.bridged_weeks > 1 ? 's' : ''} without a price ${data.bridged_weeks > 1 ? 'were' : 'was'} bridged with a straight line for the calculation only (not shown as prices).`}
         {' '}Big spikes in panel 3 are unusual weeks (floods, strikes, imports); the split describes the past and does not explain causes.
       </p>

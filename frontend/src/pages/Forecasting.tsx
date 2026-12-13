@@ -7,8 +7,8 @@ import { ForecastStrip } from '../components/forecast'
 import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, ChartOrTable, Disclosure, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Segmented, Table } from '../components/ui'
-import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, titleCase } from '../lib/format'
+import { Card, ChartOrTable, Disclosure, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, ScopeBar, Segmented, Table } from '../components/ui'
+import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, plainNote, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
 
@@ -22,7 +22,7 @@ export function Forecasting() {
   return (
     <div>
       <PageHeader title="Forecasts" intro={`Expected weekly average wholesale price 1 to 12 weeks ahead at the Lahore, Faisalabad and Multan mandis${overview.data ? ` — ${overview.data.series.filter((s) => s.status === 'served').length} of ${overview.data.series.length} series forecast now` : ''}. A series is forecast only where recent AMIS prices exist and the model beat last week's price on it. Forecasts are estimates, always shown apart from observed prices.`} />
-      <Card className="mb-5"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></Card>
+      <ScopeBar><div className="w-full lg:max-w-[48rem]"><SeriesPicker commodity={sel.commodity} city={sel.city} onChange={sel.set} scopeOnly /></div></ScopeBar>
 
       {q.isLoading && <Card><Loading lines={6} /></Card>}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -43,7 +43,7 @@ export function Forecasting() {
                     ...(q.data.forecast?.points ?? []).slice().reverse().map((p) => [formatDate(p.target_week), '—', <span className="text-forecast-text">{formatForecast(p.yhat)}</span>]),
                     ...q.data.actual.slice().reverse().map((a) => [formatDate(a.week_end), formatPrice(a.price), '']),
                   ]} />}
-                footnote={`Actuals: AMIS Punjab, ${q.data.actual_note}. Solid blue line = observed; dashed amber = forecast.`}
+                footnote={`Observed: AMIS Punjab, ${plainNote(q.data.actual_note)}. Forecast: ${q.data.forecast ? `made ${formatDateTime(q.data.forecast.generated_at)} from prices up to ${formatDate(q.data.forecast.based_on_last_observation_date)}` : 'none for this series'}.`}
               />
             </div>
           </Card>
@@ -201,7 +201,7 @@ function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
           )
         })}
       </ul>
-      <p className="mt-3 text-xs text-muted">Bar: the model's average error, where the grey line is "same as last week" (100). Shorter is better; only horizons left of the line are shown.</p>
+      <p className="mt-3 text-xs text-muted">Bar: the model's average error; the grey tick is "same as last week". Shorter is better; a horizon is shown only when its bar ends left of the tick.</p>
       <Disclosure summary="Exact figures" className="mt-4 text-sm">
         <Table caption="Accuracy of this series and of all series" head={['Weeks', 'MASE here', 'Checks', 'All series']} align={['left', 'right', 'right', 'right']}
           rows={hs.map((h) => [h, formatDecimal(sm[h]?.mase), sm[h]?.n ?? '—', formatDecimal(pooled[h]?.mase)])} />
@@ -218,8 +218,9 @@ function ErrorMeter({ mase }: { mase: number }) {
   const line = (1 / scale) * 100
   return (
     <div className="relative mt-1.5 h-2 rounded-full bg-sunken" aria-hidden>
-      <div className={`h-2 rounded-full ${mase < 1 ? 'bg-primary' : 'bg-primary-line'}`} style={{ width: `${w}%` }} />
-      <div className="absolute -top-1 h-4 w-px bg-muted" style={{ left: `${line}%` }} />
+      <div className={`h-2 rounded-full ${mase < 1 ? 'bg-series-3' : 'bg-heat-down-4'}`} style={{ width: `${w}%` }} />
+      {/* the benchmark: "same as last week" */}
+      <div className="absolute -top-1 h-4 w-0.5 rounded-full bg-faint" style={{ left: `${line}%` }} />
     </div>
   )
 }

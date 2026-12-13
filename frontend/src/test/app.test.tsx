@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
 import { CheckboxChip, PriceFigure, Table, Tooltip } from '../components/ui'
 import { monthTickLabel, monthTicks, niceAxis } from '../lib/chartAxis'
-import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct } from '../lib/format'
+import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct, plainNote } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
@@ -71,7 +71,8 @@ describe('Dashboard (defining screen)', () => {
     const list = await screen.findByRole('region', { name: /All commodities in/ })
     const onion = within(list).getByRole('button', { name: /Onion/ })
     expect(within(onion).getByText('from 20 Nov 2026')).toBeInTheDocument()
-    expect(within(onion).getByText('Stale')).toBeInTheDocument()
+    expect(within(onion).getByText(/Stale · 13 days old/)).toBeInTheDocument()
+    expect(within(list).getByRole('region', { name: 'Not currently published' })).toContainElement(onion)
   })
 
   it('shows a served forecast as a forecast, with the date of the prices it used', async () => {
@@ -348,7 +349,7 @@ describe('Market report (2026-12-12)', () => {
     renderApp('/report?commodity=tomato&city=lahore')
     expect(await screen.findByRole('table', { name: 'Seasonal index by commodity and month' })).toBeInTheDocument()
     expect(screen.getByText('104 pts')).toBeInTheDocument()                    // tomato swing
-    expect(await screen.findByText('Buy in Apr')).toBeInTheDocument()          // best 3-month storage month
+    expect(await screen.findByText('Apr (historically)')).toBeInTheDocument()  // best month to buy for 3 months of storage
     expect(screen.getByText('−19 % to +21 %')).toBeInTheDocument()             // 9 in 10 weeks
     expect(screen.getAllByText('Multan').length).toBeGreaterThan(0)          // the city line and its legend
     expect(screen.getAllByText(/Lahore/).length).toBeGreaterThan(0)
@@ -382,7 +383,7 @@ describe('80 % range (2026-12-12)', () => {
     }
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...fc, forecast })))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('likely Rs 106–118')).toBeInTheDocument()       // 111.1 - 5.4 .. 111.1 + 7.2
+    expect(await screen.findByText(fullText('likely Rs 106–118'))).toBeInTheDocument()       // 111.1 - 5.4 .. 111.1 + 7.2
     expect(screen.getByText(/in past tests it did 81–82 % of the time/)).toBeInTheDocument()
   })
 
@@ -468,5 +469,13 @@ describe('Tables and charts (redesign phase 4)', () => {
     expect(screen.queryByText('c')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show all 3' }))
     expect(screen.getByText('c')).toBeInTheDocument()
+  })
+})
+
+describe('Plain notes (redesign phase 5)', () => {
+  it('turns server shorthand into words', () => {
+    expect(plainNote('weekly mean (W-WED) of observed days')).toBe('weekly mean (weeks ending Wednesday) of observed days')
+    expect(plainNote('isolated spikes excluded; empty periods have price null')).toBe('isolated spikes excluded; empty periods stay empty')
+    expect(plainNote('STL (statsmodels, robust, period 52 weeks)')).toBe('STL (robust, period 52 weeks)')
   })
 })

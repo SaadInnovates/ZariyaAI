@@ -12,6 +12,21 @@ import { ScrollX, stickyCol } from './ui'
 // Report charts (farmers / investors). Same palette rules as charts.tsx: no amber (= forecast), no green/red
 // (= status); blue = above / gain, slate = below / loss, so no chart hints at a meaning it does not carry.
 
+/** The key to a heat grid: the grey steps (below) and the blue steps (above), each end named in words. */
+export function HeatLegend({ below, above }: { below: string; above: string }) {
+  const down = [4, 3, 2, 1].map((n) => `var(--color-heat-down-${n})`)
+  const up = [1, 2, 3, 4, 5].map((n) => `var(--color-heat-up-${n})`)
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted lg:text-label-lg">
+      <span>{below}</span>
+      <span aria-hidden className="flex overflow-hidden rounded-[3px] border border-border">
+        {[...down, ...up].map((c, i) => <span key={i} className="h-3 w-4" style={{ background: c }} />)}
+      </span>
+      <span>{above}</span>
+    </div>
+  )
+}
+
 /** A labelled grid of coloured cells (rows x columns), with a value written in every cell. Scrolls sideways on phones. */
 export function HeatGrid({ label, cols, rows, scale, format, minWidth = '36rem', rowHead }: {
   label: string; cols: string[]; rows: Array<{ key: string; head: ReactNode; cells: Array<{ v: number | null; title: string; text?: string }> }>
@@ -49,9 +64,8 @@ const SHAPES = ['circle', 'square', 'diamond', 'triangle'] as const
 
 /** Growth (y) against weekly price swings (x): one dot per commodity, labelled. Top-left = grew steadily. */
 export function GrowthRiskChart({ points, label }: { points: Array<{ name: string; x: number; y: number; group: string }>; label: string }) {
-  // Label only the points that stand out (highest / lowest growth, biggest swings); the rest are in the tooltip and table.
-  const byY = [...points].sort((a, b) => b.y - a.y)
-  const named = new Set([...byY.slice(0, 4), ...byY.slice(-3), ...[...points].sort((a, b) => b.x - a.x).slice(0, 4)].map((p) => p.name))
+  // Label the 8 points farthest from the origin (the ones that stand out); the rest show their name on hover or tap.
+  const named = new Set([...points].sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y)).slice(0, 8).map((p) => p.name))
   const pts = points.map((p) => ({ ...p, label: named.has(p.name) ? p.name.replace(/\s*\(.*\)$/, '') : '' }))
   const groups = [...new Set(points.map((p) => p.group))]
   return (

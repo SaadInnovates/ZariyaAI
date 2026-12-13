@@ -63,8 +63,10 @@ function HorizonRow({ block, horizons, label, compact = false }: { block: Foreca
 
 /** One horizon: "In 2 weeks", the forecast in whole rupees, its likely range and the week it is for.
  *  A horizon that is not forecast shows an em dash with "not forecast" (the reason is in the warnings below). */
-export function ForecastCell({ horizon, point, compact = false }: { horizon: number; point?: ForecastPoint; compact?: boolean }) {
-  const when = `In ${horizon} week${horizon > 1 ? 's' : ''}`
+export function ForecastCell({ horizon, point, compact = false, title }: {
+  horizon: number; point?: Pick<ForecastPoint, 'yhat' | 'lower' | 'upper' | 'target_week'>; compact?: boolean; title?: string
+}) {
+  const when = title ?? `In ${horizon} week${horizon > 1 ? 's' : ''}`
   const size = compact ? 'text-lg' : 'text-figure-m lg:text-figure-m-lg'
   if (!point) {
     return (
@@ -80,7 +82,10 @@ export function ForecastCell({ horizon, point, compact = false }: { horizon: num
       <p className="text-label font-medium text-forecast-text lg:text-label-lg">{when}</p>
       <p className={`mt-1 font-semibold leading-tight ${size}`}><PriceFigure value={point.yhat} kind="forecast" /></p>
       {point.lower != null && point.upper != null && (
-        <p className="num mt-0.5 text-[0.8125rem] text-forecast-text">{formatForecastRange(point.lower, point.upper)}</p>
+        <p className="num mt-0.5 text-[0.8125rem] text-forecast-text">
+          {/* the line may break after "likely", never inside the range */}
+          likely <span className="whitespace-nowrap">{formatForecastRange(point.lower, point.upper).replace(/^likely /, '')}</span>
+        </p>
       )}
       <p className="mt-0.5 text-footnote text-muted lg:text-footnote-lg">week to {formatDate(point.target_week)}</p>
     </li>
