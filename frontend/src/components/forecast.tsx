@@ -1,8 +1,9 @@
+import { useForecast } from '../api/hooks'
 import type { ForecastBlock, ForecastPoint, ForecastStatus } from '../api/types'
 import { modelLabel } from '../lib/brand'
-import { formatDate, formatDateTime, formatForecastRange, MISSING } from '../lib/format'
+import { formatDate, formatDateTime, formatForecastRange, formatPercent, formatPrice, formatSignedPct, MISSING, unitWord } from '../lib/format'
 import { Disclosure, PriceFigure } from './ui'
-import { unavailableText, warningText } from '../lib/forecastText'
+import { isNaiveBetter, recentMoves, SMALL_SPREAD_PCT, unavailableText, warningText } from '../lib/forecastText'
 
 const HORIZONS = [1, 2, 4]
 /** Longer horizons (added 2026-12-13): shown apart, as a rough guide - their ranges are much wider. */
@@ -18,14 +19,19 @@ function rangeNote(block: ForecastBlock): string {
 
 /** The forecast zone: one column per horizon in the forecast colour, split by dashed rules (dashed = forecast everywhere
  *  in Zariya). Under it one visible provenance line; what "likely" means sits in a Disclosure. */
-export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface' }: {
+export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface', series, unit }: {
   block: ForecastBlock | null; status: ForecastStatus; reason: string; lastObs: string | null; tone?: 'surface' | 'tinted'
+  /** the series, so a refused forecast can say what the observed prices did instead */
+  series?: { commodity: string; market: string }; unit?: string
 }) {
   if (!block) {
+    const naive = status === 'unavailable' && isNaiveBetter(reason)
     return (
       <div className={`rounded-md border border-dashed border-border-strong p-3.5 text-sm text-muted ${tone === 'tinted' ? 'bg-surface/70' : 'bg-bg'}`}>
         <p className="font-medium text-text">Forecast not available</p>
-        <p className="mt-0.5">{unavailableText(status, reason, lastObs)}</p>
+        {naive && series
+          ? <NaiveBetterNote series={series} unit={unit} lastObs={lastObs} />
+          : <p className="mt-0.5">{unavailableText(status, reason, lastObs)}</p>}
       </div>
     )
   }
@@ -89,5 +95,40 @@ export function ForecastCell({ horizon, point, compact = false, title }: {
       )}
       <p className="mt-0.5 text-footnote text-muted lg:text-footnote-lg">week to {formatDate(point.target_week)}</p>
     </li>
+  )
+}
+
+/** A series whose forecasts were refused because the model did no better than last week's price (ADR-0015): say so,
+ *  then describe what the observed weekly prices did over the last 12 weeks. Every number is an observed weekly
+ *  average from the same series; nothing is forecast here. */
+function NaiveBetterNote({ series, unit, lastObs }: { series: { commodity: string; market: string }; unit?: string; lastObs: string | null }) {
+  const q = useForecast(series)            // the same request the Forecasting page makes (cached); 26 weeks of prices
+  const m = q.data ? recentMoves(q.data.actual) : null
+  const per = unitWord(unit ?? q.data?.unit ?? 'pkr_per_kg')
+  return (
+    <div className="mt-0.5 space-y-1.5">
+      <p>
+        In past weeks the model was not more accurate for this series than simply repeating last week&rsquo;s price,
+        so Zariya shows no forecast here: last week&rsquo;s price is the better guide.
+      </p>
+      {m && m.low === m.high ? (
+        <p>
+          This price did not change: the weekly average was <span className="num font-medium text-text">{formatPrice(m.last.price)}</span> per {per} in
+          each of the last {m.weeks} weeks with a price, up to the week to {formatDate(m.last.week_end)}.
+        </p>
+      ) : m ? (
+        <p>
+          {m.spreadPct <= SMALL_SPREAD_PCT ? 'This price moved little. ' : ''}
+          Over the last {m.weeks} weeks with a price, the weekly average stayed between <span className="num font-medium text-text">{formatPrice(m.low)}</span> and{' '}
+          <span className="num font-medium text-text">{formatPrice(m.high)}</span> per {per} ({formatPercent(m.spreadPct)} apart) and changed{' '}
+          <span className="num font-medium text-text">{formatSignedPct(m.changePct)}</span> overall. Latest weekly average:{' '}
+          <span className="num font-medium text-text">{formatPrice(m.last.price)}</span> per {per}, week to {formatDate(m.last.week_end)}.
+        </p>
+      ) : q.isLoading ? (
+        <p>Loading the recent weekly prices…</p>
+      ) : (
+        lastObs && <p>Last AMIS price {formatDate(lastObs)}.</p>
+      )}
+    </div>
   )
 }

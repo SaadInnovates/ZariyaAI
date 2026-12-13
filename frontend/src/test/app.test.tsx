@@ -6,6 +6,7 @@ import { CheckboxChip, PriceFigure, Table, Tooltip } from '../components/ui'
 import { monthTickLabel, monthTicks, niceAxis } from '../lib/chartAxis'
 import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct, plainNote, unitWord } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
+import { recentMoves } from '../lib/forecastText'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
 import { renderApp } from './render'
@@ -108,6 +109,45 @@ describe('Forecasting', () => {
     // first lazy page load in the run also compiles the chart library: allow more than the 1 s default
     expect((await screen.findAllByText(/No forecasting model has passed the evaluation gate yet/, {}, { timeout: 15000 })).length).toBeGreaterThan(0)
     expect(screen.getByText(/No model is in production yet/)).toBeInTheDocument()
+  })
+
+  it('explains a forecast refused by the per-series check with the recent observed prices (ADR-0015)', async () => {
+    const weeks = ['2026-09-16', '2026-09-23', '2026-09-30', '2026-10-07', '2026-10-14', '2026-10-21', '2026-10-28', '2026-11-04',
+      '2026-11-11', '2026-11-18', '2026-11-25', '2026-12-02']
+    const prices = [200, 200, 200, 204, 204, 204, null, 206, 206, 206, 210, 210]
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json({
+      ...F.seriesForecast(false), commodity: 'mash', status: 'unavailable', forecast: null,
+      reason: "the model was not better than last week's price for this series in past weeks",
+      actual: weeks.map((w, i) => ({ week_end: w, price: prices[i], n_obs: 5 })),
+    })))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    expect(await screen.findByText(/not more accurate for this series than simply repeating last week/, {}, { timeout: 15000 })).toBeInTheDocument()
+    const note = await screen.findByText((_, el) => el?.tagName === 'P' && /^This price moved little/.test(el.textContent ?? ''))
+    expect(note.textContent).toMatch(/last 11 weeks with a price/)   // the empty week is not filled in
+    expect(note.textContent).toMatch(/Rs\s200\.00.*Rs\s210\.00/)
+    expect(note.textContent).toMatch(/week to 2 Dec 2026/)
+  })
+
+  it('says plainly when a refused series did not change at all', async () => {
+    server.use(http.get(api('/forecasts/'), () => HttpResponse.json({
+      ...F.seriesForecast(false), status: 'unavailable', forecast: null,
+      reason: "the model was not better than last week's price for this series in past weeks",
+      actual: Array.from({ length: 8 }, (_, i) => ({ week_end: new Date(Date.UTC(2026, 9, 14 + 7 * i)).toISOString().slice(0, 10), price: 370, n_obs: 5 })),
+    })))
+    renderApp('/forecasting?commodity=tomato&city=lahore')
+    const note = await screen.findByText((_, el) => el?.tagName === 'P' && /^This price did not change/.test(el.textContent ?? ''), {}, { timeout: 15000 })
+    expect(note.textContent).toMatch(/Rs\s370\.00 per kg in each of the last 8 weeks/)
+  })
+
+  it('describes recent moves only from observed weeks, and not from too few', () => {
+    const pts = (ps: Array<number | null>) => ps.map((p, i) => ({ week_end: new Date(Date.UTC(2026, 0, 7 + 7 * i)).toISOString().slice(0, 10), price: p }))
+    const m = recentMoves(pts([100, 100, 110, 120, 120, 130, 130, 125]))!
+    expect([m.low, m.high, m.weeks]).toEqual([100, 130, 8])
+    expect(m.changePct).toBeCloseTo(25)
+    expect(m.spreadPct).toBeCloseTo(30)
+    // only the last 12 weeks count
+    expect(recentMoves(pts([50, ...Array(12).fill(100)]))!.low).toBe(100)
+    expect(recentMoves(pts([100, null, null, 100, 101]))).toBeNull()
   })
 
   it('shows forecast points and the model accuracy when served', async () => {

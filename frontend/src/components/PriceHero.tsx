@@ -56,7 +56,8 @@ export function PriceHero({ item, cityName, withForecast = true, children }: { i
             Forecast details
           </Link>
         </div>
-        <ForecastStrip tone="tinted" block={fc?.forecast ?? null} status={fc?.status ?? 'no_forecast'} reason={fc?.reason ?? ''} lastObs={item.latest?.date ?? null} />
+        <ForecastStrip tone="tinted" block={fc?.forecast ?? null} status={fc?.status ?? 'no_forecast'} reason={fc?.reason ?? ''} lastObs={item.latest?.date ?? null}
+          series={{ commodity: item.commodity, market: item.market }} unit={item.unit} />
       </div>}
     </article>
   )

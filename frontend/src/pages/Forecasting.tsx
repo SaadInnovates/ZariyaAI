@@ -35,7 +35,8 @@ export function Forecasting() {
               <h2 className="display text-[1.5rem] font-semibold">{cName(q.data.commodity)}, {titleCase(cityOf(q.data.market))}</h2>
               <ForecastStatusPill status={q.data.status} />
             </div>
-            <ForecastStrip block={q.data.forecast} status={q.data.status} reason={q.data.reason} lastObs={q.data.last_observation_date} />
+            <ForecastStrip block={q.data.forecast} status={q.data.status} reason={q.data.reason} lastObs={q.data.last_observation_date}
+              series={{ commodity: q.data.commodity, market: q.data.market }} unit={unit} />
             <div className="mt-7">
               <ChartOrTable
                 title={`Observed and forecast (weekly average, Rs/${unitWord(unit)})`}
