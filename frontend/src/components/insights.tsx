@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { Decomposition, Insights } from '../api/types'
 import { MultiLineChart, VolatilityChart } from './charts'
+import { C } from '../lib/chartTheme'
 import { SignedLineChart } from './reportCharts'
-import { Change, ChartOrTable, EmptyState, Stat, StatGrid, Table } from './ui'
+import { Change, ChartOrTable, EmptyState, ScrollX, Stat, StatGrid, stickyCol, Table } from './ui'
+import { darkText, heat } from '../lib/reportFormat'
 import { formatCount, formatDate, formatPercent, formatPrice } from '../lib/format'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -62,11 +64,7 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
   const [show, setShow] = useState<'price' | 'index'>('price')
   const cells = new Map(data.year_month.map((c) => [`${c.year}-${c.month}`, c]))
   const years = [...new Set(data.year_month.map((c) => c.year))].sort((a, b) => b - a)
-  const bg = (idx: number | null) => {
-    if (idx == null) return undefined
-    const d = Math.max(-1, Math.min(1, (idx - 100) / 35))
-    return d >= 0 ? `rgb(29 95 174 / ${0.08 + d * 0.8})` : `rgb(83 97 115 / ${0.06 + -d * 0.3})`
-  }
+  const bg = (idx: number | null) => (idx == null ? undefined : heat(idx - 100, 35))
   return (
     <ChartOrTable
       title="Every month since the data begins"
@@ -78,18 +76,18 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
               {show === 'price' ? 'Show index (100 = year average)' : 'Show prices'}
             </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] border-separate border-spacing-[2px] text-[0.72rem]" aria-label="Average price by year and month">
+          <ScrollX>
+            <table className="w-full min-w-[40rem] border-separate border-spacing-[2px] text-[0.8125rem] lg:text-[0.75rem]" aria-label="Average price by year and month">
               <thead>
-                <tr><th className="w-12" />{MONTHS.map((mn) => <th key={mn} scope="col" className="pb-1 font-medium text-muted">{mn}</th>)}</tr>
+                <tr><th className={`w-12 ${stickyCol}`} />{MONTHS.map((mn) => <th key={mn} scope="col" className="pb-1 font-medium text-muted">{mn}</th>)}</tr>
               </thead>
               <tbody>
                 {years.map((y) => (
                   <tr key={y}>
-                    <th scope="row" className="num pr-2 text-right font-medium text-muted">{y}</th>
+                    <th scope="row" className={`num pr-2 text-right font-medium text-muted ${stickyCol}`}>{y}</th>
                     {MONTHS.map((_, i) => {
                       const c = cells.get(`${y}-${i + 1}`)
-                      const dark = c?.index != null && c.index > 125
+                      const dark = c?.index != null && darkText(c.index - 100, 35)
                       return (
                         <td key={i} className={`num h-7 rounded-[3px] text-center ${dark ? 'text-white' : 'text-text'}`}
                           style={{ background: c ? bg(c.index) : 'transparent' }}
@@ -102,7 +100,7 @@ export function YearMonthHeatmap({ data }: { data: Insights }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         </div>
       }
       table={<Table caption="Monthly average by year" head={['Month', 'Average', 'Index', 'Days']} align={['left', 'right', 'right', 'right']}
@@ -143,9 +141,9 @@ export function DecompositionPanel({ data }: { data: Decomposition }) {
       <div className="mt-5 grid gap-5 lg:grid-cols-3">
         <figure className="m-0">
           <figcaption className="mb-2 text-sm font-medium">1. Price and its slow trend</figcaption>
-          <MultiLineChart longRange label="Weekly price and its trend"
+          <MultiLineChart label="Weekly price and its trend"
             data={pts.map((p) => ({ x: p.week_end, price: p.price, trend: p.trend }))}
-            series={[{ key: 'price', name: 'Weekly average', color: '#6b8fb8', width: 1.25 }, { key: 'trend', name: 'Trend', color: '#0f3a6b', width: 2.5 }]} />
+            series={[{ key: 'price', name: 'Weekly average', color: C.series[3], width: 1.5 }, { key: 'trend', name: 'Trend', color: C.primary, width: 2.5 }]} />
         </figure>
         <figure className="m-0">
           <figcaption className="mb-2 text-sm font-medium">2. The usual yearly pattern (Rs/kg above or below the trend)</figcaption>

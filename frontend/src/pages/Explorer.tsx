@@ -57,7 +57,7 @@ export function Explorer() {
             {history.isError && <ErrorState error={history.error} onRetry={() => history.refetch()} />}
             {history.data && (history.data.points.length === 0 ? <EmptyState title="No prices in this period" /> : (
               <ChartOrTable
-                title={freq === 'D' ? 'Daily prices' : freq === 'W' ? 'Weekly average' : 'Monthly average'}
+                title={`${freq === 'D' ? 'Daily prices' : freq === 'W' ? 'Weekly average' : 'Monthly average'} (Rs/kg)`}
                 chart={<PriceChart label={`Price history of ${sel.commodity} in ${sel.city}`} data={history.data.points.map((p) => ({ x: pointDate(p), price: 'isolated_spike' in p && p.isolated_spike ? null : p.price }))} />}
                 table={<Table caption="Price history" head={freq === 'D' ? ['Date', 'Price', 'Min', 'Max', 'Note'] : ['Period', 'Average price', 'Days observed']}
                   rows={[...history.data.points].reverse().map((p) => 'date' in p

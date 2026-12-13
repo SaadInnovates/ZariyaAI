@@ -31,7 +31,7 @@ export function Compare() {
     return mode === 'cities' ? cityName(m.replace(/_amis$/, '')) : cName(c)
   }
   const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
-    set(list.includes(v) ? list.filter((x) => x !== v) : list.length < 6 ? [...list, v] : list)
+    set(list.includes(v) ? list.filter((x) => x !== v) : list.length < 4 ? [...list, v] : list)
   const scopeC = (commodities.data ?? []).filter((c) => c.forecast_enabled).sort(byFeatured)   // AMIS city-market commodities
 
   return (
@@ -59,7 +59,7 @@ export function Compare() {
             <div className="text-sm font-medium">City
               <div className="mt-1.5"><Segmented full label="City" value={city} onChange={setCity} options={SCOPE_CITIES.map((c) => ({ value: c, label: cityName(c) }))} /></div>
             </div>
-            <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 6)</legend>
+            <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 4)</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {scopeC.map((c) => (
                   <CheckboxChip key={c.code} checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)}>{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></CheckboxChip>
@@ -70,16 +70,16 @@ export function Compare() {
         )}
       </Card>
 
-      {count < 2 && <EmptyState title="Pick at least two to compare">Tick two or more boxes above; up to six lines fit on one chart.</EmptyState>}
+      {count < 2 && <EmptyState title="Pick at least two to compare">Tick two or more boxes above; up to four lines fit on one chart.</EmptyState>}
       {count >= 2 && q.isLoading && <Card><Loading lines={6} /></Card>}
       {count >= 2 && q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {count >= 2 && q.data && (
         <div className="fade-in space-y-5">
           <Card>
             <ChartOrTable
-              title="Weekly average price, last 2 years"
+              title="Weekly average price, last 2 years (Rs/kg)"
               chart={<MultiLineChart label="Comparison chart" data={q.data.points.map((p) => ({ ...p, x: String(p.period_end ?? p.period_start ?? p.date) }))}
-                series={q.data.series.map((s) => ({ key: s.id, name: label(s.id) }))} />}
+                series={q.data.series.map((s) => ({ key: s.id, name: label(s.id) }))} endLabels />}
               table={<Table caption="Comparison" head={['Week ending', ...q.data.series.map((s) => label(s.id))]} align={['left', ...q.data.series.map(() => 'right' as const)]}
                 rows={[...q.data.points].reverse().map((p) => [formatDate(String(p.period_end ?? p.period_start)), ...q.data!.series.map((s) => formatPrice(p[s.id] as number | null))])} />}
               footnote="AMIS Punjab · weekly wholesale average in Rs per kg. Each line is one AMIS series; weeks without prices stay empty. Different mandis can grade produce differently, so compare levels with care."

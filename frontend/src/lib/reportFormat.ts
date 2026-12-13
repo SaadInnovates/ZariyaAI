@@ -5,10 +5,13 @@ import { formatSignedPct } from './format'
 /** Signed percentage for the report tables; the formatting itself lives in lib/format. */
 export const pct = formatSignedPct
 
-/** Diverging cell colour: blue for positive, slate for negative, transparent near zero. `scale` = value of full colour. */
+/** Diverging cell colour in steps of the heat tokens: blue (heat-up-1..5) above zero, grey (heat-down-1..4) below,
+ *  near zero almost white. `scale` = the value that gets the full colour. */
 export function heat(v: number | null | undefined, scale: number): string | undefined {
   if (v == null) return undefined
   const d = Math.max(-1, Math.min(1, v / scale))
-  return d >= 0 ? `rgb(29 95 174 / ${0.06 + d * 0.84})` : `rgb(83 97 115 / ${0.06 + -d * 0.5})`
+  if (d >= 0) return `var(--color-heat-up-${Math.min(5, 1 + Math.floor(d * 5))})`
+  return `var(--color-heat-down-${Math.min(4, 1 + Math.floor(-d * 4))})`
 }
-export const darkText = (v: number | null | undefined, scale: number) => v != null && v / scale > 0.55
+/** White text only on the darkest blue step (heat-up-5); ink everywhere else. */
+export const darkText = (v: number | null | undefined, scale: number) => v != null && v / scale >= 0.8

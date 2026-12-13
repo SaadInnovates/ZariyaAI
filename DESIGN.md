@@ -208,7 +208,12 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 - Ledger cells (`Stat` in `StatGrid`) let their notes wrap; nothing is cut off with an ellipsis.
 - `button-primary`: at most one per view. Secondary actions use `button-secondary` or a text link. On phones every button and field is at least 44 px tall.
 - Segmented controls are radio groups: the selected option is a raised `surface` chip with `primary` text, and arrow keys move the selection.
-- Every chart has a "Show as table" toggle and a footnote with its source and date.
+- Every chart has a "Show as table" toggle and a footnote with its source and date. Its legend sits top left under the title; each swatch draws its mark (a band is a filled rectangle, bars a square, a dashed line dashed).
+- Axes (`frontend/src/lib/chartAxis.ts`): 4–6 round value ticks (1, 2, 2.5, 5 × 10ⁿ), date ticks on the first week of a month ("Mar", "Jan 2026"), gridlines in `border`, 12 px `muted` labels, no rotated axis titles (the unit goes in the chart title, e.g. "Weekly average (Rs/kg)"). Zero lines are solid; a dashed line is always a forecast.
+- Series: observed solid 2 px; forecast dashed (6 4) 2 px without point markers; at most four coloured series (`series-1..4`), so Compare takes up to four. Lines that are compared are named at their right end on wide screens.
+- The forecast chart opens on the last 12 weeks plus the forecast on phones, with a button for the whole history, and labels the "Last observed week" rule.
+- Tables: sticky header, numbers right aligned and tabular. Long tables show their first rows and "Show all" instead of a fixed-height box. Below 640 px, Movers, the Forecasts series table and Data health tables become stacked rows (title, then label–value pairs). Heatmaps and matrices keep their grid, scroll sideways with a sticky first column, and fade at the right edge while there is more. Heat cells use `heat-up-1..5` / `heat-down-1..4` in steps.
+- Nothing below 13 px on phones: the small text size grows to 13 px below 640 px.
 - Empty states say what is missing and give one next action. Errors say what failed, keep old numbers off screen and offer "Try again".
 - The assistant is named "Zariya Assistant" and forecasts are credited to the "Zariya forecast model" with its release date. Interface text never names the underlying AI models or providers; `frontend/src/lib/brand.ts` rewrites identifiers that arrive in server text.
 

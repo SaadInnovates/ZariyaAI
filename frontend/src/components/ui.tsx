@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
 import { scrubModelNames } from '../lib/brand'
 import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits } from '../lib/format'
+import { usePhone } from '../lib/useMedia'
 import { IconChart, IconRetry, IconTable } from './icons'
 
 type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }
@@ -233,26 +234,89 @@ export function ChartOrTable({ title, chart, table, footnote }: { title: string;
 }
 
 /** rows = cells; each cell is rendered inside its own keyed <td> (so cell elements need no `key`).
- *  `align` gives each column's alignment: numbers are right-aligned so their digits line up. */
-export function Table({ head, rows, caption, align = [], className = '' }: { head: string[]; rows: ReactNode[][]; caption?: string; align?: Array<'left' | 'right'>; className?: string }) {
+ *  `align` gives each column's alignment: numbers are right-aligned and tabular so their digits line up.
+ *  `stack`: below 640 px each row becomes a block (first cell as its title, the rest as label-value pairs), so a wide
+ *  table never pushes the page sideways. `limit`: show that many rows and a "Show all" button (never a fixed height
+ *  that cuts rows off). */
+export function Table({ head, rows, caption, align = [], className = '', stack = false, limit }: {
+  head: string[]; rows: ReactNode[][]; caption?: string; align?: Array<'left' | 'right'>; className?: string; stack?: boolean; limit?: number
+}) {
+  const phone = usePhone()
+  const [all, setAll] = useState(false)
+  const capped = limit != null && !all && rows.length > limit
+  const shown = capped ? rows.slice(0, limit) : rows
+  const more = limit != null && rows.length > limit && (
+    <button type="button" onClick={() => setAll((v) => !v)} className="btn btn-secondary btn-sm mt-3">
+      {all ? `Show the first ${limit}` : `Show all ${rows.length}`}
+    </button>
+  )
+  if (stack && phone) return <><StackedRows head={head} rows={shown} caption={caption} />{more}</>
   // right-aligned columns hold numbers: keep "Rs 84.68" on one line
   const al = (j: number) => (align[j] === 'right' ? 'whitespace-nowrap text-right' : 'text-left')
   return (
-    <table className={`w-full border-collapse text-sm ${className}`}>
-      {caption && <caption className="sr-only">{caption}</caption>}
-      <thead>
-        <tr>{head.map((h, j) => <th key={h + j} scope="col" className={`sticky top-0 z-[1] border-b border-border bg-surface px-3 py-2.5 text-xs font-medium text-muted first:pl-0 last:pr-0 ${al(j)}`}>{h}</th>)}</tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i} className="border-b border-border transition-colors duration-150 last:border-0 hover:bg-bg/70">
-            {r.map((c, j) => <td key={j} className={`num px-3 py-2.5 align-top first:pl-0 last:pr-0 ${al(j)}`}>{c}</td>)}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <table className={`w-full border-collapse text-sm ${className}`}>
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead>
+          <tr>{head.map((h, j) => <th key={h + j} scope="col" className={`sticky top-0 z-[1] border-b border-border bg-surface px-3 py-2.5 text-xs font-medium text-muted first:pl-0 last:pr-0 ${al(j)}`}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {shown.map((r, i) => (
+            <tr key={i} className="border-b border-border transition-colors duration-150 last:border-0 hover:bg-bg/70">
+              {r.map((c, j) => <td key={j} className={`num px-3 py-2.5 align-top first:pl-0 last:pr-0 ${al(j)}`}>{c}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {more}
+    </>
   )
 }
+
+/** A table on a phone: one block per row, its first cell as the title and every other cell under its column name. */
+function StackedRows({ head, rows, caption }: { head: string[]; rows: ReactNode[][]; caption?: string }) {
+  return (
+    <ul aria-label={caption} className="divide-y divide-border">
+      {rows.map((r, i) => (
+        <li key={i} className="py-3 first:pt-1">
+          <div className="font-medium">{r[0]}</div>
+          <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+            {r.slice(1).map((c, j) => (
+              <div key={j} className="contents">
+                <dt className="text-muted">{head[j + 1]}</dt>
+                <dd className="num m-0 min-w-0 text-right">{c}</dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A wide grid (heatmap, matrix) that scrolls sideways on small screens. The right edge fades while there is more
+ *  to see, so the scroll is discoverable; the first column of the table inside should be sticky (`stickyCol`). */
+export function ScrollX({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 2)
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
+  }, [])
+  return (
+    <div ref={ref} className={`overflow-x-auto ${more ? '[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]' : ''}`}>
+      {children}
+    </div>
+  )
+}
+
+/** Classes for the row-header cell of a scrolling grid: it stays put while the cells scroll under it. */
+export const stickyCol = 'sticky left-0 z-[1] bg-surface'
 
 /** A price as a figure: "Rs" set smaller and muted, the digits in the serif. Observed prices keep their paisa ("70.00");
  *  a forecast is whole rupees in the forecast colour. `old`: an observation that is not fresh is shown in muted ink. */
@@ -263,7 +327,7 @@ export function PriceFigure({ value, kind = 'observed', old = false, className =
   const ink = kind === 'forecast' ? 'text-forecast-text' : old ? 'text-muted' : 'text-text'
   return (
     <span className={`figure whitespace-nowrap ${ink} ${className}`}>
-      <span className="text-[0.55em] font-medium tracking-normal text-muted">Rs&nbsp;</span>{priceDigits(value, kind)}
+      <span className="text-[max(0.55em,0.8125rem)] font-medium tracking-normal text-muted">Rs&nbsp;</span>{priceDigits(value, kind)}
     </span>
   )
 }

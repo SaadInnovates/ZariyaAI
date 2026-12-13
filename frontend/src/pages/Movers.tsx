@@ -55,7 +55,7 @@ export function Movers() {
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data && (rows.length === 0 ? <EmptyState title="No prices for this mandi in the past year" /> : (
         <>
-          <div className="mb-5 grid gap-5 md:grid-cols-2">
+          <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
             <MoverList id="risers-h" title={`Biggest rises, ${WINDOW_LABEL[win].toLowerCase()}`} rows={risers} win={win} city={city}
               empty={`Nothing got dearer over the past ${SHORT[win]}.`} />
             <MoverList id="fallers-h" title={`Biggest falls, ${WINDOW_LABEL[win].toLowerCase()}`} rows={fallers} win={win} city={city}
@@ -65,7 +65,7 @@ export function Movers() {
           <Card aria-labelledby="all-movers-h">
             <h2 id="all-movers-h" className="section-title mb-3">All commodities <span className="font-normal text-muted">({shown.length})</span></h2>
             <div className="overflow-x-auto">
-              <Table caption="Price changes of every commodity" className="min-w-[44rem]"
+              <Table stack caption="Price changes of every commodity" className="min-w-[44rem]"
                 head={['Commodity', 'Latest', 'Week', 'Month', 'Year', 'Past-year range', 'Data']}
                 align={['left', 'right', 'right', 'right', 'right', 'left', 'left']}
                 rows={table.map((r) => [
@@ -98,7 +98,7 @@ function MoverList({ id, title, rows, win, city, empty }: { id: string; title: s
         <ol className="divide-y divide-border">
           {rows.map((r) => (
             <li key={r.commodity} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <Link to={`/analytics?commodity=${r.commodity}&city=${city}`} className="min-w-0 truncate font-medium hover:text-primary">
+              <Link to={`/analytics?commodity=${r.commodity}&city=${city}`} className="min-w-0 font-medium hover:text-primary">
                 {r.name_en} <UrduName text={r.name_ur} className="ml-1 font-normal text-muted" />
               </Link>
               <span className="flex shrink-0 items-baseline gap-3">

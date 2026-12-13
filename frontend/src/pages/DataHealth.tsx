@@ -58,7 +58,7 @@ export function DataHealth() {
         {data.isLoading && <Loading lines={3} />}
         {data.isError && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
         {data.data && (
-          <Table caption="Source freshness" head={['Source', 'Latest data', 'Status']} align={['left', 'right', 'right']}
+          <Table stack caption="Source freshness" head={['Source', 'Latest data', 'Status']} align={['left', 'right', 'right']}
             rows={data.data.sources.map((s) => [<span className="font-medium">{sourceName(s.source)}</span>, formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
         )}
       </Card>
@@ -72,9 +72,9 @@ export function DataHealth() {
           </div>
         </div>
         {data.data && (
-          <div className="max-h-96 overflow-auto">
+          <div className="overflow-x-auto">
             {series.length === 0 ? <EmptyState title={onlyBehind ? 'Every series is fresh' : 'No series'} /> : (
-              <Table className="min-w-[600px]" caption="Series freshness" head={['Commodity', 'Market', 'Type', 'Latest', 'Status']} align={['left', 'left', 'left', 'right', 'right']}
+              <Table stack limit={25} className="min-w-[600px]" caption="Series freshness" head={['Commodity', 'Market', 'Type', 'Latest', 'Status']} align={['left', 'left', 'left', 'right', 'right']}
                 rows={series.map((s) => [<span className="font-medium">{cName(s.commodity)}</span>, titleCase(s.market.replace(/_amis$/, '')) + (s.market.endsWith('_amis') ? ' (AMIS)' : ''),
                   titleCase(s.price_type), formatDate(s.latest_observation_date), <FreshnessPill status={s.status} ageDays={s.age_days} />])} />
             )}
@@ -87,8 +87,8 @@ export function DataHealth() {
         {runs.isLoading && <Loading lines={4} />}
         {runs.isError && <ErrorState error={runs.error} onRetry={() => runs.refetch()} />}
         {runs.data && (runs.data.runs.length === 0 ? <EmptyState title="No runs recorded yet" /> : (
-          <div className="max-h-96 overflow-auto">
-            <Table className="min-w-[680px]" caption="Ingestion runs" head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', 'Note']} align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
+          <div className="overflow-x-auto">
+            <Table stack limit={15} className="min-w-[680px]" caption="Ingestion runs" head={['Started', 'Job', 'Status', 'New', 'Updated', 'Rejected', 'Note']} align={['left', 'left', 'left', 'right', 'right', 'right', 'left']}
               rows={runs.data.runs.map((r) => [formatDateTime(r.started_at), r.job_name, <RunStatusPill status={r.status} />,
                 r.rows_inserted, r.rows_updated, r.rows_rejected, <span className="text-xs text-muted">{scrubModelNames(r.error_summary.split('\n')[0])}</span>])} />
           </div>

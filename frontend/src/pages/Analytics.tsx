@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useDecomposition, useInsights, useSeasonality, useTrends } from '../api/hooks'
 import { DecompositionPanel, PriceContext, SameMonthYears, VolatilityPanel, YearMonthHeatmap } from '../components/insights'
 import { MultiLineChart, SeasonalityChart } from '../components/charts'
+import { C } from '../lib/chartTheme'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, Table } from '../components/ui'
@@ -49,12 +50,12 @@ export function Analytics() {
         {trends.isError && <ErrorState error={trends.error} onRetry={() => trends.refetch()} />}
         {trends.data && (trends.data.points.length === 0 ? <EmptyState title="No prices in this period" /> : (
           <ChartOrTable
-            title={`Trend with ${trends.data.moving_average_periods}-${periodName} moving average`}
+            title={`Trend with ${trends.data.moving_average_periods}-${periodName} moving average (Rs/kg)`}
             chart={<MultiLineChart label="Trend: period average and moving average"
               data={trends.data.points.map((p) => ({ x: (p.period_end ?? p.period_start)!, price: p.price, ma: p.moving_average }))}
               series={[
-                { key: 'price', name: freq === 'W' ? 'Weekly average' : 'Monthly average', color: '#6b8fb8', width: 1.5 },
-                { key: 'ma', name: `${trends.data.moving_average_periods}-${periodName} moving average`, color: '#0f3a6b', width: 2.5 },
+                { key: 'price', name: freq === 'W' ? 'Weekly average' : 'Monthly average', color: C.series[3], width: 1.5 },
+                { key: 'ma', name: `${trends.data.moving_average_periods}-${periodName} moving average`, color: C.primary, width: 2.5 },
               ]} />}
             table={<Table caption="Trend" head={['Period', 'Average', 'Change', 'Moving avg.', 'vs a year ago']} align={['left', 'right', 'right', 'right', 'right']}
               rows={[...trends.data.points].reverse().map((p) => [formatDate(p.period_end ?? p.period_start), formatPrice(p.price), <Change pct={p.pct_change} />, formatPrice(p.moving_average), <Change pct={p.yoy_pct} />])} />}

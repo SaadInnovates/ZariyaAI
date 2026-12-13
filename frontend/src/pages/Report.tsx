@@ -223,10 +223,10 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
 
       {markets.length > 1 && (
         <Card className="mb-5">
-          <ChartOrTable title={`${name} in each city`}
+          <ChartOrTable title={`${name} in each city (Rs/kg)`}
             chart={<MultiLineChart label="Weekly average price in each city, last 3 years"
               data={data.cities.points.map((pt) => ({ x: pt.week_end, ...Object.fromEntries(markets.map((m) => [m, pt[m] as number | null])) }))}
-              series={markets.map((m) => ({ key: m, name: titleCase(cityOf(m)) }))} />}
+              series={markets.map((m) => ({ key: m, name: titleCase(cityOf(m)) }))} endLabels />}
             table={<Table caption="Cities" head={['City', 'Average', 'Cheapest in', 'Above the cheapest']} align={['left', 'right', 'right', 'right']}
               rows={data.cities.summary.map((c) => [titleCase(cityOf(c.market)), formatPrice(c.mean), `${c.share_cheapest_pct ?? '—'} % of weeks`, pct(c.mean_gap_vs_cheapest_pct)])} />}
             footnote={`Weekly averages, last 3 years. ${cheapest ? `${titleCase(cityOf(cheapest.market))} was the cheapest in ${cheapest.share_cheapest_pct} % of ${cheapest.weeks_compared} weeks with prices in every city.` : ''} Transport cost between cities is not counted.`} />

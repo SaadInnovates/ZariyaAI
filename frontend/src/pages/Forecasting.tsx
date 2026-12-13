@@ -36,7 +36,7 @@ export function Forecasting() {
             <ForecastStrip block={q.data.forecast} status={q.data.status} reason={q.data.reason} lastObs={q.data.last_observation_date} />
             <div className="mt-7">
               <ChartOrTable
-                title="Actual vs forecast (weekly average, Rs/kg)"
+                title="Observed and forecast (weekly average, Rs/kg)"
                 chart={<ForecastChart label="Weekly actual prices and forecast" actual={q.data.actual} forecast={q.data.forecast} />}
                 table={<Table caption="Actual and forecast" head={['Week ending', 'Actual', 'Forecast']} align={['left', 'right', 'right']}
                   rows={[
@@ -99,8 +99,8 @@ function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (cod
           options={[{ value: 'all', label: 'All' }, { value: 'served', label: 'Forecast shown' }, { value: 'not', label: 'Not shown' }]} />
       </div>
       <p className="mb-2 text-xs text-muted" aria-live="polite">{shown.length} of {rows.length} series</p>
-      <div className="max-h-[32rem] overflow-auto">
-        <Table className="min-w-[820px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', '8 wk', '12 wk', 'Why / note']}
+      <div className="overflow-x-auto">
+        <Table stack limit={30} className="min-w-[820px]" caption="Forecast status per series" head={['Commodity', 'City', 'Status', '1 wk', '2 wk', '4 wk', '8 wk', '12 wk', 'Why / note']}
           align={['left', 'left', 'left', 'right', 'right', 'right', 'right', 'right', 'left']}
           rows={shown.map((s) => [
             <Link className="font-medium text-primary hover:underline" to={`/forecasting?commodity=${s.commodity}&city=${cityOf(s.market)}`}>{name(s)}</Link>,

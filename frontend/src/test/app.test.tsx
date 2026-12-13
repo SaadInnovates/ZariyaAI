@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
-import { CheckboxChip, PriceFigure, Tooltip } from '../components/ui'
+import { CheckboxChip, PriceFigure, Table, Tooltip } from '../components/ui'
+import { monthTickLabel, monthTicks, niceAxis } from '../lib/chartAxis'
 import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
@@ -349,7 +350,7 @@ describe('Market report (2026-12-12)', () => {
     expect(screen.getByText('104 pts')).toBeInTheDocument()                    // tomato swing
     expect(await screen.findByText('Buy in Apr')).toBeInTheDocument()          // best 3-month storage month
     expect(screen.getByText('−19 % to +21 %')).toBeInTheDocument()             // 9 in 10 weeks
-    expect(screen.getByText('Multan')).toBeInTheDocument()
+    expect(screen.getAllByText('Multan').length).toBeGreaterThan(0)          // the city line and its legend
     expect(screen.getAllByText(/Lahore/).length).toBeGreaterThan(0)
     expect(screen.getByText(/not counted. Not financial advice/)).toBeInTheDocument()
   })
@@ -433,5 +434,39 @@ describe('Primitives (redesign phase 3)', () => {
     expect(screen.getByText(fullText('Rs 70.00'))).toBeInTheDocument()
     expect(screen.getByText(fullText('Rs 82'))).toHaveClass('text-forecast-text')
     expect(screen.getByText('—')).toBeInTheDocument()
+  })
+})
+
+describe('Tables and charts (redesign phase 4)', () => {
+  it('value axes use 4-6 round ticks that enclose the data', () => {
+    expect(niceAxis([37.2, 118.9])).toEqual({ domain: [25, 125], ticks: [25, 50, 75, 100, 125] })
+    expect(niceAxis([0.4, 2.2], { zero: true }).ticks).toEqual([0, 1, 2, 3])
+  })
+
+  it('date ticks open a month and read "Jan 2026" at the turn of the year', () => {
+    const weeks = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2025, 9, 1) + i * 7 * 86_400_000).toISOString().slice(0, 10))
+    const ticks = monthTicks(weeks)
+    expect(ticks.length).toBeLessThanOrEqual(6)
+    expect(ticks.every((t) => Number(t.slice(8, 10)) <= 7)).toBe(true)   // the first week of a month
+    expect(ticks.map(monthTickLabel(ticks))).toContain('Jan 2026')
+  })
+
+  it('a wide table becomes stacked rows on a phone', () => {
+    const mm = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      render(<Table stack caption="Movers" head={['Commodity', 'Latest', 'Week']} rows={[['Tomato', 'Rs 70.00', '−17.6 %']]} />)
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      const list = screen.getByRole('list', { name: 'Movers' })
+      expect(within(list).getByText('Latest')).toBeInTheDocument()
+      expect(within(list).getByText('Rs 70.00')).toBeInTheDocument()
+    } finally { window.matchMedia = mm }
+  })
+
+  it('a long table shows its first rows and a "Show all" button, never a box that cuts rows off', async () => {
+    render(<Table limit={2} head={['Week']} rows={[['a'], ['b'], ['c']]} />)
+    expect(screen.queryByText('c')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 3' }))
+    expect(screen.getByText('c')).toBeInTheDocument()
   })
 })

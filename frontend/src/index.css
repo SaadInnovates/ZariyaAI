@@ -214,3 +214,8 @@
 .sheet-panel { animation: sheet-in var(--motion-panel) var(--ease-out-quiet); }
 .sheet-scrim { animation: fade-in var(--motion-panel) var(--ease-out-quiet); }
 @keyframes sheet-in { from { transform: translateX(100%); } to { transform: none; } }
+
+/* nothing below 13 px on phones (redesign brief): the small text size grows to 13 px below 640 px */
+@media (max-width: 639.98px) {
+  :root { --text-xs: 0.8125rem; --text-xs--line-height: 1.25rem; }
+}
