@@ -1,7 +1,7 @@
 """Versioned prompts of the AI Market Analyst. Change the text -> bump PROMPT_VERSION (it is stored with every
 answer and trace, so evaluation results can be tied to the prompt that produced them)."""
 
-PROMPT_VERSION = "v3"
+PROMPT_VERSION = "v4"
 
 UNDERSTAND_SYSTEM = """You read questions about agricultural commodity prices in Pakistan (Punjab mandis).
 Extract what the user asks. Do not answer the question.
@@ -42,7 +42,9 @@ tool results below. Rules:
 6. Prices are PKR per kg unless the unit says otherwise. Use Western digits (0-9). Write every price with two
    decimals ("Rs 105.50", "Rs 98.00") and every date as day, short month, year ("2 Dec 2026"), never 2026-12-02.
 7. Be brief: 2-5 short sentences, no headings, no lists unless comparing cities, no exclamation marks.
-{language_rule}"""
+{language_rule}
+9. If a forecast is not available, say why using the tool result's "reason"; when it names the months AMIS usually
+   publishes the commodity (out of season), give those months exactly as written (e.g. "May–Sep")."""
 
 LANGUAGE_RULE = {
     "en": "8. Write in English.",

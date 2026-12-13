@@ -344,7 +344,26 @@ def generate_answer(state: AnalystState, llm: BaseChatModel | None, cat: Catalog
     except Exception as e:  # noqa: BLE001
         log.warning("generate_answer: LLM failed (%s)", type(e).__name__)
         return {"draft_answer": None, "attempts": attempts, "errors": [*state.get("errors", []), f"answer: {type(e).__name__}"]}
-    return {"draft_answer": plain_text(text).strip() or None, "attempts": attempts}
+    draft = plain_text(text).strip() or None
+    return {"draft_answer": add_missing_season(draft, state, commodity, lang) if draft else None, "attempts": attempts}
+
+
+SEASON_RE = re.compile(r"usually publishes it (.+?)\s*$")
+
+
+def add_missing_season(text: str, state: AnalystState, commodity: str, lang: str) -> str:
+    """An out-of-season forecast answer must name the months AMIS usually publishes the commodity. The LLM sometimes
+    drops them (evaluation E18, 2026-12-13); they come from the tool result, so adding them is never an invention."""
+    for r in state.get("tool_results", []):
+        d = r.data or {}
+        if r.name != "get_forecast" or d.get("forecast"):
+            continue
+        m = SEASON_RE.search(str(d.get("reason") or ""))
+        if m and m.group(1) not in text:
+            months = m.group(1)
+            text += (f" AMIS عام طور پر {commodity} کی قیمتیں {months} میں شائع کرتا ہے۔" if lang == "ur"
+                     else f" AMIS usually publishes {commodity} prices {months}.")
+    return text
 
 
 def forecast_values(state: AnalystState) -> set[str]:

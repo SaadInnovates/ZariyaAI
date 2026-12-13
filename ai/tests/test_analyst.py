@@ -250,3 +250,16 @@ def test_model_plan_is_completed_for_every_city_and_source_codes_are_normalised(
     out = plan_tools({"query": "sugar forecast", "understanding": Understanding(intents=["forecast"]), "resolved": r}, llm)
     assert [c.args["city"] for c in out["tool_calls"]] == ["lahore", "faisalabad", "multan"]
     assert validate_args("get_data_freshness", {"source": "AMIS"})["source"] == "amis"
+
+
+def test_out_of_season_answer_always_names_the_months():
+    """E18 (2026-12-13): the LLM wrote "out of season" but dropped "May–Sep"; the months come from the tool result
+    and are added back, so the answer stays verifiable."""
+    u = Understanding(intents=["forecast"], commodity="okra", cities=["Faisalabad"])
+    plan = [{"name": "get_forecast", "args": {"commodity": "okra", "city": "faisalabad"}}]
+    llm = StubLLM([u], [plan], ["The forecast for okra in Faisalabad is not available because it is out of season."])
+    a, _ = ask("Forecast okra price in Faisalabad", llm=llm)
+    assert a.mode == "llm" and "May–Sep" in a.text and a.text.count("May–Sep") == 1
+    llm = StubLLM([u], [plan], ["No okra forecast for Faisalabad: out of season (AMIS usually publishes it May–Sep)."])
+    a, _ = ask("Forecast okra price in Faisalabad", llm=llm)
+    assert a.text.count("May–Sep") == 1                        # already there: nothing added

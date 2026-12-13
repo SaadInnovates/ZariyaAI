@@ -49,13 +49,25 @@ def run_langsmith(cases: list[dict], llm, model_label) -> str:
     from ai.evaluations.evaluators import EVALUATORS
     from ai.graphs.analyst import Analyst
 
+    from ai.evaluations.dataset import CASES
+
     client = Client()
     if not client.has_dataset(dataset_name=DATASET_NAME):
-        client.create_dataset(DATASET_NAME, description="Zariya AI Market Analyst — fixture-backed cases E01–E16")
+        client.create_dataset(DATASET_NAME, description="Zariya AI Market Analyst — fixture-backed evaluation cases")
+    # keep the LangSmith dataset in step with ALL cases in dataset.py (not only the ones run now): add new cases,
+    # update changed ones. A dataset created by an `--only` run used to hold just those cases (bug, 2026-12-13).
+    record = lambda c: ({"id": c["id"], "query": c["query"], "fixture": c["fixture"]}, {"expect": c["expect"]})  # noqa: E731
+    have = {ex.inputs.get("id"): ex for ex in client.list_examples(dataset_name=DATASET_NAME)}
+    new = [c for c in CASES if c["id"] not in have]
+    if new:
         client.create_examples(dataset_name=DATASET_NAME, examples=[
-            {"inputs": {"id": c["id"], "query": c["query"], "fixture": c["fixture"]}, "outputs": {"expect": c["expect"]}}
-            for c in cases])
+            {"inputs": record(c)[0], "outputs": record(c)[1]} for c in new])
+    for c in CASES:
+        ex = have.get(c["id"])
+        if ex is not None and (ex.inputs != record(c)[0] or ex.outputs != record(c)[1]):
+            client.update_example(ex.id, inputs=record(c)[0], outputs=record(c)[1])
     by_id = {c["id"]: c for c in cases}
+    examples = [ex for ex in client.list_examples(dataset_name=DATASET_NAME) if ex.inputs.get("id") in by_id]
 
     def target(inputs: dict) -> dict:
         answer, state = Analyst(gateway_for(by_id[inputs["id"]]), llm, model_label).run(inputs["query"])
@@ -68,7 +80,7 @@ def run_langsmith(cases: list[dict], llm, model_label) -> str:
         ls_eval.__name__ = fn.__name__
         return ls_eval
 
-    res = evaluate(target, data=DATASET_NAME, evaluators=[wrap(f) for f in EVALUATORS],
+    res = evaluate(target, data=examples, evaluators=[wrap(f) for f in EVALUATORS],
                    experiment_prefix=f"analyst-{model_label or 'template'}", max_concurrency=1,
                    metadata={"model": model_label or "none"})
     return getattr(res, "experiment_name", str(res))
