@@ -11,14 +11,14 @@ export function Card({ children, className = '', as: Tag = 'section', ...rest }:
   return <Tag className={`rounded-card border border-border bg-surface p-4 sm:p-6 ${className}`} {...rest}>{children}</Tag>
 }
 
-/** Page title (serif) with a short plain-language intro; also sets the document title. */
+/** Page title (serif) with a one-sentence plain-language intro and an optional right-hand slot; sets the document title. */
 export function PageHeader({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <title>{`${title} | Zariya`}</title>
       <div className="min-w-0">
-        <h1 className="display text-[1.85rem] font-semibold sm:text-[2.35rem]">{title}</h1>
-        {intro && <p className="mt-2 max-w-[62ch] text-[0.975rem] text-muted">{intro}</p>}
+        <h1 className="display text-page-title font-semibold lg:text-page-title-lg">{title}</h1>
+        {intro && <p className="mt-2 max-w-[var(--measure-intro)] text-body text-muted">{intro}</p>}
       </div>
       {children && <div className="shrink-0">{children}</div>}
     </header>

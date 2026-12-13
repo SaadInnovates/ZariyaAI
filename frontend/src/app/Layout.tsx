@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { useDataHealth } from '../api/hooks'
 import { FreshnessPill } from '../components/ui'
@@ -24,83 +24,163 @@ function SkipLink() {
   )
 }
 
-/** The application shell: a grouped sidebar on wide screens; on phones a top bar whose Menu button opens the same
- *  navigation as a sheet (eight links do not fit on a 390 px screen). */
+/** The application shell (redesign brief, phase 2). From 1024 px: a sticky, full-height grouped sidebar. Below it: a top
+ *  bar whose Menu button opens the same navigation in a sheet over a scrim (focus trapped, Esc or scrim closes it,
+ *  focus returns to the Menu button). The latest AMIS observation date is in both, so freshness is always one look away. */
 export function Layout() {
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const close = useCallback(() => { setOpen(false); menuButton.current?.focus() }, [])
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]">
       <SkipLink />
-      {/* the column carries the background and rule full height; the sidebar inside it stays in view */}
-      <div className="sticky top-0 z-30 lg:static lg:border-r lg:border-border lg:bg-surface">
-      <aside className="border-b border-border bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-b-0">
-        <div className="flex h-14 items-center justify-between gap-3 px-4 lg:h-auto lg:px-5 lg:pt-6 lg:pb-5">
-          <Link to="/" aria-label="Zariya home" onClick={() => setOpen(false)}><Wordmark /></Link>
-          <button type="button" className="btn btn-secondary btn-sm lg:hidden" aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen((v) => !v)}>
-            {open ? <IconClose size={16} /> : <IconMenu size={16} />}{open ? 'Close' : 'Menu'}
-          </button>
-        </div>
-        <nav id="main-nav" aria-label="Main"
-          className={`${open ? 'block' : 'hidden'} absolute inset-x-0 top-full max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-b border-border bg-surface px-3 pb-4 shadow-[var(--shadow-float)]
-            lg:static lg:block lg:max-h-none lg:flex-1 lg:border-0 lg:px-3 lg:pb-0 lg:shadow-none`}>
-          {NAV_GROUPS.map((g) => (
-            <div key={g.label} className="pt-3 first:pt-1 lg:pt-5 lg:first:pt-0">
-              <p className="px-2.5 pb-1.5 text-xs font-medium text-muted">{g.label}</p>
-              <ul className="space-y-0.5">
-                {g.items.map((n) => (
-                  <li key={n.to}>
-                    <NavLink to={n.to} onClick={() => setOpen(false)}
-                      className={({ isActive }) => `group flex items-center gap-2.5 rounded-md px-2.5 py-2.5 text-[0.9375rem] transition-colors duration-150 lg:py-1.5 lg:text-sm
-                        ${isActive ? 'bg-primary-soft font-medium text-primary' : 'text-text hover:bg-bg'}`}>
-                      {({ isActive }) => (<>
-                        <n.icon size={18} className={isActive ? 'text-primary' : 'text-faint group-hover:text-muted'} />
-                        <span>{n.label}</span>
-                      </>)}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
-        <SourceStatus />
-      </aside>
+      {/* the grid column carries the surface and the rule the whole page height; the sidebar inside stays in view */}
+      <div className="hidden border-r border-border bg-surface lg:block">
+        <aside className="sticky top-0 flex h-dvh flex-col">
+          <div className="px-5 pt-6 pb-5">
+            <Link to="/" aria-label="Zariya home"><Wordmark /></Link>
+          </div>
+          <SidebarNav label="Main" className="flex-1 overflow-y-auto px-3" />
+          <div className="border-t border-border px-5 py-4"><LatestObservation /></div>
+        </aside>
       </div>
 
+      <TopBar open={open} onOpen={() => setOpen(true)} buttonRef={menuButton} />
+      {open && <MenuSheet onClose={close} onNavigate={() => setOpen(false)} />}
+
       <div className="flex min-w-0 flex-col">
-        <main id="main" className="mx-auto w-full max-w-[76rem] flex-1 px-4 pt-5 pb-10 sm:px-6 sm:pt-8 lg:px-10 lg:pt-10">
+        <main id="main" className="w-full max-w-[var(--content-max)] flex-1 px-4 pt-5 pb-10 sm:px-6 sm:pt-8 lg:px-10 lg:pt-10">
           <Outlet />
         </main>
-        <Footer />
+        <AppFooter />
       </div>
     </div>
   )
 }
 
-/** How current the primary source is, always in view on wide screens (rule 5: freshness honesty). */
-function SourceStatus() {
+/** The grouped navigation; the same list in the sidebar and in the menu sheet. Selected = soft fill, primary text and
+ *  a 3 px primary bar on the left (three cues, not colour alone). */
+function SidebarNav({ label, className = '', onNavigate }: { label: string; className?: string; onNavigate?: () => void }) {
+  return (
+    <nav aria-label={label} className={className}>
+      {NAV_GROUPS.map((g) => (
+        <div key={g.label} className="pt-5 first:pt-0">
+          <p className="px-3 pb-1.5 text-label lg:text-label-lg font-medium text-muted">{g.label}</p>
+          <ul className="space-y-0.5">
+            {g.items.map((n) => (
+              <li key={n.to}>
+                <NavLink to={n.to} onClick={onNavigate}
+                  className={({ isActive }) => `group relative flex min-h-11 items-center gap-2.5 rounded-control px-3 text-[0.9375rem] transition-colors duration-[var(--motion-fast)] lg:min-h-9 lg:text-sm
+                    ${isActive ? 'bg-primary-soft font-medium text-primary before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary' : 'text-text hover:bg-bg'}`}>
+                  {({ isActive }) => (<>
+                    <n.icon size={18} className={isActive ? 'text-primary' : 'text-faint group-hover:text-muted'} />
+                    <span>{n.label}</span>
+                  </>)}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+/** Phones and tablets: wordmark and the Menu button, sticky at the top. */
+function TopBar({ open, onOpen, buttonRef }: { open: boolean; onOpen: () => void; buttonRef: RefObject<HTMLButtonElement | null> }) {
+  return (
+    <header className="sticky top-0 z-[var(--z-shell)] flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:hidden">
+      <Link to="/" aria-label="Zariya home"><Wordmark /></Link>
+      <button ref={buttonRef} type="button" className="btn btn-secondary btn-sm min-h-11" aria-haspopup="dialog" aria-expanded={open} aria-controls="menu-sheet" onClick={onOpen}>
+        <IconMenu size={16} />Menu
+      </button>
+    </header>
+  )
+}
+
+/** The navigation sheet below 1024 px: a modal dialog sliding in from the right over a scrim. */
+function MenuSheet({ onClose, onNavigate }: { onClose: () => void; onNavigate: () => void }) {
+  const sheet = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = sheet.current
+    const start = el?.querySelector<HTMLElement>('[aria-current="page"]') ?? el?.querySelector<HTMLElement>('button')
+    start?.focus()   // the current page's link, so the reader starts where they are
+    const body = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
+      if (e.key !== 'Tab' || !el) return
+      // focus trap: Tab and Shift+Tab wrap inside the sheet
+      const items = [...el.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
+      if (!items.length) return
+      const first = items[0], last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    // the sidebar takes over from 1024 px: a sheet left open while the window widens closes itself
+    const wide = window.matchMedia?.('(min-width: 1024px)')
+    const onWide = () => { if (wide?.matches) onNavigate() }
+    document.addEventListener('keydown', onKey)
+    wide?.addEventListener('change', onWide)
+    return () => {
+      document.body.style.overflow = body
+      document.removeEventListener('keydown', onKey)
+      wide?.removeEventListener('change', onWide)
+    }
+  }, [onClose, onNavigate])
+
+  return (
+    <div className="lg:hidden">
+      <div aria-hidden className="sheet-scrim fixed inset-0 z-[var(--z-scrim)] bg-scrim" onClick={onClose} />
+      <div ref={sheet} id="menu-sheet" role="dialog" aria-modal="true" aria-label="Menu"
+        className="sheet-panel fixed inset-y-0 right-0 z-[var(--z-sheet)] flex w-[min(20rem,88vw)] flex-col bg-surface shadow-[var(--shadow-float)]">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
+          <span className="text-sm font-medium text-muted">Menu</span>
+          <button type="button" className="btn btn-secondary btn-sm min-h-11" onClick={onClose}><IconClose size={16} />Close</button>
+        </div>
+        <SidebarNav label="Main" className="flex-1 overflow-y-auto px-3 py-4" onNavigate={onNavigate} />
+        <div className="border-t border-border px-5 py-4"><LatestObservation onNavigate={onNavigate} /></div>
+      </div>
+    </div>
+  )
+}
+
+/** How current the primary source is (rule 5: freshness honesty), at the foot of the sidebar and of the menu sheet. */
+function LatestObservation({ onNavigate }: { onNavigate?: () => void }) {
   const q = useDataHealth()
   const amis = q.data?.sources.find((s) => s.source === 'amis')
   return (
-    <div className="hidden border-t border-border px-5 py-4 lg:block">
-      <p className="text-xs font-medium text-muted">Latest AMIS prices</p>
+    <div>
+      <p className="text-label lg:text-label-lg font-medium text-muted">Latest AMIS prices</p>
       {amis ? (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 lg:block lg:space-y-1.5">
           <p className="num text-sm font-medium">{formatDate(amis.latest_observation_date)}</p>
           <FreshnessPill status={amis.status} ageDays={amis.age_days} />
         </div>
       ) : (
         <p className="mt-1.5 text-sm text-muted">{q.isError ? 'Status unavailable' : 'Checking…'}</p>
       )}
-      <Link to="/data-health" className="link mt-2 inline-block text-xs">Data health</Link>
+      <Link to="/data-health" onClick={onNavigate} className="link mt-2 inline-block text-label lg:text-label-lg">Freshness of every source</Link>
     </div>
+  )
+}
+
+/** App pages end with one quiet line of credits; the full footer is the landing page's. */
+function AppFooter() {
+  return (
+    <footer className="border-t border-border">
+      <p className="max-w-[var(--content-max)] px-4 py-5 text-footnote text-muted sm:px-6 lg:px-10 lg:text-footnote-lg">
+        Sources:{' '}
+        {DATA_CREDITS.map((c, i) => (
+          <span key={c.name}>
+            <a href={c.url} target="_blank" rel="noreferrer" className="link">{c.name}</a>{i < DATA_CREDITS.length - 1 ? ', ' : '. '}
+          </span>
+        ))}
+        Weather data by Open-Meteo.com (CC BY 4.0). Forecasts are estimates, not observed prices. Not financial advice.
+      </p>
+    </footer>
   )
 }
 
@@ -115,6 +195,7 @@ export function MarketingLayout() {
   )
 }
 
+/** The full footer, on the landing page only. */
 export function Footer() {
   return (
     <footer className="border-t border-border bg-surface">

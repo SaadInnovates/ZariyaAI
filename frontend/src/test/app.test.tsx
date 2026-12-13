@@ -172,9 +172,23 @@ describe('Stitch redesign (2026-12-10)', () => {
     const button = await screen.findByRole('button', { name: 'Menu' })
     expect(button).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(button)
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Explorer' }))
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    const sheet = screen.getByRole('dialog', { name: 'Menu' })
+    for (const n of NAV) expect(within(sheet).getByRole('link', { name: n.label })).toHaveAttribute('href', n.to)   // incl. Movers, Market report
+    // Esc closes it and gives focus back to the Menu button
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+    // following a link closes it too
+    await userEvent.click(button)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('link', { name: 'Explorer' }))
     expect(await screen.findByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument()
+  })
+
+  it('app pages end with one line of credits, and the forecast caveat', async () => {
+    renderApp('/dashboard')
+    expect(await screen.findByText(/Forecasts are estimates, not observed prices. Not financial advice./)).toBeInTheDocument()
   })
 
   it('the landing page previews a real dashboard price, with its source and date', async () => {
@@ -330,7 +344,7 @@ describe('Market report (2026-12-12)', () => {
     expect(screen.getByText('−19 % to +21 %')).toBeInTheDocument()             // 9 in 10 weeks
     expect(screen.getByText('Multan')).toBeInTheDocument()
     expect(screen.getAllByText(/Lahore/).length).toBeGreaterThan(0)
-    expect(screen.getByText(/Not financial advice/)).toBeInTheDocument()
+    expect(screen.getByText(/not counted. Not financial advice/)).toBeInTheDocument()
   })
 })
 

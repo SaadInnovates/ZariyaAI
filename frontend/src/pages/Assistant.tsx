@@ -46,7 +46,7 @@ export function Assistant() {
   const onSubmit = (e: FormEvent) => { e.preventDefault(); submit(query) }
 
   return (
-    <div className="mx-auto max-w-[50rem]">
+    <div className="max-w-[48rem]">
       <PageHeader title={ASSISTANT_NAME} intro="Ask about mandi prices, trends, forecasts and how fresh the data is, in English or Urdu. Answers use only Zariya’s own data." />
 
       {status.data && (

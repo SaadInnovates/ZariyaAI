@@ -177,7 +177,10 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 
 ## Layout
 
-- The application shell is a grouped sidebar (Prices, Outlook, System) on wide screens and a top bar with a Menu sheet on phones. The sidebar footer always shows the latest AMIS observation date and its freshness.
+- The application shell is a grouped sidebar (Prices, Outlook, System) from 1024 px and a sticky top bar with a Menu sheet below that. The sidebar is sticky and full height and sits in the same place on every page. The selected page is shown three ways: `primary-soft` fill, `primary` text and a 3 px `primary` bar on the left.
+- The Menu sheet is a modal dialog from the right over the `scrim`: focus is trapped inside it, Esc or a tap on the scrim closes it, and focus returns to the Menu button. It lists every page.
+- The sidebar foot and the Menu sheet foot always show the latest AMIS observation date and its freshness.
+- App pages end with one line of source credits and "Forecasts are estimates, not observed prices. Not financial advice." The full footer is on the landing page only.
 - Page content is left aligned, capped at about 76rem, and opens with a serif title and a one-sentence intro.
 - The Dashboard must fit today's price, its provenance, the weekly change and the forecast strip on one 390 px phone screen.
 - Groups of figures sit in a ledger grid (one outer border, hairlines between cells), not in separate cards.

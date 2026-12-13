@@ -207,3 +207,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* the menu sheet slides in from the right over a fading scrim (motion-panel; off with reduced motion) */
+.sheet-panel { animation: sheet-in var(--motion-panel) var(--ease-out-quiet); }
+.sheet-scrim { animation: fade-in var(--motion-panel) var(--ease-out-quiet); }
+@keyframes sheet-in { from { transform: translateX(100%); } to { transform: none; } }
