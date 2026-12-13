@@ -83,7 +83,7 @@ class Fact(BaseModel):
     kind: Literal["actual", "forecast", "statistic"]
     label: str
     value: float | None
-    unit: str = "PKR per kg"
+    unit: str = "pkr_per_kg"           # unit code from the tool result (bananas: pkr_per_dozen)
     date: dt.date | None = None
     source: str | None = None
     freshness: str | None = None

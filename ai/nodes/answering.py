@@ -58,6 +58,15 @@ def fmt_price(v: Any, lang: str) -> str:
     return f"Rs {float(v):,.2f}" if lang == "en" else f"{float(v):,.2f} روپے"
 
 
+UNIT_WORD = {"en": {}, "ur": {"kg": "کلو", "dozen": "درجن"}}
+
+
+def per_unit(unit: Any, lang: str) -> str:
+    """"per kg" / "per dozen" (Urdu "فی کلو" / "فی درجن") from a unit code such as pkr_per_dozen."""
+    w = re.sub(r"^pkr[_ ]per[_ ]", "", str(unit or "pkr_per_kg"), flags=re.IGNORECASE).replace("_", " ")
+    return f"فی {UNIT_WORD['ur'].get(w, w)}" if lang == "ur" else f"per {w}"
+
+
 def fmt_pct(v: Any) -> str:
     return "—" if v is None else f"{float(v):+.1f}%"
 
@@ -183,9 +192,9 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
     if res.name == "get_latest_price":
         o = d["observation"]
         if lang == "ur":
-            return (f"{city} میں {commodity} کی تازہ ترین قیمت {fmt_price(o['price'], lang)} فی کلو ہے، "
+            return (f"{city} میں {commodity} کی تازہ ترین قیمت {fmt_price(o['price'], lang)} {per_unit(d.get('unit'), lang)} ہے، "
                     f"{fmt_date(o['date'], lang)} کو {src} کے مطابق۔" + _stale_note(d.get("freshness"), lang))
-        return (f"{commodity} in {city}: {fmt_price(o['price'], lang)} per kg ({a.get('price_type', 'wholesale')}), "
+        return (f"{commodity} in {city}: {fmt_price(o['price'], lang)} {per_unit(d.get('unit'), lang)} ({a.get('price_type', 'wholesale')}), "
                 f"observed {fmt_date(o['date'], lang)} · {src}." + _stale_note(d.get("freshness"), lang))
     if res.name == "compare_markets":
         lines = []
@@ -197,7 +206,7 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
             o = m["observation"]
             src_m = SOURCE_NAME[lang].get(m.get("source", ""), m.get("source", ""))
             stale = (" — " + STATUS[lang].get(m["freshness"]["status"], "")) if m.get("freshness", {}).get("status") != "fresh" else ""
-            lines.append(f"- {c}: {fmt_price(o['price'], lang)} " + ("فی کلو، " if lang == "ur" else "per kg, ")
+            lines.append(f"- {c}: {fmt_price(o['price'], lang)} " + per_unit(m.get("unit"), lang) + ("، " if lang == "ur" else ", ")
                          + fmt_date(o["date"], lang) + f" · {src_m}{stale}")
         head = f"{commodity} کی تازہ ترین قیمتیں:" if lang == "ur" else f"Latest {d.get('price_type', 'wholesale')} prices of {commodity}:"
         return head + "\n" + "\n".join(lines)
@@ -208,7 +217,7 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
                     f"({fmt_date(d['min_date'], lang)})، زیادہ سے زیادہ {fmt_price(d['max'], lang)} ({fmt_date(d['max_date'], lang)})، "
                     f"تبدیلی {fmt_pct(d.get('pct_change'))}۔")
         return (f"{commodity} in {city}, {fmt_date(d['date_from'], lang)} to {fmt_date(d['date_to'], lang)} "
-                f"({d['n_obs']} days with a price, {src}): average {fmt_price(d['mean'], lang)} per kg; lowest "
+                f"({d['n_obs']} days with a price, {src}): average {fmt_price(d['mean'], lang)} {per_unit(d.get('unit'), lang)}; lowest "
                 f"{fmt_price(d['min'], lang)} on {fmt_date(d['min_date'], lang)}; highest {fmt_price(d['max'], lang)} on "
                 f"{fmt_date(d['max_date'], lang)}; change over the period {fmt_pct(d.get('pct_change'))}.")
     if res.name == "get_price_history":
@@ -248,7 +257,7 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
         if lang == "ur":
             return (f"{label} {city} میں {commodity} کی ہفتہ وار اوسط قیمت کا اندازہ — {pts}۔ یہ اندازہ ہے، اصل قیمت نہیں "
                     f"(ماڈل {model.get('name', '')} {model.get('version', '')}، {fmt_date(f['based_on_last_observation_date'], lang)} تک کی قیمتوں سے)۔" + warn)
-        return (f"{label} expected weekly average wholesale price of {commodity} in {city} — {pts} per kg. This is an "
+        return (f"{label} expected weekly average wholesale price of {commodity} in {city} — {pts} {per_unit(d.get('unit'), lang)}. This is an "
                 f"estimate, not an observed price (model {model.get('name', '')} {model.get('version', '')}, from prices up to "
                 f"{fmt_date(f['based_on_last_observation_date'], lang)})." + warn)
     if res.name == "get_data_freshness":
@@ -294,12 +303,13 @@ def build_facts(state: AnalystState, cat: CatalogView) -> list[Fact]:
                 f = m.get("freshness") or {}
                 facts.append(Fact(kind="actual", label=f"{commodity} · {cities.get(m.get('city'), m.get('city'))}",
                                   value=m["observation"]["price"], date=_d(m["observation"]["date"]),
+                                  unit=m.get("unit") or "pkr_per_kg",
                                   source=SOURCE_NAME["en"].get(m.get("source"), m.get("source")),
                                   freshness=f.get("status"), age_days=f.get("age_days"),
                                   note=f"{m.get('price_type', 'wholesale')}"))
         elif res.name == "get_price_statistics":
             facts.append(Fact(kind="statistic", label=f"{commodity} · {cities.get(d.get('city'), d.get('city'))} · average",
-                              value=d["mean"], date=_d(d["date_to"]),
+                              value=d["mean"], date=_d(d["date_to"]), unit=d.get("unit") or "pkr_per_kg",
                               source=SOURCE_NAME["en"].get(d.get("source"), d.get("source")),
                               note=f"{fmt_date(d['date_from'], 'en')} – {fmt_date(d['date_to'], 'en')}, {d['n_obs']} days"))
         elif res.name == "get_forecast" and d.get("forecast"):
@@ -309,6 +319,7 @@ def build_facts(state: AnalystState, cat: CatalogView) -> list[Fact]:
                 facts.append(Fact(kind="forecast", label=f"{commodity} · {cities.get(d.get('city'), d.get('city'))} · "
                                                          f"{p['horizon']} wk ahead",
                                   value=p["yhat"], date=_d(p["target_week"]), source="Zariya forecast",
+                                  unit=d.get("unit") or "pkr_per_kg",
                                   note=f"model {model.get('name', '')} {model.get('version', '')}; from prices up to "
                                        f"{fmt_date(fc['based_on_last_observation_date'], 'en')}"))
     return facts

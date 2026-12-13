@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from ai.graphs.analyst import Analyst
-from ai.nodes.answering import allowed_numbers, numbers_in, unverified
+from ai.nodes.answering import _template_one, allowed_numbers, build_facts, numbers_in, per_unit, unverified
 from ai.nodes.understanding import detect_language, match_commodity, rules_understand
 from ai.schemas import ToolResult, Understanding
 from ai.tests.stub_llm import StubLLM
@@ -263,3 +263,17 @@ def test_out_of_season_answer_always_names_the_months():
     llm = StubLLM([u], [plan], ["No okra forecast for Faisalabad: out of season (AMIS usually publishes it May–Sep)."])
     a, _ = ask("Forecast okra price in Faisalabad", llm=llm)
     assert a.text.count("May–Sep") == 1                        # already there: nothing added
+
+
+def test_prices_name_their_own_unit():
+    assert per_unit("pkr_per_kg", "en") == "per kg" and per_unit("pkr_per_dozen", "en") == "per dozen"
+    assert per_unit("pkr_per_dozen", "ur") == "فی درجن" and per_unit(None, "ur") == "فی کلو"
+    assert per_unit("PKR per kg", "en") == "per kg"
+    banana = ToolResult(name="get_latest_price", ok=True, args={"commodity": "banana", "city": "lahore"},
+                        data={"city": "lahore", "source": "amis", "unit": "pkr_per_dozen",
+                              "observation": {"date": "2026-12-02", "price": 180.0}, "freshness": {"status": "fresh"}})
+    text = _template_one(banana, "Banana", {"lahore": "Lahore"}, "en")
+    assert "per dozen" in text and "per kg" not in text
+    no_cities = type("Cat", (), {"cities": []})()
+    facts = build_facts({"language": "en", "tool_results": [banana]}, no_cities)  # type: ignore[arg-type]
+    assert facts[0].unit == "pkr_per_dozen"

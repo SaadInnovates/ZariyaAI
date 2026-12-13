@@ -141,17 +141,17 @@ def dashboard(city: str, today: date | None = None) -> dict:
     if hit is not None:
         return hit
     market = f"{city}{C.MARKET_SUFFIX}"
-    names = {c.code: c for c in Commodity.objects.filter(code__in=C.CORE_COMMODITIES)}
+    names = {c.code: c for c in Commodity.objects.select_related("default_unit").filter(code__in=C.CORE_COMMODITIES)}
     fc = {(s["commodity"], s["market"]): s for s in F.overview()["series"]}
     items = []
     for code in C.CORE_COMMODITIES:                          # the dashboard lists the core 7 (ADR-0015 keeps them)
         c = names.get(code)
         item = {"commodity": code, "name_en": c.name_en if c else code, "name_ur": c.name_ur if c else "",
-                "market": market, "unit": "pkr_per_kg", "latest": None, "change_7d": None, "freshness": None}
+                "market": market, "unit": c.default_unit.code if c else "pkr_per_kg", "latest": None, "change_7d": None, "freshness": None}
         try:
             s = S.summary(S.SeriesKey(code, market, "wholesale", "amis"), today)
             ch = s["changes"]["7d"]
-            item.update(latest=s["latest"], freshness=s["freshness"],
+            item.update(latest=s["latest"], freshness=s["freshness"], unit=s["unit"],
                         change_7d={"from_date": ch["from_date"], "abs_change": ch["abs_change"], "pct_change": ch["pct_change"]})
         except S.AnalyticsError:
             pass                                                  # no AMIS data for this commodity here: latest stays null

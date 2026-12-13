@@ -170,7 +170,7 @@ export function plainNote(note: string | null | undefined): string {
 /** The quantity a price is for, from a unit code: "pkr_per_kg" → "kg", "pkr_per_dozen" → "dozen". */
 export function unitWord(unit: string | null | undefined): string {
   if (!unit) return 'kg'
-  return unit.replace(/^pkr_per_/, '').replace(/_/g, ' ')
+  return unit.replace(/^pkr[_ ]per[_ ]/i, '').replace(/_/g, ' ')
 }
 
 /** A short unit mark for prices in a mixed list: nothing for the usual kg, "/dozen" for anything else. */

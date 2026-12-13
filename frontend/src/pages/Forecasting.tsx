@@ -18,7 +18,7 @@ export function Forecasting() {
   const overview = useForecastOverview()
   const commodities = useCommodities()
   const cName = (code: string) => commodities.data?.find((c) => c.code === code)?.name_en ?? titleCase(code)
-  // the unit comes from the catalog: the forecast response reports every series as per kg, which is wrong for bananas
+  // the series unit (bananas are per dozen): the catalog first, then the forecast response
   const unit = commodities.data?.find((c) => c.code === sel.commodity)?.default_unit ?? q.data?.unit ?? 'pkr_per_kg'
 
   return (

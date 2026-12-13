@@ -339,3 +339,12 @@ def test_vercel_settings_allow_own_hosts_and_skip_the_ml_service(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(base)
+
+
+def test_forecast_and_dashboard_report_the_series_unit(client, data):  # noqa: F811
+    # bananas are sold per dozen: the forecast page must not call them per kg, even with no prices to read the unit from
+    r = client.get("/api/v1/forecasts/", {"commodity": "banana", "market": "lahore_amis"})
+    assert r.status_code == 200 and r.json()["unit"] == "pkr_per_dozen"
+    assert client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["unit"] == "pkr_per_kg"
+    items = {i["commodity"]: i for i in client.get("/api/v1/dashboard/", {"city": "lahore"}).json()["items"]}
+    assert items["tomato"]["unit"] == "pkr_per_kg" and items["sugar"]["unit"] == "pkr_per_kg"   # sugar: from the catalog
