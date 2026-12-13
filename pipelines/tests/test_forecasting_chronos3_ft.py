@@ -52,6 +52,7 @@ def test_blend_averages_quantiles_by_the_weight():
 
 
 def test_ensemble_is_its_own_family_and_saves_a_readable_config(tmp_path):
+    pytest.importorskip("torch")   # saving/loading the adapter needs torch (the `dl` group; not in CI)
     from pipelines.forecasting import experiment as X
 
     assert X.family_of(T.ENSEMBLE) == "ensemble" and 0 < T.ENSEMBLE_WEIGHT < 1
@@ -69,6 +70,7 @@ def test_ensemble_is_its_own_family_and_saves_a_readable_config(tmp_path):
 
 
 def test_serving_routes_the_ensemble_through_the_foundation_path(tmp_path, monkeypatch):
+    pytest.importorskip("torch")   # saving/loading the adapter needs torch (the `dl` group; not in CI)
     from pipelines.forecasting import registry
     from pipelines.forecasting.inference import load_forecaster
     from pipelines.tests.test_forecasting import synthetic_wide
