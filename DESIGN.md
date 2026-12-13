@@ -26,10 +26,24 @@ colors:
   forecast-soft: "#fcf5e8"
   fresh: "#1f7a4d"
   fresh-soft: "#e6f3ec"
-  delayed: "#8f6000"
-  delayed-soft: "#fbf1dc"
+  delayed: "#a4440f"
+  delayed-soft: "#fdf0e7"
   stale: "#b42318"
   stale-soft: "#fdecea"
+  series-1: "#1d5fae"
+  series-2: "#0b7a8f"
+  series-3: "#3d4a5c"
+  series-4: "#8794a5"
+  heat-up-1: "#eef3fa"
+  heat-up-2: "#d3e1f3"
+  heat-up-3: "#a9c3e6"
+  heat-up-4: "#5d8dca"
+  heat-up-5: "#1d5fae"
+  heat-down-1: "#f6f7f9"
+  heat-down-2: "#e6eaef"
+  heat-down-3: "#d2d9e1"
+  heat-down-4: "#b3bdc9"
+  scrim: "rgb(20 32 48 / 0.32)"
 typography:
   sans:
     fontFamily: IBM Plex Sans Variable
@@ -43,32 +57,65 @@ typography:
     lineHeight: 1.9
   page-title:
     fontFamily: Source Serif 4 Variable
-    fontSize: 37.6px
+    fontSize: 38px            # 30px on phones
     lineHeight: 1.2
     fontWeight: 600
     letterSpacing: -0.015em
   hero-figure:
     fontFamily: Source Serif 4 Variable
-    fontSize: 57.6px
+    fontSize: 58px            # 48px on phones
     lineHeight: 1
     fontWeight: 600
     letterSpacing: -0.02em
   landing-headline:
     fontFamily: Source Serif 4 Variable
-    fontSize: 62.4px
+    fontSize: 62px            # 40px on phones
     lineHeight: 1.04
     fontWeight: 500
     letterSpacing: -0.015em
-  section-title:
+  section-heading:
+    fontFamily: Source Serif 4 Variable
+    fontSize: 24px            # 21px on phones
+    lineHeight: 1.25
+    fontWeight: 600
+  card-title:
     fontFamily: IBM Plex Sans Variable
     fontSize: 15px
     lineHeight: 1.2
     fontWeight: 600
+  figure-m:
+    fontFamily: Source Serif 4 Variable
+    fontSize: 24px            # 22px on phones; tabular figures
+    fontWeight: 600
+  table-price:
+    fontFamily: IBM Plex Sans Variable
+    fontSize: 15px            # tabular figures
+    fontWeight: 600
+  body-s:
+    fontFamily: IBM Plex Sans Variable
+    fontSize: 14px
   label:
     fontFamily: IBM Plex Sans Variable
-    fontSize: 12px
+    fontSize: 12px            # 13px on phones (nothing below 13px on phones)
     lineHeight: 1.33
     fontWeight: 500
+  footnote:
+    fontFamily: IBM Plex Sans Variable
+    fontSize: 12px            # 13px on phones
+spacing:                    # 4px grid
+  scale: [4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80]
+  card-padding: 24px        # 16px on phones
+  card-gap: 20px            # 12px on phones
+  section-gap: 40px         # 32px on phones
+  sidebar: 248px
+  content-max: 76rem
+  intro-measure: 36rem
+breakpoints:
+  phone: "< 640px"          # top bar + menu sheet
+  tablet: "640-1023px"      # top bar + menu sheet, two-column grids
+  desktop: ">= 1024px"      # sticky full-height sidebar
+layers: { sticky: 20, shell: 30, popover: 40, scrim: 50, sheet: 60 }
+motion: { fast: 120ms, base: 160ms, panel: 200ms, ease: "cubic-bezier(0.22, 0.61, 0.36, 1)" }
 rounded:
   control: 6px
   card: 10px
@@ -106,9 +153,20 @@ Zariya shows Punjab's official wholesale mandi prices to traders who check them 
 - `primary` is reserved for actions, links, the selected state and the observed-price line in charts. Never use it as decoration or as a section background.
 - `forecast` (dashed lines, dashed borders) and `forecast-text` (figures and labels) mean "estimate" everywhere, including the 3D field, where `forecast-bright` is used on the night background. Never colour anything amber that is not a forecast.
 - `fresh`, `delayed` and `stale` carry status only and always appear with a word ("Fresh · 1 day old"). Price up/down uses `fresh`/`stale` together with an arrow and a sign.
+- `delayed` is rust (`#a4440f`, changed 2026-12-13 with the owner's approval) so "Delayed" never reads as a forecast.
 - `faint` is for icons and rules; it fails text contrast, so never set text in it.
 - The `night` family is used only by the landing hero. Application pages are always light.
-- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts.
+- Chart series colours avoid amber, green and red so a line never implies a meaning it does not have; every chart line is solid except forecasts. Non-forecast series use `series-1` to `series-4` (at most four; `series-4` at least 2 px wide).
+- Heat grids use `heat-up-1..5` (ink text on 1–4, white on 5) and `heat-down-1..4` (ink text).
+
+## Numbers and dates
+
+All numbers and dates are rendered through `frontend/src/lib/format.ts` (display rounding only):
+- observed price as published, two decimals: `Rs 70.00`, with "per kg" in heroes and cells ("Rs/kg" only in axis titles and table headers);
+- a forecast in whole rupees: `Rs 82`, `likely Rs 66–103`; never decimals on an estimate;
+- percent with one decimal, a thin space and a true minus: `−17.6 %`; a flat change is `0.0 %`, muted, without an arrow;
+- dates `13 Dec 2026`, ranges `16–23 Dec 2026`; ages "N days old" (< 60 days), "N months old" (< 2 years), "N years old", with the exact date alongside;
+- a missing value is an em dash with its reason nearby, never "n/a" or "null".
 
 ## Typography
 

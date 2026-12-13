@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
 import { scrubModelNames } from '../lib/brand'
-import { formatDate, formatPct } from '../lib/format'
+import { formatAgeDays, formatDate, formatPct } from '../lib/format'
 import { IconChart, IconRetry, IconTable } from './icons'
 
 type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }
@@ -40,7 +40,9 @@ export function PanelHeader({ id, title, children, sub }: { id?: string; title: 
 
 export function UrduName({ text, className = '' }: { text?: string; className?: string }) {
   if (!text) return null
-  return <span lang="ur" dir="rtl" className={`urdu ${className}`}>{text}</span>
+  // <bdi> isolates the right-to-left name, so surrounding brackets and punctuation keep their order
+  // (layout and size classes go on the <bdi>, so the name stays a single flex item; the span carries the Urdu face)
+  return <bdi className={className}><span lang="ur" dir="rtl" className="urdu">{text}</span></bdi>
 }
 
 const FRESH: Record<FreshnessStatus, { label: string; cls: string }> = {
@@ -56,7 +58,7 @@ const pill = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px
 /** Freshness is always a word (+ age), never colour alone. */
 export function FreshnessPill({ status, ageDays }: { status: FreshnessStatus; ageDays?: number | null }) {
   const f = FRESH[status] ?? FRESH.no_data
-  const age = ageDays === null || ageDays === undefined ? '' : ageDays === 0 ? ' · today' : ageDays === 1 ? ' · 1 day old' : ` · ${ageDays} days old`
+  const age = ageDays === null || ageDays === undefined ? '' : ` · ${formatAgeDays(ageDays)}`
   return (
     <span className={`${pill} ${f.cls}`}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />{f.label}{age}

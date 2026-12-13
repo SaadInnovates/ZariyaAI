@@ -13,7 +13,8 @@ export default defineConfig({
   server: {
     port: 5173,
     // '/admin/' with the slash: '/admin' alone also caught the React page /admin-overview (404 on reload)
-    proxy: { '/api': DJANGO, '/admin/': DJANGO, '/static/admin': DJANGO },
+    // changeOrigin: lets ZARIYA_DJANGO_URL point at the deployed API (its Django accepts only its own Host header)
+    proxy: Object.fromEntries(['/api', '/admin/', '/static/admin'].map((p) => [p, { target: DJANGO, changeOrigin: true }])),
   },
   test: {
     environment: 'jsdom',

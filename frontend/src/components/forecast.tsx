@@ -1,6 +1,6 @@
 import type { ForecastBlock, ForecastStatus } from '../api/types'
 import { modelLabel } from '../lib/brand'
-import { formatDate, formatDateTime, formatPrice } from '../lib/format'
+import { formatDate, formatDateTime, formatForecast, formatForecastRange } from '../lib/format'
 import { unavailableText, warningText } from '../lib/forecastText'
 
 const HORIZONS = [1, 2, 4]
@@ -55,10 +55,10 @@ function HorizonRow({ block, horizons, label, compact = false }: { block: Foreca
           return p ? (
             <li key={h} className="px-2 py-3 text-center sm:px-3">
               <p className="text-xs font-medium text-forecast-text">In {h} week{h > 1 ? 's' : ''}</p>
-              <p className={`figure mt-1 font-semibold leading-tight text-forecast-text ${compact ? 'text-lg' : 'text-[1.35rem] sm:text-2xl'}`}>{formatPrice(p.yhat)}</p>
+              <p className={`figure mt-1 font-semibold leading-tight text-forecast-text ${compact ? 'text-lg' : 'text-[1.35rem] sm:text-2xl'}`}>{formatForecast(p.yhat)}</p>
               {p.lower != null && p.upper != null && (
                 <p className="num mt-0.5 text-[0.8125rem] text-forecast-text" title="80 % range: the weekly average is likely to fall between these two prices">
-                  likely {Math.round(p.lower)}–{Math.round(p.upper)}
+                  {formatForecastRange(p.lower, p.upper)}
                 </p>
               )}
               <p className="mt-0.5 text-[0.75rem] text-muted">week to {formatDate(p.target_week)}</p>

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
-import { formatDate, formatMonth, formatPrice, formatShortDate } from '../lib/format'
+import { formatDate, formatMonth, formatPercent, formatPrice, formatPriceChange, formatShortDate, formatSignedPct } from '../lib/format'
 import { axis, C, legend, tip } from '../lib/chartTheme'
 import { darkText, heat, pct } from '../lib/reportFormat'
 import { ChartBox } from './charts'
@@ -68,7 +68,7 @@ export function GrowthRiskChart({ points, label }: { points: Array<{ name: strin
               <div style={tip.contentStyle}>
                 <p style={tip.labelStyle}>{p.name}</p>
                 <p>Growth {pct(p.y)} a year</p>
-                <p>Typical weekly move {p.x.toFixed(1)} %</p>
+                <p>Typical weekly move {formatPercent(p.x)}</p>
               </div>
             )
           }} />
@@ -147,7 +147,7 @@ export function MovesHistogram({ bins, label }: { bins: Array<{ from: number | n
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" interval={0} angle={-35} textAnchor="end" height={48} {...axis} tick={{ fill: C.muted, fontSize: 10 }} />
         <YAxis width={40} tickFormatter={(v: number) => `${Math.round(v)}%`} {...axis} />
-        <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} labelFormatter={(l) => `Weekly move ${l}`} formatter={(v) => [`${Number(v).toFixed(1)} % of weeks`, 'Share']} />
+        <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} labelFormatter={(l) => `Weekly move ${l}`} formatter={(v) => [`${formatPercent(Number(v))} of weeks`, 'Share']} />
         <Bar dataKey="share" radius={2} isAnimationActive={false}>
           {data.map((d) => <Cell key={d.x} fill={d.mid >= 0 ? C.primary : C.below} />)}
         </Bar>
@@ -164,7 +164,7 @@ export function PctLineChart({ data, label, name }: { data: Array<{ x: string; v
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={36} {...axis} />
         <YAxis width={40} tickFormatter={(v: number) => `${Math.round(v)}%`} {...axis} />
-        <Tooltip {...tip} labelFormatter={(l) => formatDate(String(l))} formatter={(v) => [`${Number(v).toFixed(1)} %`, name]} />
+        <Tooltip {...tip} labelFormatter={(l) => formatDate(String(l))} formatter={(v) => [formatSignedPct(Number(v)), name]} />
         <Line dataKey="v" stroke={C.primary} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
       </LineChart>
     </ChartBox>
@@ -182,7 +182,7 @@ export function SignedLineChart({ data, label, name, height = 180 }: { data: Arr
         <YAxis width={44} tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}`} {...axis} />
         <ReferenceLine y={0} stroke={C.muted} strokeDasharray="4 4" />
         <Tooltip {...tip} labelFormatter={(l) => `Week to ${formatDate(String(l))}`}
-          formatter={(v) => [`${Number(v) > 0 ? '+' : Number(v) < 0 ? '−' : ''}Rs ${Math.abs(Number(v)).toFixed(2)}`, name]} />
+          formatter={(v) => [formatPriceChange(Number(v)), name]} />
         <Line dataKey="v" stroke={C.primaryDeep} strokeWidth={1.75} dot={false} connectNulls={false} isAnimationActive={false} />
       </LineChart>
     </ChartBox>

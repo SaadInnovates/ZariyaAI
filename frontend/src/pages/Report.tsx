@@ -7,7 +7,7 @@ import { pct } from '../lib/reportFormat'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, Stat, StatGrid, Table } from '../components/ui'
-import { formatDate, formatPrice, titleCase } from '../lib/format'
+import { formatCount, formatDate, formatDecimal, formatPercent, formatPrice, MINUS, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -97,7 +97,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
             title="Growth against risk"
             chart={scatter.length === 0 ? <EmptyState title="Not enough history" /> : <GrowthRiskChart label="Growth per year against weekly price swings, by commodity" points={scatter} />}
             table={<Table caption="Growth and risk" head={['Commodity', 'Growth / year (5 y)', 'Weekly move (3 y)']} align={['left', 'right', 'right']}
-              rows={scatter.sort((a, b) => b.y - a.y).map((p) => [p.name, pct(p.y), `${p.x.toFixed(1)} %`])} />}
+              rows={scatter.sort((a, b) => b.y - a.y).map((p) => [p.name, pct(p.y), formatPercent(p.x)])} />}
             footnote={`Up = prices grew faster over the last 5 years; right = bigger week-to-week swings. ${steady.length ? `Best growth for the risk taken: ${steady.map((s) => s.name).join(', ')}.` : ''} Commodities without a recent price are left out. Growth is in rupees, before inflation.`}
           />
         </Card>
@@ -116,7 +116,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
           title="Which prices move together"
           chart={data.correlation.commodities.length < 2 ? <EmptyState title="Too few commodities with recent weekly prices" /> : (
             <HeatGrid label="Correlation of weekly price moves" cols={data.correlation.commodities.map((c) => short(byName[c]))} scale={1} minWidth="52rem"
-              format={(v) => v.toFixed(2).replace(/^(-?)0\./, '$1.')}
+              format={(v) => formatDecimal(v, 2).replace(/^(-?)0\./, '$1.').replace('-', MINUS)}
               rows={data.correlation.commodities.map((a, i) => ({
                 key: a, head: byName[a]?.name_en ?? a,
                 cells: data.correlation.matrix[i].map((v, j) => ({ v: i === j ? null : v, text: i === j ? '—' : undefined,
@@ -124,7 +124,7 @@ function MarketSection({ data, onPick }: { data: MarketReport; onPick: (c: strin
               }))} />
           )}
           table={<Table caption="Correlations" head={['Pair', 'Correlation']} align={['left', 'right']}
-            rows={pairs(data).slice(0, 30).map((p) => [`${p.a} and ${p.b}`, p.v.toFixed(2)])} />}
+            rows={pairs(data).slice(0, 30).map((p) => [`${p.a} and ${p.b}`, formatDecimal(p.v).replace('-', MINUS)])} />}
           footnote={`Correlation of week-to-week price changes since ${formatDate(data.correlation.since)}: 1 = always move together, 0 = unrelated, below 0 = tend to move opposite. Blue = together, grey = opposite. Useful for spreading risk across crops. Moving together does not mean one causes the other.`}
         />
       </Card>
@@ -162,7 +162,7 @@ function SeriesSection({ data, name }: { data: SeriesReport; name: string }) {
           <Stat label={`Best month to store (${hold} months)`} value={best ? `Buy in ${MONTHS[best.month - 1]}` : '—'}
             sub={best ? `median ${pct(best.median_pct)}, rose in ${best.share_up} % of ${best.n_years} years` : 'not enough years'} />
           <Stat label="Normal week (9 in 10 weeks)" value={p.p5 != null ? `${pct(p.p5, 0)} to ${pct(p.p95, 0)}` : '—'}
-            sub={`${data.moves.n.toLocaleString('en-GB')} weekly moves`} />
+            sub={`${formatCount(data.moves.n)} weekly moves`} />
           <Stat label="Below its all-time high" value={data.drawdown.current_pct != null ? pct(data.drawdown.current_pct) : '—'}
             sub={data.drawdown.worst_pct != null ? `deepest ${pct(data.drawdown.worst_pct, 0)} (${formatDate(data.drawdown.worst_week)})` : undefined} />
           <Stat label="City that pays most" value={dearest && markets.length > 1 ? titleCase(cityOf(dearest.market)) : '—'}

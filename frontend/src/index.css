@@ -39,10 +39,32 @@
   --color-forecast-soft: #fcf5e8;
   --color-fresh: #1f7a4d;
   --color-fresh-soft: #e6f3ec;
-  --color-delayed: #8f6000;
-  --color-delayed-soft: #fbf1dc;
+  /* rust, not amber: "Delayed" must never read as a forecast (owner approved 2026-12-13; 6.15:1 on white) */
+  --color-delayed: #a4440f;
+  --color-delayed-soft: #fdf0e7;
   --color-stale: #b42318;
   --color-stale-soft: #fdecea;
+
+  /* chart series (non-forecast lines): blue, teal, slate, grey. Never amber, green, red or purple; at most four.
+     series-4 is light: draw it at least 2 px wide. */
+  --color-series-1: #1d5fae;
+  --color-series-2: #0b7a8f;
+  --color-series-3: #3d4a5c;
+  --color-series-4: #8794a5;
+
+  /* heat scales (calendar, correlation): ink text on 1-4, white text on up-5 */
+  --color-heat-up-1: #eef3fa;
+  --color-heat-up-2: #d3e1f3;
+  --color-heat-up-3: #a9c3e6;
+  --color-heat-up-4: #5d8dca;
+  --color-heat-up-5: #1d5fae;
+  --color-heat-down-1: #f6f7f9;
+  --color-heat-down-2: #e6eaef;
+  --color-heat-down-3: #d2d9e1;
+  --color-heat-down-4: #b3bdc9;
+
+  /* behind the menu sheet and dialogs */
+  --color-scrim: rgb(20 32 48 / 0.32);
 
   --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
@@ -59,6 +81,42 @@
 
   /* motion: short, ease-out, never springy */
   --ease-out-quiet: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* type scale (redesign brief): phone value, then the -lg value from 1024 px. Nothing below 13 px on phones. */
+  --text-landing: 2.5rem;           /* 40 px */
+  --text-landing-lg: 3.875rem;      /* 62 px */
+  --text-hero-figure: 3rem;         /* 48 px */
+  --text-hero-figure-lg: 3.625rem;  /* 58 px */
+  --text-page-title: 1.875rem;      /* 30 px */
+  --text-page-title-lg: 2.375rem;   /* 38 px */
+  --text-section: 1.3125rem;        /* 21 px, serif */
+  --text-section-lg: 1.5rem;        /* 24 px */
+  --text-figure-m: 1.375rem;        /* 22 px, serif tabular */
+  --text-figure-m-lg: 1.5rem;       /* 24 px */
+  --text-card-title: 0.9375rem;     /* 15 px / 600 */
+  --text-table-price: 0.9375rem;    /* 15 px / 600 tabular */
+  --text-body: 1rem;                /* 16 px */
+  --text-body-s: 0.875rem;          /* 14 px */
+  --text-label: 0.8125rem;          /* 13 px phone */
+  --text-label-lg: 0.75rem;         /* 12 px desktop */
+  --text-footnote: 0.8125rem;       /* 13 px phone */
+  --text-footnote-lg: 0.75rem;      /* 12 px desktop */
+}
+
+/* Layers and motion durations (not colour or type, so plain custom properties). Spacing stays on Tailwind's 4 px grid:
+   4 8 12 16 20 24 32 40 48 64 80; card padding 24/16, card gap 20/12, section gap 40/32 (desktop/phone). */
+:root {
+  --z-sticky: 20;
+  --z-shell: 30;     /* top bar, sidebar */
+  --z-popover: 40;
+  --z-scrim: 50;
+  --z-sheet: 60;     /* menu sheet, dialogs */
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-panel: 200ms;
+  --measure-intro: 36rem;
+  --sidebar-width: 248px;
+  --content-max: 76rem;
 }
 
 @layer base {

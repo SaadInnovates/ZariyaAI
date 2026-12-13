@@ -3,7 +3,7 @@ import type { Decomposition, Insights } from '../api/types'
 import { MultiLineChart, VolatilityChart } from './charts'
 import { SignedLineChart } from './reportCharts'
 import { Change, ChartOrTable, EmptyState, Stat, StatGrid, Table } from './ui'
-import { formatDate, formatPrice } from '../lib/format'
+import { formatCount, formatDate, formatPercent, formatPrice } from '../lib/format'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -21,7 +21,7 @@ export function PriceContext({ data }: { data: Insights }) {
     <StatGrid cols={4}>
       <Stat label={`Compared with the last ${p.years} years`}
         value={p.percentile == null ? '—' : `Higher than ${Math.round(p.percentile)} %`}
-        sub={p.percentile == null ? undefined : `of ${p.n_obs.toLocaleString('en-GB')} days since ${formatDate(p.window_from)}`} />
+        sub={p.percentile == null ? undefined : `of ${formatCount(p.n_obs)} days since ${formatDate(p.window_from)}`} />
       <Stat label={`This ${monthName} vs earlier ones`}
         value={<Change pct={m.vs_past_mean_pct} />}
         sub={m.rank && m.n_years > 1 ? `${ordinal(m.rank)} dearest of ${m.n_years} years` : 'no earlier years'} />
@@ -30,7 +30,7 @@ export function PriceContext({ data }: { data: Insights }) {
         sub={p.low_date && p.high_date ? `low ${formatDate(p.low_date)} · high ${formatDate(p.high_date)}` : undefined} />
       <Stat label="Price swings, last 52 weeks"
         value={swing ?? '—'}
-        sub={v.volatility_pct == null ? 'too few weeks to tell' : `typical weekly move ${v.volatility_pct.toFixed(1)} %${v.typical_pct ? ` (usual ${v.typical_pct.toFixed(1)} %)` : ''}`} />
+        sub={v.volatility_pct == null ? 'too few weeks to tell' : `typical weekly move ${formatPercent(v.volatility_pct)}${v.typical_pct ? ` (usual ${formatPercent(v.typical_pct)})` : ''}`} />
     </StatGrid>
   )
 }
@@ -119,7 +119,7 @@ export function VolatilityPanel({ data }: { data: Insights }) {
       title="How much the price moves week to week"
       chart={<VolatilityChart label="Typical week-to-week price move by year" years={by} />}
       table={<Table caption="Volatility by year" head={['Year', 'Typical weekly move', 'Weeks']} align={['left', 'right', 'right']}
-        rows={[...by].reverse().map((y) => [y.year, y.volatility_pct == null ? '—' : `${y.volatility_pct.toFixed(1)} %`, y.n_moves])} />}
+        rows={[...by].reverse().map((y) => [y.year, formatPercent(y.volatility_pct), y.n_moves])} />}
       footnote={`Standard deviation of week-to-week changes of the weekly average; a year needs 26 weeks with a price the week before. Dark bar: the latest year (may be partial). Higher = riskier to hold stock.`}
     />
   )

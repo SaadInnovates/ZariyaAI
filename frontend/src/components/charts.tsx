@@ -3,7 +3,7 @@ import {
 } from 'recharts'
 import type { ForecastBlock } from '../api/types'
 import { axis, C, legend, tip } from '../lib/chartTheme'
-import { formatDate, formatMonth, formatPrice, formatShortDate } from '../lib/format'
+import { formatDate, formatDecimal, formatForecast, formatForecastRange, formatMonth, formatPercent, formatPrice, formatShortDate } from '../lib/format'
 
 const priceTick = (v: number) => `${Math.round(v)}`
 
@@ -55,8 +55,8 @@ export function ForecastChart({ actual, forecast, label }: { actual: Array<{ wee
         <XAxis dataKey="x" tickFormatter={formatShortDate} minTickGap={28} {...axis} />
         <YAxis tickFormatter={priceTick} width={44} domain={['auto', 'auto']} {...axis} />
         <Tooltip {...tip} formatter={(v, n) => (Array.isArray(v)
-          ? [`${formatPrice(Number(v[0]))} – ${formatPrice(Number(v[1]))}`, 'Likely range (80 %)']
-          : [formatPrice(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast'])} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
+          ? [formatForecastRange(Number(v[0]), Number(v[1])), 'Range (80 %)']
+          : [n === 'actual' ? formatPrice(Number(v)) : formatForecast(Number(v)), n === 'actual' ? 'Actual (weekly mean)' : 'Forecast'])} labelFormatter={(l) => `Week ending ${formatDate(String(l))}`} />
         <Legend {...legend} formatter={(v) => (v === 'actual' ? 'Actual (AMIS, weekly mean)' : v === 'range' ? 'Likely range (80 %)' : 'Forecast')} />
         <Area type="linear" dataKey="range" stroke="none" fill={C.forecast} fillOpacity={0.14} connectNulls isAnimationActive={false} legendType="square" />
         {forecast && <ReferenceLine x={forecast.origin_week} stroke={C.muted} strokeDasharray="2 4" label={{ value: 'Last actual week', fill: C.muted, fontSize: 11, position: 'insideTopRight' }} />}
@@ -82,7 +82,7 @@ export function SeasonalityChart({ months, label }: { months: Array<{ month: num
         <XAxis dataKey="x" {...axis} />
         <YAxis width={40} domain={['auto', 'auto']} tickFormatter={(v: number) => `${Math.round(v + 100)}`} {...axis} />
         <ReferenceLine y={0} stroke={C.muted} strokeDasharray="4 4" />
-        <Tooltip {...tip} formatter={(v) => [(Number(v) + 100).toFixed(1), 'Index (100 = yearly average)']} />
+        <Tooltip {...tip} formatter={(v) => [formatDecimal(Number(v) + 100, 1), 'Index (100 = yearly average)']} />
         <Bar dataKey="diff" radius={2} isAnimationActive={false}>
           {data.map((d) => <Cell key={d.x} fill={(d.diff ?? 0) >= 0 ? C.primary : C.below} />)}
           <ErrorBar dataKey="range" direction="y" width={4} stroke={C.muted} strokeWidth={1.25} />
@@ -102,7 +102,7 @@ export function VolatilityChart({ years, label }: { years: Array<{ year: number;
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="x" minTickGap={8} {...axis} />
         <YAxis width={40} tickFormatter={(v: number) => `${Math.round(v)}%`} {...axis} />
-        <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} formatter={(v) => [`${Number(v).toFixed(1)} %`, 'Typical weekly move']} />
+        <Tooltip {...tip} cursor={{ fill: 'rgb(20 32 48 / 0.04)' }} formatter={(v) => [formatPercent(Number(v)), 'Typical weekly move']} />
         <Bar dataKey="v" radius={2} isAnimationActive={false}>
           {data.map((d) => <Cell key={d.x} fill={d.x === last ? C.primaryDeep : C.below} />)}
         </Bar>

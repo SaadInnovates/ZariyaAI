@@ -4,7 +4,7 @@ import type { AssistantAnswer, AssistantFact } from '../api/types'
 import { IconSend } from '../components/icons'
 import { ErrorState, FreshnessPill, PageHeader, Segmented } from '../components/ui'
 import { ASSISTANT_NAME, scrubModelNames } from '../lib/brand'
-import { formatDate, formatPrice, titleCase } from '../lib/format'
+import { formatDate, formatForecast, formatPrice, titleCase } from '../lib/format'
 
 type Lang = 'auto' | 'en' | 'ur'
 interface Turn { id: number; question: string; answer?: AssistantAnswer; error?: unknown }
@@ -177,7 +177,7 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
             {forecast.map((f, i) => (
               <li key={i} className="rounded-md border border-dashed border-forecast bg-forecast-soft p-3">
                 <p className="text-sm text-forecast-text">{f.label}, week to {formatDate(f.date)}</p>
-                <p className="figure mt-0.5 text-xl font-semibold text-forecast-text">{formatPrice(f.value)} <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg (weekly average)</span></p>
+                <p className="figure mt-0.5 text-xl font-semibold text-forecast-text">{formatForecast(f.value)} <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg (weekly average)</span></p>
                 {f.note && <p className="mt-1 text-xs text-muted">{scrubModelNames(f.note)}</p>}
               </li>
             ))}

@@ -5,7 +5,7 @@ import { MultiLineChart, SeasonalityChart } from '../components/charts'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, Change, ChartOrTable, EmptyState, ErrorState, Loading, PageHeader, Segmented, Table } from '../components/ui'
-import { formatDate, formatMonth, formatPrice, titleCase, weeksAgo } from '../lib/format'
+import { formatCount, formatDate, formatMonth, formatPrice, titleCase, weeksAgo } from '../lib/format'
 import { cityOf } from '../lib/scope'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -35,7 +35,7 @@ export function Analytics() {
             <PriceContext data={insights.data} />
             <p className="mt-2 text-xs text-muted">
               Latest AMIS price {formatPrice(insights.data.position.latest)} on {formatDate(insights.data.position.latest_date)} ({insights.data.freshness.status.replace('_', ' ')}).
-              History {formatDate(insights.data.history.first_date)} – {formatDate(insights.data.history.last_date)}, {insights.data.history.n_obs.toLocaleString('en-GB')} observed days;
+              History {formatDate(insights.data.history.first_date)} – {formatDate(insights.data.history.last_date)}, {formatCount(insights.data.history.n_obs)} observed days;
               record high {formatPrice(insights.data.history.all_time_high)} ({formatDate(insights.data.history.all_time_high_date)}), record low {formatPrice(insights.data.history.all_time_low)} ({formatDate(insights.data.history.all_time_low_date)}).
               {insights.data.isolated_spikes_excluded > 0 && ` ${insights.data.isolated_spikes_excluded} likely data-entry spikes left out.`}
             </p>

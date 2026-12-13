@@ -8,7 +8,7 @@ import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
 import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Segmented, Table } from '../components/ui'
-import { formatDate, formatDateTime, formatPrice, titleCase } from '../lib/format'
+import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
 
@@ -40,7 +40,7 @@ export function Forecasting() {
                 chart={<ForecastChart label="Weekly actual prices and forecast" actual={q.data.actual} forecast={q.data.forecast} />}
                 table={<Table caption="Actual and forecast" head={['Week ending', 'Actual', 'Forecast']} align={['left', 'right', 'right']}
                   rows={[
-                    ...(q.data.forecast?.points ?? []).slice().reverse().map((p) => [formatDate(p.target_week), '—', <span className="text-forecast-text">{formatPrice(p.yhat)}</span>]),
+                    ...(q.data.forecast?.points ?? []).slice().reverse().map((p) => [formatDate(p.target_week), '—', <span className="text-forecast-text">{formatForecast(p.yhat)}</span>]),
                     ...q.data.actual.slice().reverse().map((a) => [formatDate(a.week_end), formatPrice(a.price), '']),
                   ]} />}
                 footnote={`Actuals: AMIS Punjab, ${q.data.actual_note}. Solid blue line = observed; dashed amber = forecast.`}
@@ -107,7 +107,7 @@ function SeriesTable({ rows, cName }: { rows: ForecastOverviewRow[]; cName: (cod
             titleCase(cityOf(s.market)), <ForecastStatusPill status={s.status} />,
             ...[1, 2, 4, 8, 12].map((h) => {
               const p = s.forecast?.points.find((x) => x.horizon === h)
-              return p ? <span className="text-forecast-text">{formatPrice(p.yhat)}</span> : <span className="text-muted">—</span>
+              return p ? <span className="text-forecast-text">{formatForecast(p.yhat)}</span> : <span className="text-muted">—</span>
             }),
             <span className="text-muted">{s.forecast ? `from prices up to ${formatDate(s.forecast.based_on_last_observation_date)}` : unavailableText(s.status, s.reason, s.last_observation_date)}</span>,
           ])} />
@@ -154,7 +154,7 @@ function ModelCard({ model, loading, seriesName }: { model: (ForecastModel & { s
           <p className="mt-2 text-xs text-muted">Measured on past weeks the model had not seen, over all forecast series together. "Last week's price" is the simple guess every forecast must beat before it is published.</p>
           <h3 className="mt-5 mb-1 text-sm font-semibold">Exact figures</h3>
           <Table caption="Model accuracy by horizon" head={['Weeks ahead', 'MASE', 'MAE (Rs/kg)']} align={['left', 'right', 'right']}
-            rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, m.mase?.toFixed(2) ?? '—', m.mae?.toFixed(2) ?? '—'])} />
+            rows={horizons(model.metrics_by_horizon).map(([h, m]) => [h, formatDecimal(m.mase), formatDecimal(m.mae)])} />
           <p className="mt-2 text-xs text-muted">MASE below 1 means the model's average error is smaller than simply repeating last week's price. MAE is the average error in rupees per kg.</p>
         </>
       )}
@@ -205,7 +205,7 @@ function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
       <details className="mt-4 text-sm">
         <summary className="cursor-pointer font-medium text-primary">Exact figures</summary>
         <Table caption="Accuracy of this series and of all series" head={['Weeks', 'MASE here', 'Checks', 'All series']} align={['left', 'right', 'right', 'right']}
-          rows={hs.map((h) => [h, sm[h]?.mase.toFixed(2) ?? '—', sm[h]?.n ?? '—', pooled[h]?.mase?.toFixed(2) ?? '—'])} />
+          rows={hs.map((h) => [h, formatDecimal(sm[h]?.mase), sm[h]?.n ?? '—', formatDecimal(pooled[h]?.mase)])} />
         <p className="mt-2 text-xs text-muted">MASE = the model's average error divided by the error of repeating last week's price (below 1 is better). "All series" pools the {model.series_evaluated ?? ''} series the model was tested on. A horizon is shown only with MASE below 1 over at least {min} past forecasts.
           {pooled['1']?.mae != null && <> Across all series the average error is {hs.map((h) => pooled[h]?.mae != null ? `${formatPrice(pooled[h]!.mae)} (${h} wk)` : null).filter(Boolean).join(', ')} per kg.</>}</p>
       </details>

@@ -26,22 +26,105 @@ export function formatDateTime(iso: string | null | undefined): string {
   return t.toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-const pkr = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/* The one place where numbers become text (redesign brief §3). Display rounding only: stored and API values are
+   never changed. Missing values are an em dash; the reason is shown next to it by the caller. */
 
-/** 123.4 -> "Rs 123.40": always two decimals, so prices line up in tabular columns. */
+export const MISSING = '—'
+/** Narrow no-break space between a number and "%" (a thin space that never wraps the sign away from its number). */
+export const THIN = ' '
+/** True minus (U+2212): lines up with "+" in tabular figures. */
+export const MINUS = '−'
+
+const missing = (v: number | null | undefined): v is null | undefined => v === null || v === undefined || Number.isNaN(v)
+
+const pkr = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pkrWhole = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 })
+const grouped = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+
+/** Observed price, as published: 123.4 -> "Rs 123.40" (two decimals, so prices line up in tabular columns). */
 export function formatPrice(v: number | null | undefined): string {
-  return v === null || v === undefined ? '—' : `Rs ${pkr.format(v)}`
+  return missing(v) ? MISSING : `Rs ${pkr.format(v)}`
+}
+
+/** A forecast is an estimate: whole rupees only, never decimals. 81.68 -> "Rs 82". */
+export function formatForecast(v: number | null | undefined): string {
+  return missing(v) ? MISSING : `Rs ${pkrWhole.format(Math.round(v))}`
+}
+
+/** The 80 % range of a forecast: "likely Rs 66–103". */
+export function formatForecastRange(lower: number | null | undefined, upper: number | null | undefined): string {
+  if (missing(lower) || missing(upper)) return MISSING
+  return `likely Rs ${pkrWhole.format(Math.round(lower))}–${pkrWhole.format(Math.round(upper))}`
+}
+
+/** A signed rupee difference: "+Rs 4.20", "−Rs 3.10", "Rs 0.00". */
+export function formatPriceChange(v: number | null | undefined): string {
+  if (missing(v)) return MISSING
+  const r = Number(v.toFixed(2))
+  return `${r > 0 ? '+' : r < 0 ? MINUS : ''}Rs ${pkr.format(Math.abs(r))}`
 }
 
 export const UNIT_LABEL: Record<string, string> = { pkr_per_kg: 'per kg' }
 
-/** Signed percentage with an arrow, so direction never depends on colour alone. */
+/** Signed percentage with an arrow, so direction never depends on colour alone. Flat is "0.0 %" with no arrow. */
 export function formatPct(v: number | null | undefined, digits = 1): { text: string; dir: 'up' | 'down' | 'flat' | 'none' } {
-  if (v === null || v === undefined || Number.isNaN(v)) return { text: '—', dir: 'none' }
+  if (missing(v)) return { text: MISSING, dir: 'none' }
   const r = Number(v.toFixed(digits))
-  if (r === 0) return { text: `0${digits ? '.' + '0'.repeat(digits) : ''} %`, dir: 'flat' }
-  // a true minus sign (U+2212) lines up with "+" in tabular figures
-  return { text: `${r > 0 ? '▲ +' : '▼ −'}${Math.abs(r).toFixed(digits)} %`, dir: r > 0 ? 'up' : 'down' }
+  if (r === 0) return { text: `${(0).toFixed(digits)}${THIN}%`, dir: 'flat' }
+  return { text: `${r > 0 ? '▲ +' : `▼ ${MINUS}`}${Math.abs(r).toFixed(digits)}${THIN}%`, dir: r > 0 ? 'up' : 'down' }
+}
+
+/** Signed percentage without an arrow (tables, tooltips): "+3.2 %", "−17.6 %", "0.0 %". */
+export function formatSignedPct(v: number | null | undefined, digits = 1): string {
+  if (missing(v)) return MISSING
+  const r = Number(v.toFixed(digits))
+  return `${r > 0 ? '+' : r < 0 ? MINUS : ''}${Math.abs(r).toFixed(digits)}${THIN}%`
+}
+
+/** An unsigned share or size: "12.3 %" (volatility, coverage, share of weeks). */
+export function formatPercent(v: number | null | undefined, digits = 1): string {
+  return missing(v) ? MISSING : `${v.toFixed(digits)}${THIN}%`
+}
+
+/** A count with thousands separators: 12345 -> "12,345". */
+export function formatCount(v: number | null | undefined): string {
+  return missing(v) ? MISSING : grouped.format(v)
+}
+
+/** A plain decimal (error ratios, correlations): 0.8312 -> "0.83". */
+export function formatDecimal(v: number | null | undefined, digits = 2): string {
+  return missing(v) ? MISSING : v.toFixed(digits)
+}
+
+/** Two calendar dates as one range: "16–23 Dec 2026", "28 Nov – 4 Dec 2026", "28 Dec 2026 – 3 Jan 2027". */
+export function formatDateRange(from: string | null | undefined, to: string | null | undefined): string {
+  if (!from || !to) return formatDate(from ?? to)
+  const [y1, m1, d1] = from.slice(0, 10).split('-').map(Number)
+  const [y2, m2, d2] = to.slice(0, 10).split('-').map(Number)
+  if (!y1 || !y2) return `${formatDate(from)} – ${formatDate(to)}`
+  if (y1 !== y2) return `${formatDate(from)} – ${formatDate(to)}`
+  if (m1 !== m2) return `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]} ${y2}`
+  return d1 === d2 ? formatDate(to) : `${d1}–${d2} ${MONTHS[m2 - 1]} ${y2}`
+}
+
+/** How old an observation is, in words: "today", "1 day old", "45 days old", "7 months old", "4 years old".
+ *  Show the exact date alongside (SourceLine does). */
+export function formatAgeDays(days: number | null | undefined): string {
+  if (missing(days)) return MISSING
+  if (days <= 0) return 'today'
+  if (days < 60) return days === 1 ? '1 day old' : `${days} days old`
+  if (days < 730) { const m = Math.floor(days / 30.44); return `${m} months old` }
+  const y = Math.floor(days / 365.25)
+  return y === 1 ? '1 year old' : `${y} years old`
+}
+
+/** Days between an ISO date and today (Pakistan calendar dates; no timezone shift). */
+export function daysSince(iso: string | null | undefined, today = new Date()): number | null {
+  if (!iso) return null
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return null
+  const t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((t - Date.UTC(y, m - 1, d)) / 86_400_000)
 }
 
 /** ISO date `n` weeks before today (for chart windows). */

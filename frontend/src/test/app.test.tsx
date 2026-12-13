@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
-import { formatDate, formatPct } from '../lib/format'
+import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
@@ -11,9 +11,31 @@ import { renderApp } from './render'
 describe('format', () => {
   it('shows dates unambiguously and changes with an arrow, not colour alone', () => {
     expect(formatDate('2026-12-02')).toBe('2 Dec 2026')
-    expect(formatPct(3.43)).toEqual({ text: '▲ +3.4 %', dir: 'up' })
-    expect(formatPct(-2)).toEqual({ text: '▼ −2.0 %', dir: 'down' })
+    expect(formatPct(3.43)).toEqual({ text: '▲ +3.4\u202F%', dir: 'up' })
+    expect(formatPct(-2)).toEqual({ text: '▼ \u22122.0\u202F%', dir: 'down' })
+    expect(formatPct(0.01)).toEqual({ text: '0.0\u202F%', dir: 'flat' })   // flat: no arrow
     expect(formatPct(null).text).toBe('—')
+  })
+
+  it('formats observed prices as published and forecasts in whole rupees (redesign §3)', () => {
+    expect(formatPrice(70)).toBe('Rs 70.00')
+    expect(formatForecast(81.68)).toBe('Rs 82')
+    expect(formatForecastRange(65.6, 103.2)).toBe('likely Rs 66–103')
+    expect(formatForecast(null)).toBe('—')
+    expect(formatSignedPct(-17.64)).toBe('\u221217.6\u202F%')
+    expect(formatPriceChange(-3.1)).toBe('\u2212Rs 3.10')
+    expect(formatCount(12345)).toBe('12,345')
+  })
+
+  it('writes date ranges and ages in words, with no ambiguity', () => {
+    expect(formatDateRange('2026-12-16', '2026-12-23')).toBe('16–23 Dec 2026')
+    expect(formatDateRange('2026-11-28', '2026-12-04')).toBe('28 Nov – 4 Dec 2026')
+    expect(formatDateRange('2026-12-28', '2027-01-03')).toBe('28 Dec 2026 – 3 Jan 2027')
+    expect(formatAgeDays(0)).toBe('today')
+    expect(formatAgeDays(1)).toBe('1 day old')
+    expect(formatAgeDays(45)).toBe('45 days old')
+    expect(formatAgeDays(220)).toBe('7 months old')
+    expect(formatAgeDays(1606)).toBe('4 years old')
   })
 })
 
@@ -48,7 +70,7 @@ describe('Dashboard (defining screen)', () => {
     server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
     renderApp('/dashboard')
     const strip = await screen.findByRole('list', { name: /Forecast of the weekly average price/ })
-    expect(within(strip).getByText('Rs 111.10')).toBeInTheDocument()
+    expect(within(strip).getByText('Rs 111')).toBeInTheDocument()   // a forecast: whole rupees
     expect(within(strip).getByText('In 4 weeks')).toBeInTheDocument()
     expect(screen.getByText(/Forecast \(not an observed price\)/)).toBeInTheDocument()
   })
@@ -82,7 +104,7 @@ describe('Forecasting', () => {
   it('shows forecast points and the model accuracy when served', async () => {
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json(F.seriesForecast(true))))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('Rs 114.40')).toBeInTheDocument()
+    expect(await screen.findByText('Rs 114')).toBeInTheDocument()
     expect(screen.getByText('0.81')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Show as table' })[0])
     expect(screen.getByRole('table', { name: 'Actual and forecast' })).toBeInTheDocument()
@@ -199,8 +221,8 @@ describe('AI market analyst (Sprint 6)', () => {
     expect(within(observed).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
     const forecast = screen.getByRole('region', { name: 'Forecasts' })
     expect(within(forecast).getByText(/an estimate, not an observed price/)).toBeInTheDocument()
-    expect(within(forecast).getByText('Rs 98.25')).toBeInTheDocument()
-    expect(within(observed).queryByText('Rs 98.25')).not.toBeInTheDocument()
+    expect(within(forecast).getByText('Rs 98')).toBeInTheDocument()
+    expect(within(observed).queryByText('Rs 98')).not.toBeInTheDocument()
     expect(screen.getByText(/every number checked against the data/)).toBeInTheDocument()
   })
 
@@ -338,7 +360,7 @@ describe('80 % range (2026-12-12)', () => {
     }
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json({ ...fc, forecast })))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('likely 106–118')).toBeInTheDocument()       // 111.1 - 5.4 .. 111.1 + 7.2
+    expect(await screen.findByText('likely Rs 106–118')).toBeInTheDocument()       // 111.1 - 5.4 .. 111.1 + 7.2
     expect(screen.getByText(/in past tests it did 81–82 % of the time/)).toBeInTheDocument()
   })
 

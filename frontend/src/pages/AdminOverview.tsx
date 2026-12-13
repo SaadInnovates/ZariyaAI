@@ -2,7 +2,7 @@ import { useCatalogOverview, useModels } from '../api/hooks'
 import { IconExternal } from '../components/icons'
 import { Card, EmptyState, ErrorState, Loading, PageHeader, PanelHeader, Stat, StatGrid, StatusPill, Table } from '../components/ui'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
-import { formatDate, formatDateTime } from '../lib/format'
+import { formatCount, formatDate, formatDateTime } from '../lib/format'
 
 const STAGE_TONE: Record<string, 'good' | 'info' | 'neutral'> = { production: 'good', staging: 'info', candidate: 'info' }
 
@@ -11,7 +11,7 @@ const STAGE_TONE: Record<string, 'good' | 'info' | 'neutral'> = { production: 'g
 export function AdminOverview() {
   const cat = useCatalogOverview()
   const models = useModels()
-  const n = new Intl.NumberFormat('en-PK')
+  const n = { format: formatCount }
 
   return (
     <div className="space-y-5">

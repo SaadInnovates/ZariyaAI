@@ -1,6 +1,9 @@
 // Helpers for the market report charts (kept out of component files for fast refresh).
 
-export const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)} %`)
+import { formatSignedPct } from './format'
+
+/** Signed percentage for the report tables; the formatting itself lives in lib/format. */
+export const pct = formatSignedPct
 
 /** Diverging cell colour: blue for positive, slate for negative, transparent near zero. `scale` = value of full colour. */
 export function heat(v: number | null | undefined, scale: number): string | undefined {
