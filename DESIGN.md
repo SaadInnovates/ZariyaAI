@@ -199,7 +199,14 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 ## Components
 
 - `price-hero`: figure, then the provenance line, then the change; the forecast lives in a separate `forecast-zone` below a dashed rule. An old price is shown in `muted` with a delayed banner that says it is not today's rate.
-- `button-primary`: at most one per view. Secondary actions use `button-secondary` or a text link.
+- `PriceFigure`: the digits in the serif with "Rs" at 0.55 em in `muted`, joined by a no-break space. Observed prices keep two decimals; forecasts are whole rupees in `forecast-text`; an observation that is not fresh is set in `muted`.
+- `forecast-zone`: one `ForecastCell` per horizon (when, figure, "likely Rs a–b", week). Under the cells is one visible provenance line; what "likely" means is inside a `Disclosure`.
+- `Disclosure` (native details with a turning chevron) holds secondary detail: exact figures, data used, explanations.
+- `Tooltip` opens on hover, keyboard focus and tap, and closes on Esc; it never holds the only copy of important information.
+- `CheckboxChip` is the one checkbox style for filters. `RangeDot` places today's price on a line between a low and a high written in rupees.
+- Status pills (`FreshnessPill`, `StatusPill`) have a compact variant (dot and word, no fill) for dense lists.
+- Ledger cells (`Stat` in `StatGrid`) let their notes wrap; nothing is cut off with an ellipsis.
+- `button-primary`: at most one per view. Secondary actions use `button-secondary` or a text link. On phones every button and field is at least 44 px tall.
 - Segmented controls are radio groups: the selected option is a raised `surface` chip with `primary` text, and arrow keys move the selection.
 - Every chart has a "Show as table" toggle and a footnote with its source and date.
 - Empty states say what is missing and give one next action. Errors say what failed, keep old numbers off screen and offer "Try again".

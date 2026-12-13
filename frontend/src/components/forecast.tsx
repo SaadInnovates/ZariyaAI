@@ -1,6 +1,7 @@
-import type { ForecastBlock, ForecastStatus } from '../api/types'
+import type { ForecastBlock, ForecastPoint, ForecastStatus } from '../api/types'
 import { modelLabel } from '../lib/brand'
-import { formatDate, formatDateTime, formatForecast, formatForecastRange } from '../lib/format'
+import { formatDate, formatDateTime, formatForecastRange, MISSING } from '../lib/format'
+import { Disclosure, PriceFigure } from './ui'
 import { unavailableText, warningText } from '../lib/forecastText'
 
 const HORIZONS = [1, 2, 4]
@@ -15,8 +16,8 @@ function rangeNote(block: ForecastBlock): string {
   return `"Likely" is the 80 % range (Rs/kg): the weekly average should fall inside it about 8 times in 10${held ? `; in past tests it did ${held} of the time` : ''}.`
 }
 
-/** Google-Weather-style strip: one column per horizon, in the forecast colour and clearly labelled as a forecast.
- *  Columns are split by dashed rules (dashed = forecast everywhere in Zariya). */
+/** The forecast zone: one column per horizon in the forecast colour, split by dashed rules (dashed = forecast everywhere
+ *  in Zariya). Under it one visible provenance line; what "likely" means sits in a Disclosure. */
 export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface' }: {
   block: ForecastBlock | null; status: ForecastStatus; reason: string; lastObs: string | null; tone?: 'surface' | 'tinted'
 }) {
@@ -28,18 +29,23 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
       </div>
     )
   }
+  const hasRange = block.points.some((p) => p.lower != null)
   return (
     <div>
       <HorizonRow block={block} horizons={HORIZONS} label="Forecast of the weekly average price" />
-      <p className="mt-3 mb-1.5 text-xs font-medium text-muted">Further ahead · a rough guide, with much wider ranges</p>
+      <p className="mt-3 mb-1.5 text-label font-medium text-muted lg:text-label-lg">Further ahead · a rough guide, with much wider ranges</p>
       <HorizonRow block={block} horizons={FAR} label="Forecast further ahead" compact />
-      <p className="mt-2.5 text-xs text-muted">
-        Forecast (not an observed price) of the weekly average, made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
+      <p className="mt-2.5 text-footnote text-muted lg:text-footnote-lg">
+        Forecast of the weekly average, not an observed price. Made {formatDateTime(block.generated_at)} from prices up to {formatDate(block.based_on_last_observation_date)}
         {block.model ? `, by the ${modelLabel(block.model)}` : ''}.
-        {block.points.some((p) => p.lower != null) && <> {rangeNote(block)}</>}
       </p>
+      {hasRange && (
+        <Disclosure summary={<>What &ldquo;likely&rdquo; means</>} className="mt-1.5 text-footnote lg:text-footnote-lg">
+          <p className="text-muted">{rangeNote(block)}</p>
+        </Disclosure>
+      )}
       {block.warnings.length > 0 && (
-        <ul className="mt-2 space-y-1 text-xs text-delayed">
+        <ul className="mt-2 space-y-1 text-footnote text-delayed lg:text-footnote-lg">
           {block.warnings.map((w) => <li key={w} className="flex gap-1.5"><span aria-hidden>⚠</span>{warningText(w)}</li>)}
         </ul>
       )}
@@ -49,28 +55,34 @@ export function ForecastStrip({ block, status, reason, lastObs, tone = 'surface'
 
 function HorizonRow({ block, horizons, label, compact = false }: { block: ForecastBlock; horizons: number[]; label: string; compact?: boolean }) {
   return (
-      <ul className={`grid ${horizons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-surface/80`} aria-label={label}>
-        {horizons.map((h) => {
-          const p = block.points.find((x) => x.horizon === h)
-          return p ? (
-            <li key={h} className="px-2 py-3 text-center sm:px-3">
-              <p className="text-xs font-medium text-forecast-text">In {h} week{h > 1 ? 's' : ''}</p>
-              <p className={`figure mt-1 font-semibold leading-tight text-forecast-text ${compact ? 'text-lg' : 'text-[1.35rem] sm:text-2xl'}`}>{formatForecast(p.yhat)}</p>
-              {p.lower != null && p.upper != null && (
-                <p className="num mt-0.5 text-[0.8125rem] text-forecast-text" title="80 % range: the weekly average is likely to fall between these two prices">
-                  {formatForecastRange(p.lower, p.upper)}
-                </p>
-              )}
-              <p className="mt-0.5 text-[0.75rem] text-muted">week to {formatDate(p.target_week)}</p>
-            </li>
-          ) : (
-            <li key={h} className="px-2 py-3 text-center sm:px-3">
-              <p className="text-xs font-medium text-muted">In {h} week{h > 1 ? 's' : ''}</p>
-              <p className="figure mt-1 text-[1.35rem] font-semibold leading-tight text-muted sm:text-2xl" aria-label="not forecast">—</p>
-              <p className="mt-0.5 text-[0.75rem] text-muted">not forecast</p>
-            </li>
-          )
-        })}
-      </ul>
+    <ul className={`grid ${horizons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-dashed divide-forecast/45 rounded-md border border-dashed border-forecast/45 bg-surface/80`} aria-label={label}>
+      {horizons.map((h) => <ForecastCell key={h} horizon={h} point={block.points.find((x) => x.horizon === h)} compact={compact} />)}
+    </ul>
+  )
+}
+
+/** One horizon: "In 2 weeks", the forecast in whole rupees, its likely range and the week it is for.
+ *  A horizon that is not forecast shows an em dash with "not forecast" (the reason is in the warnings below). */
+export function ForecastCell({ horizon, point, compact = false }: { horizon: number; point?: ForecastPoint; compact?: boolean }) {
+  const when = `In ${horizon} week${horizon > 1 ? 's' : ''}`
+  const size = compact ? 'text-lg' : 'text-figure-m lg:text-figure-m-lg'
+  if (!point) {
+    return (
+      <li className="px-2 py-3 text-center sm:px-3">
+        <p className="text-label font-medium text-muted lg:text-label-lg">{when}</p>
+        <p className={`figure mt-1 font-semibold leading-tight text-muted ${size}`} aria-label="not forecast">{MISSING}</p>
+        <p className="mt-0.5 text-footnote text-muted lg:text-footnote-lg">not forecast</p>
+      </li>
+    )
+  }
+  return (
+    <li className="px-2 py-3 text-center sm:px-3">
+      <p className="text-label font-medium text-forecast-text lg:text-label-lg">{when}</p>
+      <p className={`mt-1 font-semibold leading-tight ${size}`}><PriceFigure value={point.yhat} kind="forecast" /></p>
+      {point.lower != null && point.upper != null && (
+        <p className="num mt-0.5 text-[0.8125rem] text-forecast-text">{formatForecastRange(point.lower, point.upper)}</p>
+      )}
+      <p className="mt-0.5 text-footnote text-muted lg:text-footnote-lg">week to {formatDate(point.target_week)}</p>
+    </li>
   )
 }

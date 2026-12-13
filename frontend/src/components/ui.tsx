@@ -1,7 +1,7 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ForecastStatus, FreshnessStatus } from '../api/types'
 import { scrubModelNames } from '../lib/brand'
-import { formatAgeDays, formatDate, formatPct } from '../lib/format'
+import { formatAgeDays, formatDate, formatPct, MISSING, priceDigits } from '../lib/format'
 import { IconChart, IconRetry, IconTable } from './icons'
 
 type CardProps = { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; 'aria-labelledby'?: string; 'aria-label'?: string }
@@ -55,10 +55,19 @@ const FRESH: Record<FreshnessStatus, { label: string; cls: string }> = {
 
 const pill = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[0.2rem] text-xs font-medium leading-4'
 
-/** Freshness is always a word (+ age), never colour alone. */
-export function FreshnessPill({ status, ageDays }: { status: FreshnessStatus; ageDays?: number | null }) {
+const compactPill = 'inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium leading-4'
+
+/** Freshness is always a word (+ age), never colour alone. `compact`: dot and word only, no fill (dense lists). */
+export function FreshnessPill({ status, ageDays, compact = false }: { status: FreshnessStatus; ageDays?: number | null; compact?: boolean }) {
   const f = FRESH[status] ?? FRESH.no_data
   const age = ageDays === null || ageDays === undefined ? '' : ` · ${formatAgeDays(ageDays)}`
+  if (compact) {
+    return (
+      <span className={`${compactPill} ${f.cls.split(' ').find((c) => c.startsWith('text-'))}`}>
+        <span aria-hidden className="size-1.5 rounded-full bg-current" />{f.label}{age}
+      </span>
+    )
+  }
   return (
     <span className={`${pill} ${f.cls}`}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />{f.label}{age}
@@ -159,7 +168,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, f
           <button key={o.value} ref={(el) => { refs.current[i] = el }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)} onKeyDown={(e) => onKey(e, i)}
             className={`${full ? 'flex-1 sm:flex-none' : ''} whitespace-nowrap rounded-md font-medium transition-[background-color,color,box-shadow] duration-150
-              ${size === 'sm' ? 'px-2.5 py-1 text-[0.8125rem]' : 'px-3.5 py-[0.45rem] text-sm'}
+              ${size === 'sm' ? 'px-2.5 py-1 text-[0.8125rem]' : 'min-h-10 px-3.5 py-[0.45rem] text-sm sm:min-h-0'}
               ${on ? 'bg-surface text-primary shadow-[0_1px_2px_rgb(20_32_48/0.08),0_0_0_1px_rgb(20_32_48/0.06)]' : 'text-muted hover:text-text'}`}>
             {o.label}
           </button>
@@ -175,9 +184,9 @@ const TONE: Record<'good' | 'warn' | 'bad' | 'info' | 'neutral', string> = {
 }
 
 /** Small rounded status pill with a dot and a word: the word carries the meaning, the colour only repeats it. */
-export function StatusPill({ tone, children }: { tone: keyof typeof TONE; children: ReactNode }) {
+export function StatusPill({ tone, children, compact = false }: { tone: keyof typeof TONE; children: ReactNode; compact?: boolean }) {
   return (
-    <span className={`${pill} ${TONE[tone]}`}>
+    <span className={compact ? `${compactPill} ${TONE[tone].split(' ')[1]}` : `${pill} ${TONE[tone]}`}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />{children}
     </span>
   )
@@ -188,13 +197,13 @@ export function RunStatusPill({ status }: { status: string }) {
   return <StatusPill tone={RUN_TONE[status] ?? 'neutral'}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusPill>
 }
 
-/** One figure in a ledger grid (see StatGrid): label, value, optional note. No box of its own. */
+/** One figure in a ledger grid (see StatGrid): label, value, optional note (wraps; never cut off). No box of its own. */
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <div className="min-w-0 bg-surface px-4 py-3.5">
       <p className="text-xs font-medium text-muted">{label}</p>
       <p className="num mt-1 text-lg font-semibold">{value}</p>
-      {sub && <p className="mt-0.5 truncate text-xs text-muted">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
     </div>
   )
 }
@@ -242,5 +251,88 @@ export function Table({ head, rows, caption, align = [], className = '' }: { hea
         ))}
       </tbody>
     </table>
+  )
+}
+
+/** A price as a figure: "Rs" set smaller and muted, the digits in the serif. Observed prices keep their paisa ("70.00");
+ *  a forecast is whole rupees in the forecast colour. `old`: an observation that is not fresh is shown in muted ink. */
+export function PriceFigure({ value, kind = 'observed', old = false, className = '' }: {
+  value: number | null | undefined; kind?: 'observed' | 'forecast'; old?: boolean; className?: string
+}) {
+  if (value === null || value === undefined) return <span className={`figure text-muted ${className}`}>{MISSING}</span>
+  const ink = kind === 'forecast' ? 'text-forecast-text' : old ? 'text-muted' : 'text-text'
+  return (
+    <span className={`figure whitespace-nowrap ${ink} ${className}`}>
+      <span className="text-[0.55em] font-medium tracking-normal text-muted">Rs&nbsp;</span>{priceDigits(value, kind)}
+    </span>
+  )
+}
+
+/** A native <details>: the summary is a real button for keyboards and screen readers; the chevron turns when open. */
+export function Disclosure({ summary, children, className = '' }: { summary: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <details className={`group ${className}`}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-control font-medium text-primary select-none hover:text-primary-strong [&::-webkit-details-marker]:hidden">
+        <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 transition-transform duration-[var(--motion-fast)] group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 4 4 4-4 4" /></svg>
+        {summary}
+      </summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  )
+}
+
+/** A short explanation that opens on hover, on keyboard focus and on tap (phones have no hover); Esc closes it. */
+export function Tooltip({ label, children }: { label: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" aria-describedby={open ? id : undefined} onClick={() => setOpen(true)}
+        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+        className="inline-flex cursor-help items-center rounded-control text-left">
+        {children}
+      </button>
+      {open && (
+        <span role="tooltip" id={id}
+          className="fade-in absolute bottom-full left-1/2 z-[var(--z-popover)] mb-2 w-max max-w-[16rem] -translate-x-1/2 rounded-control bg-text px-2.5 py-1.5 text-xs leading-snug font-normal text-surface shadow-[var(--shadow-float)]">
+          {label}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** One checkbox style for filters: a chip that fills with the primary tint and shows a tick when on. */
+export function CheckboxChip({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+  return (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-sm transition-colors duration-[var(--motion-fast)] hover:border-faint has-[:checked]:border-primary-line has-[:checked]:bg-primary-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary sm:min-h-9">
+      <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-border-strong bg-surface text-white peer-checked:border-primary peer-checked:bg-primary">
+        {checked && <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m3.5 8.5 3 3 6-7" /></svg>}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+/** Where today's price sits between a low and a high: a dot on a line, both ends written in rupees. */
+export function RangeDot({ low, high, position, label = 'of the past-year range' }: { low: number | null; high: number | null; position: number | null; label?: string }) {
+  if (position == null || low == null || high == null) return <span className="text-muted">{MISSING}</span>
+  const pct = Math.max(0, Math.min(100, position))
+  return (
+    <span className="flex min-w-[11rem] items-center gap-2 text-xs text-muted">
+      <span className="num whitespace-nowrap">Rs&nbsp;{Math.round(low)}</span>
+      <span className="relative h-1.5 flex-1 rounded-full bg-sunken" aria-hidden>
+        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-surface" style={{ left: `${pct}%` }} />
+      </span>
+      <span className="num whitespace-nowrap">Rs&nbsp;{Math.round(high)}</span>
+      <span className="sr-only">{`today at ${Math.round(pct)} % ${label}`}</span>
+    </span>
   )
 }

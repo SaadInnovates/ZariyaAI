@@ -34,6 +34,8 @@ export const MISSING = '—'
 export const THIN = ' '
 /** True minus (U+2212): lines up with "+" in tabular figures. */
 export const MINUS = '−'
+/** No-break space after "Rs", so the currency never ends a line on its own. */
+const NB = '\u00A0'
 
 const missing = (v: number | null | undefined): v is null | undefined => v === null || v === undefined || Number.isNaN(v)
 
@@ -43,25 +45,31 @@ const grouped = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
 
 /** Observed price, as published: 123.4 -> "Rs 123.40" (two decimals, so prices line up in tabular columns). */
 export function formatPrice(v: number | null | undefined): string {
-  return missing(v) ? MISSING : `Rs ${pkr.format(v)}`
+  return missing(v) ? MISSING : `Rs${NB}${pkr.format(v)}`
 }
 
 /** A forecast is an estimate: whole rupees only, never decimals. 81.68 -> "Rs 82". */
 export function formatForecast(v: number | null | undefined): string {
-  return missing(v) ? MISSING : `Rs ${pkrWhole.format(Math.round(v))}`
+  return missing(v) ? MISSING : `Rs${NB}${pkrWhole.format(Math.round(v))}`
 }
 
 /** The 80 % range of a forecast: "likely Rs 66–103". */
 export function formatForecastRange(lower: number | null | undefined, upper: number | null | undefined): string {
   if (missing(lower) || missing(upper)) return MISSING
-  return `likely Rs ${pkrWhole.format(Math.round(lower))}–${pkrWhole.format(Math.round(upper))}`
+  return `likely Rs${NB}${pkrWhole.format(Math.round(lower))}–${pkrWhole.format(Math.round(upper))}`
 }
 
 /** A signed rupee difference: "+Rs 4.20", "−Rs 3.10", "Rs 0.00". */
 export function formatPriceChange(v: number | null | undefined): string {
   if (missing(v)) return MISSING
   const r = Number(v.toFixed(2))
-  return `${r > 0 ? '+' : r < 0 ? MINUS : ''}Rs ${pkr.format(Math.abs(r))}`
+  return `${r > 0 ? '+' : r < 0 ? MINUS : ''}Rs${NB}${pkr.format(Math.abs(r))}`
+}
+
+/** The number of a price without "Rs", for PriceFigure (which sets "Rs" smaller): "70.00" observed, "82" forecast. */
+export function priceDigits(v: number | null | undefined, kind: 'observed' | 'forecast' = 'observed'): string {
+  if (missing(v)) return MISSING
+  return kind === 'forecast' ? pkrWhole.format(Math.round(v)) : pkr.format(v)
 }
 
 export const UNIT_LABEL: Record<string, string> = { pkr_per_kg: 'per kg' }

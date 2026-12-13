@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { useCities, useCommodities, useCompare } from '../api/hooks'
 import { MultiLineChart } from '../components/charts'
-import { Card, ChartOrTable, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table, UrduName } from '../components/ui'
+import { Card, ChartOrTable, CheckboxChip, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table, UrduName } from '../components/ui'
 import { formatDate, formatPrice, weeksAgo } from '../lib/format'
 import { byFeatured, marketOf, SCOPE_CITIES } from '../lib/scope'
 
 type Mode = 'cities' | 'commodities'
 
 // a checkbox drawn as a selectable chip; the real checkbox stays visible for clarity
-const chip = 'flex cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm transition-colors duration-150 hover:border-faint has-[:checked]:border-primary-line has-[:checked]:bg-primary-soft'
 
 export function Compare() {
   const commodities = useCommodities()
@@ -50,7 +49,7 @@ export function Compare() {
             <fieldset className="text-sm"><legend className="font-medium">Cities</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {SCOPE_CITIES.map((c) => (
-                  <label key={c} className={chip}><input type="checkbox" checked={picked.includes(c)} onChange={() => toggle(picked, setPicked, c)} />{cityName(c)}</label>
+                  <CheckboxChip key={c} checked={picked.includes(c)} onChange={() => toggle(picked, setPicked, c)}>{cityName(c)}</CheckboxChip>
                 ))}
               </div>
             </fieldset>
@@ -63,7 +62,7 @@ export function Compare() {
             <fieldset className="text-sm"><legend className="font-medium">Commodities (2 to 6)</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {scopeC.map((c) => (
-                  <label key={c.code} className={chip}><input type="checkbox" checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)} />{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></label>
+                  <CheckboxChip key={c.code} checked={pickedC.includes(c.code)} onChange={() => toggle(pickedC, setPickedC, c.code)}>{c.name_en} <UrduName text={c.name_ur} className="text-sm text-muted" /></CheckboxChip>
                 ))}
               </div>
             </fieldset>

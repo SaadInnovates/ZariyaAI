@@ -7,7 +7,7 @@ import { ForecastStrip } from '../components/forecast'
 import { unavailableText } from '../lib/forecastText'
 import { SeriesPicker } from '../components/SeriesPicker'
 import { useSeriesParams } from '../components/useSeriesParams'
-import { Card, ChartOrTable, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Segmented, Table } from '../components/ui'
+import { Card, ChartOrTable, Disclosure, ErrorState, ForecastStatusPill, Loading, PageHeader, PanelHeader, Segmented, Table } from '../components/ui'
 import { formatDate, formatDateTime, formatDecimal, formatForecast, formatPrice, titleCase } from '../lib/format'
 import { cityOf } from '../lib/scope'
 import { FORECAST_MODEL_NAME, modelFamilyLabel, modelRelease } from '../lib/brand'
@@ -202,13 +202,12 @@ function SeriesCheck({ name, model }: { name: string; model: ForecastModel }) {
         })}
       </ul>
       <p className="mt-3 text-xs text-muted">Bar: the model's average error, where the grey line is "same as last week" (100). Shorter is better; only horizons left of the line are shown.</p>
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer font-medium text-primary">Exact figures</summary>
+      <Disclosure summary="Exact figures" className="mt-4 text-sm">
         <Table caption="Accuracy of this series and of all series" head={['Weeks', 'MASE here', 'Checks', 'All series']} align={['left', 'right', 'right', 'right']}
           rows={hs.map((h) => [h, formatDecimal(sm[h]?.mase), sm[h]?.n ?? '—', formatDecimal(pooled[h]?.mase)])} />
         <p className="mt-2 text-xs text-muted">MASE = the model's average error divided by the error of repeating last week's price (below 1 is better). "All series" pools the {model.series_evaluated ?? ''} series the model was tested on. A horizon is shown only with MASE below 1 over at least {min} past forecasts.
           {pooled['1']?.mae != null && <> Across all series the average error is {hs.map((h) => pooled[h]?.mae != null ? `${formatPrice(pooled[h]!.mae)} (${h} wk)` : null).filter(Boolean).join(', ')} per kg.</>}</p>
-      </details>
+      </Disclosure>
     </>
   )
 }

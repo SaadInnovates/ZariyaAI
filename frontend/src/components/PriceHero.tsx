@@ -1,8 +1,8 @@
 import { Link } from 'react-router'
 import type { DashboardItem } from '../api/types'
-import { formatDate, formatPrice } from '../lib/format'
+import { formatDate } from '../lib/format'
 import { ForecastStrip } from './forecast'
-import { Change, SourceLine, UrduName } from './ui'
+import { Change, PriceFigure, SourceLine, UrduName } from './ui'
 
 /** The dashboard price card (DESIGN-BRIEF, Google Weather): today's rate as one big figure, its source, date and
  *  freshness right under it, the change since last week; then, in its own tinted zone with a dashed edge, the
@@ -23,8 +23,8 @@ export function PriceHero({ item, cityName }: { item: DashboardItem; cityName: s
 
         {item.latest ? (
           <>
-            <p className={`figure mt-5 text-[2.9rem] font-semibold leading-none sm:text-[3.6rem] ${old ? 'text-muted' : 'text-text'}`}>
-              {formatPrice(item.latest.price)}<span className="ml-2 align-baseline font-sans text-base font-medium tracking-normal text-muted">per kg</span>
+            <p className="mt-5 text-hero-figure font-semibold leading-none lg:text-hero-figure-lg">
+              <PriceFigure value={item.latest.price} old={!!old} /><span className="ml-2 align-baseline font-sans text-base font-medium tracking-normal text-muted">per kg</span>
             </p>
             <div className="mt-3">
               <SourceLine source="AMIS" date={item.latest.date} status={item.freshness?.status} ageDays={item.freshness?.age_days} />

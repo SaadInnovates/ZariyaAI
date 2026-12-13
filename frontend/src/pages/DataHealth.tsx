@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useCatalogOverview, useCommodities, useDataHealth, useHealth, useIngestionRuns, useWeather } from '../api/hooks'
 import type { FreshnessStatus } from '../api/types'
 import { WeatherChart } from '../components/charts'
-import { Card, ChartOrTable, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, PanelHeader, RunStatusPill, Segmented, StatusPill, Table } from '../components/ui'
+import { Card, ChartOrTable, CheckboxChip, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, PanelHeader, RunStatusPill, Segmented, StatusPill, Table } from '../components/ui'
 import { formatDate, formatDateTime, titleCase } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import { SCOPE_CITIES } from '../lib/scope'
@@ -66,9 +66,9 @@ export function DataHealth() {
       <Card aria-labelledby="series-h">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 id="series-h" className="section-title">Price series</h2>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={onlyBehind} onChange={(e) => setOnlyBehind(e.target.checked)} />Only series that are behind</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={onlyScope} onChange={(e) => setOnlyScope(e.target.checked)} />Only Lahore, Faisalabad, Multan AMIS</label>
+          <div className="flex flex-wrap gap-2">
+            <CheckboxChip checked={onlyBehind} onChange={setOnlyBehind}>Only series that are behind</CheckboxChip>
+            <CheckboxChip checked={onlyScope} onChange={setOnlyScope}>Only Lahore, Faisalabad, Multan AMIS</CheckboxChip>
           </div>
         </div>
         {data.data && (

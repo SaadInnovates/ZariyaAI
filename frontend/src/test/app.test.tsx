@@ -1,12 +1,19 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
+import { CheckboxChip, PriceFigure, Tooltip } from '../components/ui'
 import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
 import { renderApp } from './render'
+
+/** Matches the element whose whole visible text is `t` (PriceFigure sets "Rs" in its own span, so plain getByText
+ *  cannot see "Rs 105.50" as one string). The innermost such element only, so there is one match per figure. */
+const norm = (x: string | null | undefined) => (x ?? '').replace(/\s+/g, ' ').trim()
+const fullText = (t: string) => (_: string, el: Element | null) =>
+  !!el && norm(el.textContent) === t && ![...el.children].some((c) => norm(c.textContent) === t)
 
 describe('format', () => {
   it('shows dates unambiguously and changes with an arrow, not colour alone', () => {
@@ -18,12 +25,12 @@ describe('format', () => {
   })
 
   it('formats observed prices as published and forecasts in whole rupees (redesign §3)', () => {
-    expect(formatPrice(70)).toBe('Rs 70.00')
-    expect(formatForecast(81.68)).toBe('Rs 82')
-    expect(formatForecastRange(65.6, 103.2)).toBe('likely Rs 66–103')
+    expect(formatPrice(70)).toBe('Rs\u00A070.00')   // no-break space: "Rs" never ends a line
+    expect(formatForecast(81.68)).toBe('Rs\u00A082')
+    expect(formatForecastRange(65.6, 103.2)).toBe('likely Rs\u00A066–103')
     expect(formatForecast(null)).toBe('—')
     expect(formatSignedPct(-17.64)).toBe('\u221217.6\u202F%')
-    expect(formatPriceChange(-3.1)).toBe('\u2212Rs 3.10')
+    expect(formatPriceChange(-3.1)).toBe('\u2212Rs\u00A03.10')
     expect(formatCount(12345)).toBe('12,345')
   })
 
@@ -43,7 +50,7 @@ describe('Dashboard (defining screen)', () => {
   it('shows the price with its source, date and freshness, and says why there is no forecast', async () => {
     renderApp('/dashboard')
     const hero = await screen.findByRole('article')
-    expect(within(hero).getByText('Rs 105.50')).toBeInTheDocument()
+    expect(within(hero).getByText(fullText('Rs 105.50'))).toBeInTheDocument()
     expect(within(hero).getByText('AMIS')).toBeInTheDocument()
     expect(within(hero).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
     expect(within(hero).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
@@ -70,9 +77,9 @@ describe('Dashboard (defining screen)', () => {
     server.use(http.get(api('/dashboard/'), () => HttpResponse.json(F.dashboard(true))))
     renderApp('/dashboard')
     const strip = await screen.findByRole('list', { name: /Forecast of the weekly average price/ })
-    expect(within(strip).getByText('Rs 111')).toBeInTheDocument()   // a forecast: whole rupees
+    expect(within(strip).getByText(fullText('Rs 111'))).toBeInTheDocument()   // a forecast: whole rupees
     expect(within(strip).getByText('In 4 weeks')).toBeInTheDocument()
-    expect(screen.getByText(/Forecast \(not an observed price\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Forecast of the weekly average, not an observed price/)).toBeInTheDocument()
   })
 
   it('lists a commodity without data honestly and lets the user pick another', async () => {
@@ -89,7 +96,7 @@ describe('Dashboard (defining screen)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('database unavailable')
     expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-    expect(screen.queryByText('Rs 105.50')).not.toBeInTheDocument()
+    expect(screen.queryByText(fullText('Rs 105.50'))).not.toBeInTheDocument()
   })
 })
 
@@ -104,7 +111,7 @@ describe('Forecasting', () => {
   it('shows forecast points and the model accuracy when served', async () => {
     server.use(http.get(api('/forecasts/'), () => HttpResponse.json(F.seriesForecast(true))))
     renderApp('/forecasting?commodity=tomato&city=lahore')
-    expect(await screen.findByText('Rs 114')).toBeInTheDocument()
+    expect(await screen.findByText(fullText('Rs 114'))).toBeInTheDocument()
     expect(screen.getByText('0.81')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Show as table' })[0])
     expect(screen.getByRole('table', { name: 'Actual and forecast' })).toBeInTheDocument()
@@ -194,7 +201,7 @@ describe('Stitch redesign (2026-12-10)', () => {
   it('the landing page previews a real dashboard price, with its source and date', async () => {
     renderApp('/')
     const card = await screen.findByRole('article', { name: 'Tomato' })
-    expect(within(card).getByText('Rs 105.50')).toBeInTheDocument()
+    expect(within(card).getByText(fullText('Rs 105.50'))).toBeInTheDocument()
     expect(within(card).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
   })
 
@@ -230,13 +237,13 @@ describe('AI market analyst (Sprint 6)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
     expect(await screen.findByText(/Tomato in Lahore: Rs 105.50 per kg/)).toBeInTheDocument()
     const observed = screen.getByRole('region', { name: 'Observed prices' })
-    expect(within(observed).getByText('Rs 105.50')).toBeInTheDocument()
+    expect(within(observed).getByText(fullText('Rs 105.50'))).toBeInTheDocument()
     expect(within(observed).getByText('Observed 2 Dec 2026')).toBeInTheDocument()
     expect(within(observed).getByText(/Fresh · 1 day old/)).toBeInTheDocument()
     const forecast = screen.getByRole('region', { name: 'Forecasts' })
     expect(within(forecast).getByText(/an estimate, not an observed price/)).toBeInTheDocument()
-    expect(within(forecast).getByText('Rs 98')).toBeInTheDocument()
-    expect(within(observed).queryByText('Rs 98')).not.toBeInTheDocument()
+    expect(within(forecast).getByText(fullText('Rs 98'))).toBeInTheDocument()
+    expect(within(observed).queryByText(fullText('Rs 98'))).not.toBeInTheDocument()
     expect(screen.getByText(/every number checked against the data/)).toBeInTheDocument()
   })
 
@@ -390,7 +397,7 @@ describe('STL decomposition (2026-12-12)', () => {
     renderApp('/analytics?commodity=tomato&city=lahore')
     expect(await screen.findByText('71 % · strong')).toBeInTheDocument()
     expect(screen.getByText('64 % · strong')).toBeInTheDocument()
-    expect(screen.getByText('Rs 82')).toBeInTheDocument()
+    expect(screen.getByText(fullText('Rs 82'))).toBeInTheDocument()
     expect(screen.getByText(/2 weeks without a price were bridged/)).toBeInTheDocument()
   })
 
@@ -398,5 +405,33 @@ describe('STL decomposition (2026-12-12)', () => {
     server.use(http.get(api('/analytics/decomposition/'), () => HttpResponse.json({ ...F.decomposition, ok: false, points: [], note: 'needs 104 weeks of prices without a gap longer than 2 weeks; the latest such stretch has 30' })))
     renderApp('/analytics?commodity=okra&city=faisalabad')
     expect(await screen.findByText('Not enough continuous weekly prices to split this series')).toBeInTheDocument()
+  })
+})
+
+describe('Primitives (redesign phase 3)', () => {
+  it('a tooltip opens on keyboard focus and on tap, and Esc closes it', async () => {
+    render(<Tooltip label="80 % range">likely</Tooltip>)
+    const trigger = screen.getByRole('button', { name: 'likely' })
+    await userEvent.tab()
+    expect(trigger).toHaveFocus()
+    expect(screen.getByRole('tooltip')).toHaveTextContent('80 % range')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    await userEvent.click(trigger)   // a tap on a phone
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+  })
+
+  it('a checkbox chip is a real checkbox', async () => {
+    const seen: boolean[] = []
+    render(<CheckboxChip checked={false} onChange={(v) => seen.push(v)}>Only series that are behind</CheckboxChip>)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Only series that are behind' }))
+    expect(seen).toEqual([true])
+  })
+
+  it('a price figure keeps "Rs" with its digits; a forecast is whole rupees; a missing price is a dash', () => {
+    render(<><PriceFigure value={70} /><PriceFigure value={81.68} kind="forecast" /><PriceFigure value={null} /></>)
+    expect(screen.getByText(fullText('Rs 70.00'))).toBeInTheDocument()
+    expect(screen.getByText(fullText('Rs 82'))).toHaveClass('text-forecast-text')
+    expect(screen.getByText('—')).toBeInTheDocument()
   })
 })

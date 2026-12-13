@@ -67,7 +67,7 @@ export function Dashboard() {
                         <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                           <span className="num font-semibold text-muted">{formatPrice(i.latest.price)}</span>
                           <span className="text-xs text-muted">from {formatDate(i.latest.date)}</span>
-                          <FreshnessPill status={i.freshness.status} />
+                          <FreshnessPill compact status={i.freshness.status} />
                         </span>
                       ) : i.latest ? (
                         <span className="flex shrink-0 flex-col items-end text-right">

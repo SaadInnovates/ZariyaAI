@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAskAssistant, useAssistantStatus } from '../api/hooks'
 import type { AssistantAnswer, AssistantFact } from '../api/types'
 import { IconSend } from '../components/icons'
-import { ErrorState, FreshnessPill, PageHeader, Segmented } from '../components/ui'
+import { Disclosure, ErrorState, FreshnessPill, PageHeader, PriceFigure, Segmented } from '../components/ui'
 import { ASSISTANT_NAME, scrubModelNames } from '../lib/brand'
-import { formatDate, formatForecast, formatPrice, titleCase } from '../lib/format'
+import { formatDate, titleCase } from '../lib/format'
 
 type Lang = 'auto' | 'en' | 'ur'
 interface Turn { id: number; question: string; answer?: AssistantAnswer; error?: unknown }
@@ -120,9 +120,8 @@ function TurnView({ turn, onRetry }: { turn: Turn; onRetry: () => void }) {
           <Facts facts={a.facts} />
           <p className="mt-4 border-t border-border pt-3 text-xs text-muted">{footer(a)}</p>
           {a.tools_used.length > 0 && (
-            <details className="mt-2 text-xs text-muted">
-              <summary className="cursor-pointer select-none hover:text-text">Data used</summary>
-              <ul className="mt-1.5 space-y-0.5 pl-4">
+            <Disclosure summary="Data used" className="mt-2 text-xs text-muted">
+              <ul className="space-y-0.5 pl-4">
                 {a.tools_used.map((c, i) => (
                   <li key={i} className="list-disc">
                     <span className="font-medium text-text">{titleCase(c.name.replace(/^get_/, ''))}</span>{' '}
@@ -130,7 +129,7 @@ function TurnView({ turn, onRetry }: { turn: Turn; onRetry: () => void }) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           )}
         </div>
       )}
@@ -159,7 +158,7 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
             {observed.map((f, i) => (
               <li key={i} className="rounded-md border border-border bg-bg/60 p-3">
                 <p className="text-sm text-muted">{f.label}{f.kind === 'statistic' ? '' : f.note ? `, ${scrubModelNames(f.note)}` : ''}</p>
-                <p className="figure mt-0.5 text-xl font-semibold">{formatPrice(f.value)} <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg</span></p>
+                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg</span></p>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                   <span className="font-medium text-text">{f.source}</span>
                   <span>{f.kind === 'statistic' ? scrubModelNames(f.note) : `Observed ${formatDate(f.date)}`}</span>
@@ -177,7 +176,7 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
             {forecast.map((f, i) => (
               <li key={i} className="rounded-md border border-dashed border-forecast bg-forecast-soft p-3">
                 <p className="text-sm text-forecast-text">{f.label}, week to {formatDate(f.date)}</p>
-                <p className="figure mt-0.5 text-xl font-semibold text-forecast-text">{formatForecast(f.value)} <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg (weekly average)</span></p>
+                <p className="mt-0.5 text-xl font-semibold"><PriceFigure value={f.value} kind="forecast" /> <span className="font-sans text-sm font-normal tracking-normal text-muted">per kg (weekly average)</span></p>
                 {f.note && <p className="mt-1 text-xs text-muted">{scrubModelNames(f.note)}</p>}
               </li>
             ))}

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useCities, useMovers } from '../api/hooks'
 import type { MoverRow } from '../api/types'
-import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, Segmented, Table, UrduName } from '../components/ui'
+import { Card, Change, EmptyState, ErrorState, FreshnessPill, Loading, PageHeader, RangeDot, Segmented, Table, UrduName } from '../components/ui'
 import { formatDate, formatPrice, titleCase } from '../lib/format'
 import { marketOf, SCOPE_CITIES } from '../lib/scope'
 
@@ -74,7 +74,7 @@ export function Movers() {
                   </Link>,
                   <span>{formatPrice(r.latest.price)}<span className="block text-xs font-normal text-muted">{formatDate(r.latest.date)}</span></span>,
                   <Change pct={r.change_pct['7d']} />, <Change pct={r.change_pct['30d']} />, <Change pct={r.change_pct['365d']} />,
-                  <RangeBar low={r.week52.low} high={r.week52.high} position={r.week52.position} />,
+                  <RangeDot low={r.week52.low} high={r.week52.high} position={r.week52.position} />,
                   <FreshnessPill status={r.freshness.status} ageDays={r.freshness.age_days} />,
                 ])} />
             </div>
@@ -110,20 +110,5 @@ function MoverList({ id, title, rows, win, city, empty }: { id: string; title: s
         </ol>
       )}
     </Card>
-  )
-}
-
-/** Where today's price sits between the past year's low and high (a dot on a line, with both ends written out). */
-function RangeBar({ low, high, position }: { low: number | null; high: number | null; position: number | null }) {
-  if (position == null) return <span className="text-muted">—</span>
-  return (
-    <span className="relative flex min-w-[10rem] items-center gap-2 text-xs text-muted" title={`${Math.round(position)} % of the way from the low to the high`}>
-      <span className="num">{Math.round(low ?? 0)}</span>
-      <span className="relative h-1.5 flex-1 rounded-full bg-sunken" aria-hidden>
-        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" style={{ left: `${position}%` }} />
-      </span>
-      <span className="num">{Math.round(high ?? 0)}</span>
-      <span className="sr-only">{`today at ${Math.round(position)} % of the past-year range`}</span>
-    </span>
   )
 }
