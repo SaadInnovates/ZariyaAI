@@ -46,3 +46,16 @@ Consequences in code (2026-12-13):
 - Vercel Services is Beta. Fallback if it misbehaves: two Vercel projects (frontend, API) with CORS/CSRF set for the
   frontend domain.
 - If the repository is inactive for 60 days GitHub disables scheduled workflows; re-enable them or push a commit.
+
+## Revision — 2026-12-13 (cold start)
+Measured live on 2026-12-13: the first API request after idle took 15.3 s (`/health`) and 18.7 s (`/dashboard/`);
+warm requests took about 4–5 s. `X-Vercel-Id` showed the function in `iad1` (US East), while the Supabase pooler is
+in `ap-southeast-2` (Sydney), so every query crossed the Pacific. Django's local start-up was 8.5 s, of which the
+assistant's LangChain/LangGraph imports were about 3.3 s.
+1. The API function is pinned to `syd1`, next to the database (`vercel.json`, `services.api.functions.regions`;
+   Hobby allows one region of choice).
+2. The assistant is imported on its first request, not at Django start-up (`apps/assistant/views.py`); local start-up
+   fell to about 3.9 s with the assistant API tests passing (11/11).
+Effect on the live site: **pending** until the branch is deployed and re-measured. Page HTML and static files are
+still served from Vercel's global edge; only API calls run in Sydney. The point is to sit next to the database: one
+long hop per request instead of one per query.

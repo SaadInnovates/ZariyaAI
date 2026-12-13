@@ -4,6 +4,8 @@ Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mock
 
 Last updated: **2026-12-13 (Day 18, MVP target day)** — Sprints 0–6 ✅ and ADR-0015 ✅. `forecast-all-commodities` (premium redesign, ADR-0015, analytics features, 80 % ranges, 1–12-week forecasts, ensemble model, LangSmith, Groq failover) **fast-forwarded into `main` (`9eb8519`) on 2026-12-13** after all checks passed (Python 336, vitest 35, build, assistant evaluation 18/18 template mode). Live: model `chronos3_small_ens/2026-12-12_2bad52a5`, forecast run 11 (83 of 123 series, 1–12 weeks). **Next: Sprint 7 (deployment, local production-like + VPS runbook), 14–16 Dec.** Earlier status lines (Day 7) are kept in the sprint sections below.
 
+**Post-MVP polish, 2026-12-13 (branches `ui-redesign` → `brand-refresh`, local commits, not yet pushed or deployed)** — see the section "Post-MVP: redesign, units, cold start, backups, brand refresh" below.
+
 ## Delivery tracker (18 + 3 days)
 
 | Day | Date | Planned | Status | Notes |
@@ -204,6 +206,26 @@ run on the app server (`run_scheduler`). Recorded in ADR-0011 (revision 2026-12-
 | 9 | **Groq key failover** (owner decision 2026-12-13: keys of the 5 team members, each from their own account, with their permission): `GROQ_API_KEYS=k1,k2,...` in `.env` (plus `GROQ_API_KEY`); the first key is used, and on a rate limit / rejected key / Groq server error / no connection the same request goes to the next key (`with_fallbacks`; tools and structured output reach every key; a 400 bad request is not repeated). Keys never logged | ✅ | `ai/tests/test_llm.py` 4 passed; live E01 with the single current key: PASS |
 
 Known limits (template mode): a commodity Zariya does not cover ("mango") gets "which commodity?" rather than "not covered" (the LLM understanding step names it); suggestion lists are alphabetical among commodities with data.
+
+## Post-MVP: redesign, units, cold start, backups, brand refresh (2026-12-13)
+
+| Item | Status | Evidence |
+|---|---|---|
+| "Rate Sheet" frontend redesign, phases 0–6 (branch `ui-redesign`, commits `9f47cfc` … `99f9a80`) | ✅ local | tsc/oxlint/build clean; vitest 49/49; Lighthouse accessibility 100 on all 11 routes; screenshots `artifacts/figures/ui/redesign_phase6/` |
+| Compare lists only series with a price, max 6, unit gating (`f11bdfe`) | ✅ local | vitest Compare tests |
+| Prices name their own unit (bananas per dozen) in frontend (`5aee2c5`), API and assistant (`6981665`) | ✅ local | `test_forecast_and_dashboard_report_the_series_unit`, `test_prices_name_their_own_unit`; full pytest 340 passed |
+| Cold start: API pinned to `syd1`, assistant loaded lazily (`185d4cd`, ADR-0016 revision) | 🟡 | Local start-up 8.5 s → 3.9 s; live before: 15.3 s / 18.7 s first request (function in `iad1`, DB in Sydney). **Live effect pending deploy + re-measure** |
+| Backups: inspected only (owner: no cloud writes) | ⏳ gap | See below |
+| Brand refresh: navy `#0F183D` / white / hot pink `#FF3D8B`, Three.js landing + light app wave (`2225581`, branch `brand-refresh`) | ✅ local, awaiting owner review | tsc/oxlint clean; vitest 49/49; build OK; Lighthouse accessibility 100 on 8 routes (`/`, dashboard, explorer, report, forecasting, compare, assistant, data-health); screenshots at 390 and 1440 px in `artifacts/figures/ui/brand_refresh/`, no horizontal overflow, no console errors |
+| Phone hero seam (line under the hero copy) | ✅ local | Hero is now one solid navy; `landing_390.png` |
+| Heat grids above average were blank (Tailwind dropped tokens read only from JS) | ✅ local | `@theme static`; `report_heat_1440.png` |
+
+**Backup findings (2026-12-13, read-only):**
+- No backup job exists: none of the 8 GitHub workflows dumps the database or copies the raw bucket; no dump files in the repo.
+- `docs/DEPLOYMENT.md` §5 plans nightly `pg_dump` (7 daily + 4 weekly, off-site) and a restore drill; `docs/OPERATIONS.md` §5 has a manual local `pg_dump` command (Docker DB). Neither is implemented for Supabase; the restore drill (OPS-04) has not been done.
+- Supabase (docs read 2026-12-13): daily backups only on Pro (7 days) / Team (14) / Enterprise; **Free plan: "Automatic backups — Not included"**, Supabase recommends `supabase db dump` with off-site copies. PITR is a paid add-on. Database backups **never include Storage objects** (the raw AMIS payloads and model files in the bucket). The project's plan has not been checked in the dashboard (assumed Free) — **pending owner check**.
+- Risk: the database and the raw provenance archive each exist only once, at one provider. The raw payloads can partly be re-fetched from AMIS, but history older than AMIS keeps online cannot.
+- Suggested next step (needs owner approval, it reads the cloud DB and writes an artifact): a weekly GitHub Actions job running `pg_dump -Fc` against the session pooler, plus a copy of the raw bucket, kept as a private artifact or in a second store; then one restore drill into a local Docker DB.
 
 ## Owner decisions on the former open questions (2026-12-13)
 
