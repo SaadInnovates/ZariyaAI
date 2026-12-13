@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV } from '../app/nav'
 import { CheckboxChip, PriceFigure, Table, Tooltip } from '../components/ui'
 import { monthTickLabel, monthTicks, niceAxis } from '../lib/chartAxis'
-import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct, plainNote } from '../lib/format'
+import { formatAgeDays, formatCount, formatDate, formatDateRange, formatForecast, formatForecastRange, formatPct, formatPrice, formatPriceChange, formatSignedPct, plainNote, unitWord } from '../lib/format'
 import { modelLabel, scrubModelNames } from '../lib/brand'
 import * as F from './fixtures'
 import { api, http, HttpResponse, server } from './server'
@@ -477,5 +477,45 @@ describe('Plain notes (redesign phase 5)', () => {
     expect(plainNote('weekly mean (W-WED) of observed days')).toBe('weekly mean (weeks ending Wednesday) of observed days')
     expect(plainNote('isolated spikes excluded; empty periods have price null')).toBe('isolated spikes excluded; empty periods stay empty')
     expect(plainNote('STL (statsmodels, robust, period 52 weeks)')).toBe('STL (robust, period 52 weeks)')
+  })
+})
+
+describe('Compare lists only series that have prices', () => {
+  it('hides commodities without a recent price in the city and disables cities without the commodity', async () => {
+    // tomato everywhere and onion in Lahore are recent; sugar's last Lahore price is old; okra has no series at all
+    const row = (commodity: string, market: string, date: string) =>
+      ({ source: 'amis', commodity, market, price_type: 'wholesale', latest_observation_date: date, age_days: 1, status: 'fresh' })
+    server.use(
+      http.get(api('/analytics/compare/'), () => HttpResponse.json({ detail: 'not in this test' }, { status: 404 })),
+      http.get(api('/health/data/'), () => HttpResponse.json({ sources: [], series: [
+        row('tomato', 'lahore_amis', '2026-12-02'), row('tomato', 'multan_amis', '2026-12-02'), row('tomato', 'faisalabad_amis', '2026-12-02'),
+        row('onion', 'lahore_amis', '2026-11-20'), row('sugar', 'lahore_amis', '2022-07-20'), row('banana', 'lahore_amis', '2026-12-02'),
+      ] })),
+      http.get(api('/commodities/'), () => HttpResponse.json([...F.commodities,
+        { code: 'banana', name_en: 'Banana', name_ur: 'کیلا', category: 'fruit', default_unit: 'pkr_per_dozen', forecast_enabled: true, group: 'perishable' }])),
+    )
+    renderApp('/compare')
+    const user = userEvent.setup()
+    // one commodity, several cities: sugar has no Lahore price in the fixture dashboards, so every city is disabled
+    await screen.findByRole('option', { name: 'Sugar' })
+    await user.selectOptions(screen.getByRole('combobox'), 'sugar')
+    const lahore = await screen.findByRole('checkbox', { name: /Lahore/ })
+    await waitFor(() => expect(lahore).toBeDisabled())
+    expect(screen.getAllByText(/no price in 2 years/).length).toBe(3)
+    // one city, several commodities: only tomato and onion have a price; sugar and okra are left out and counted
+    await user.click(screen.getByRole('radio', { name: 'One city, several commodities' }))
+    expect(await screen.findByRole('checkbox', { name: /Tomato/ })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /Onion/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Sugar/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/2 more commodities have no AMIS price in Lahore in the last two years/)).toBeInTheDocument()
+    // banana is priced per dozen, so it cannot join the per-kg picks
+    expect(screen.getByRole('checkbox', { name: /Banana/ })).toBeDisabled()
+    expect(screen.getByText(/priced per dozen/)).toBeInTheDocument()
+  })
+
+  it('names the unit a price is for', () => {
+    expect(unitWord('pkr_per_kg')).toBe('kg')
+    expect(unitWord('pkr_per_dozen')).toBe('dozen')
+    expect(unitWord(null)).toBe('kg')
   })
 })

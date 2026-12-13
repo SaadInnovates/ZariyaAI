@@ -167,3 +167,9 @@ export function plainNote(note: string | null | undefined): string {
     .replace(/statsmodels, /g, '')
     .replace(/\s*\(statsmodels\)/g, '')
 }
+
+/** The quantity a price is for, from a unit code: "pkr_per_kg" → "kg", "pkr_per_dozen" → "dozen". */
+export function unitWord(unit: string | null | undefined): string {
+  if (!unit) return 'kg'
+  return unit.replace(/^pkr_per_/, '').replace(/_/g, ' ')
+}

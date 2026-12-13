@@ -400,10 +400,10 @@ export function Tooltip({ label, children }: { label: ReactNode; children: React
 }
 
 /** One checkbox style for filters: a chip that fills with the primary tint and shows a tick when on. */
-export function CheckboxChip({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+export function CheckboxChip({ checked, onChange, children, disabled = false }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border-strong bg-surface px-3 text-sm transition-colors duration-[var(--motion-fast)] hover:border-faint has-[:checked]:border-primary-line has-[:checked]:bg-primary-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary sm:min-h-9">
-      <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="inline-flex min-h-11 cursor-pointer items-center has-[:disabled]:cursor-not-allowed has-[:disabled]:border-dashed has-[:disabled]:text-muted gap-2 rounded-control border border-border-strong bg-surface px-3 text-sm transition-colors duration-[var(--motion-fast)] hover:border-faint has-[:checked]:border-primary-line has-[:checked]:bg-primary-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary sm:min-h-9">
+      <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-border-strong bg-surface text-white peer-checked:border-primary peer-checked:bg-primary">
         {checked && <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m3.5 8.5 3 3 6-7" /></svg>}
       </span>
