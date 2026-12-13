@@ -204,17 +204,8 @@ export function Footer() {
           <Wordmark />
           <p className="mt-2 max-w-sm text-muted">Wholesale mandi prices for Lahore, Faisalabad and Multan, each with its date and source, and forecasts kept apart from what was observed.</p>
         </div>
-        <div>
-          <p className="font-medium">Data sources</p>
-          <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-3">
-            {DATA_CREDITS.map((c) => (
-              <li key={c.name}>
-                <a href={c.url} target="_blank" rel="noreferrer" className="link font-medium">{c.name}</a>
-                <span className="block text-xs text-muted">{c.what}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 text-xs text-muted">
+        <div className="md:self-end">
+          <p className="text-xs text-muted">
             Weather data by Open-Meteo.com (CC BY 4.0). Prices are as published by the source, with their date; forecasts are estimates, not observed prices.
             A semester research project, not financial advice.
           </p>

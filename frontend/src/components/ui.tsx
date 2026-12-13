@@ -35,14 +35,17 @@ export function ScopeBar({ children }: { children: ReactNode }) {
  *  per section. Sections need an id and `scroll-mt-*` so their heading is not hidden under the bar. */
 export function SectionIndex({ items }: { items: Array<{ id: string; label: string }> }) {
   return (
-    <nav aria-label="On this page" className="sticky top-14 z-[var(--z-sticky)] -mx-4 mb-5 border-b border-border bg-bg/95 px-4 py-2 backdrop-blur-[2px] sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
-      <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
-        {items.map((it) => (
-          <li key={it.id} className="shrink-0">
-            <a href={`#${it.id}`} className="inline-flex min-h-9 items-center rounded-control px-2.5 text-sm font-medium whitespace-nowrap text-muted hover:bg-surface hover:text-text">{it.label}</a>
-          </li>
-        ))}
-      </ul>
+    <nav aria-label="On this page" className="sticky top-14 z-[var(--z-sticky)] -mx-4 mb-5 border-b border-border bg-bg px-4 py-2 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
+      {/* on narrow screens the links scroll sideways; the right edge fades while more links are off screen */}
+      <ScrollX>
+        <ul className="flex gap-1">
+          {items.map((it) => (
+            <li key={it.id} className="shrink-0">
+              <a href={`#${it.id}`} className="inline-flex min-h-9 items-center rounded-control px-2.5 text-sm font-medium whitespace-nowrap text-muted hover:bg-surface hover:text-text">{it.label}</a>
+            </li>
+          ))}
+        </ul>
+      </ScrollX>
     </nav>
   )
 }

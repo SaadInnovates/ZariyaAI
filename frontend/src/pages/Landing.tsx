@@ -27,7 +27,7 @@ export function Landing() {
   return (
     <>
       <title>Zariya | Mandi prices with their date and source</title>
-      <section aria-labelledby="hero-title" className="relative isolate flex flex-col overflow-hidden bg-night text-night-text lg:h-dvh lg:min-h-[46rem] lg:max-h-[62rem]"
+      <section aria-labelledby="hero-title" className="relative isolate flex flex-col overflow-hidden bg-night text-night-text lg:h-[86dvh] lg:min-h-[40rem] lg:max-h-[52rem]"
         style={{ backgroundImage: 'linear-gradient(180deg, #0a1524 0%, #13223a 38%, #1b2b42 58%, #0c1828 100%)' }}>
         <header className="relative z-20 mx-auto flex w-full max-w-[76rem] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10 lg:py-6">
           <Link to="/" aria-label="Zariya home"><Wordmark tone="night" /></Link>
@@ -54,10 +54,11 @@ export function Landing() {
           </div>
         </div>
 
-        <div className="relative mt-2 h-[31rem] sm:h-[36rem] lg:absolute lg:inset-0 lg:mt-0 lg:h-auto">
+        <div className="relative mt-2 h-[26rem] sm:h-[32rem] lg:absolute lg:inset-0 lg:mt-0 lg:h-auto">
           <FieldHero />
-          {/* keeps the headline legible on wide screens: the oldest weeks fade into the dark behind the copy */}
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-[64%] bg-[linear-gradient(90deg,var(--color-night)_0%,rgb(12_24_40/0.92)_48%,transparent_100%)] lg:block" />
+          {/* scrim on wide screens: solid night behind the headline, intro and buttons, so no furrow line crosses the copy;
+              the field shows from just past the text */}
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-[72%] bg-[linear-gradient(90deg,var(--color-night)_0%,var(--color-night)_58%,rgb(12_24_40/0.75)_70%,transparent_100%)] lg:block" />
         </div>
       </section>
 

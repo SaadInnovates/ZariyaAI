@@ -203,6 +203,16 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
     return () => window.removeEventListener('pointermove', move)
   }, [reducedMotion, paused, invalidate])
 
+  const labelWidth = useRef<number[]>([])
+  const anchors = useMemo(() => (rows ?? []).map((r, i) => {
+    const hs = heights[i] ?? []
+    let li = -1
+    for (let k = hs.length - 1; k >= 0; k--) if (hs[k] != null) { li = k; break }
+    const lastX = xOfWeek(Math.max(li, 0), weeks), lastY = li >= 0 ? (hs[li] as number) : 0
+    const fc = r.dates[0] ? [...r.forecast].sort((a, b) => b.horizon - a.horizon)[0] : undefined
+    return fc ? { lastX, lastY, endX: xOfDate(fc.week, r.dates[0], weeks), endY: fc.height } : { lastX, lastY, endX: lastX, endY: lastY }
+  }), [rows, heights, weeks])
+
   useFrame(() => {
     let moving = false
     if (rise.current && group.current) {
@@ -218,24 +228,35 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
     }
     camera.lookAt(look.set(stage.target[0], stage.target[1], stage.target[2]))
     camera.updateMatrixWorld()
-    // pin each furrow's HTML label just past its newest week, then push labels apart so none overlap
+    // pin each furrow's HTML label just past the end of its line (the last forecast dot, else the newest week), then
+    // lay the labels out: at least LABEL_GAP px apart, flipped to the left of the line's end near the right edge,
+    // and kept inside the field so none is cut off
     const g = group.current
     const els = labelRefs.current
     if (g && els?.length) {
       g.updateWorldMatrix(true, false)
-      const pos: Array<{ i: number; x: number; y: number; on: boolean }> = []
+      const W = size.width, H = size.height
+      const pos: Array<{ i: number; x: number; y: number; xStart: number; w: number; on: boolean }> = []
       els.forEach((el, i) => {
         if (!el) return
-        const hs = heights[i] ?? []
-        let last = 0
-        for (let k = hs.length - 1; k >= 0; k--) if (hs[k] != null) { last = hs[k] as number; break }
-        tmp.set(xOfWeek(weeks - 1, weeks) + 0.85, last * g.scale.y + 0.05, -i * ROW_PITCH)
+        const a = anchors[i]
+        if (!a) return
+        tmp.set(a.endX, a.endY * g.scale.y + 0.05, -i * ROW_PITCH)
         g.localToWorld(tmp).project(camera)
-        pos.push({ i, x: (tmp.x * 0.5 + 0.5) * size.width, y: (-tmp.y * 0.5 + 0.5) * size.height, on: tmp.z < 1 })
+        const x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H, on = tmp.z < 1
+        tmp.set(a.lastX, a.lastY * g.scale.y + 0.05, -i * ROW_PITCH)
+        g.localToWorld(tmp).project(camera)
+        // label widths never change, so measure each once (no layout read in later frames)
+        const w = labelWidth.current[i] || (labelWidth.current[i] = el.offsetWidth)
+        pos.push({ i, x: x + 6, y, xStart: (tmp.x * 0.5 + 0.5) * W, w, on })
       })
+      for (const p of pos) if (p.x + p.w > W - 12) p.x = Math.max(8, p.xStart - p.w - 8)   // flip left of the line's end
       pos.sort((a, b) => b.y - a.y)                                    // front (lowest on screen) first
-      for (let k = 1; k < pos.length; k++) pos[k].y = Math.min(pos[k].y, pos[k - 1].y - 20)
-      for (const p of pos) placeLabel(els[p.i], p.x, p.y, p.on && p.x < size.width - 40)
+      for (let k = 1; k < pos.length; k++) pos[k].y = Math.min(pos[k].y, pos[k - 1].y - LABEL_GAP)
+      // if the stack ran off the top, slide it all down, keeping the gaps
+      const top = pos.length ? pos[pos.length - 1].y : 0
+      if (top < 12) for (const p of pos) p.y += 12 - top
+      for (const p of pos) placeLabel(els[p.i], p.x, Math.min(p.y, H - 12), p.on && p.x >= 0 && p.x + p.w <= W)
     }
     if (moving) invalidate()
   })
@@ -274,6 +295,8 @@ function Field({ rows, weeks, reducedMotion, paused, highlight, labelRefs, onHov
     </>
   )
 }
+
+const LABEL_GAP = 20   // px between furrow labels, centre to centre (13 px text)
 
 /** Positions an HTML furrow label over the canvas (DOM write from the render loop, outside React state). */
 function placeLabel(el: HTMLElement | null, x: number, y: number, visible: boolean) {

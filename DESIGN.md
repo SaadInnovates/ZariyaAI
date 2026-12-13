@@ -190,7 +190,7 @@ All numbers and dates are rendered through `frontend/src/lib/format.ts` (display
 ## Elevation & Depth
 
 - Surfaces are flat with a 1 px `border`. Only floating layers (menu sheet, tooltips, the assistant composer) and the price hero cast a shadow.
-- The landing hero is the one place with depth: a lazy-loaded Three.js field in which each furrow is a real AMIS weekly series and forecast tips are dashed amber. It renders on demand, follows the pointer only when motion is allowed, and falls back to a static SVG of the same data when WebGL is unavailable. Do not add 3D elsewhere without a data reason.
+- The landing hero is the one place with depth: a lazy-loaded Three.js field in which each furrow is a real AMIS weekly series and forecast tips are dashed amber. It renders on demand, follows the pointer only when motion is allowed, and falls back to a static SVG of the same data when WebGL is unavailable. Do not add 3D elsewhere without a data reason. Furrow labels sit just past the end of their line (the last forecast dot), at least 20 px apart, flip to the left of the line's end near the right edge and are never cut off; on wide screens a solid-night scrim keeps every field line off the headline, intro and buttons. The hero is at most 86 % of the window tall so the next section shows. The data sources are listed once on the landing page; its footer keeps only the credit line.
 
 ## Shapes
 
