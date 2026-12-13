@@ -77,7 +77,7 @@ uv run jupyter lab             # opens JupyterLab in your browser
 ```bat
 :: CMD
 cd /d C:\Users\<you>\Dev\ZariyaAI\Zariya
-uv sync
+uv sync --group notebooks --group ingest
 uv run jupyter lab
 ```
 

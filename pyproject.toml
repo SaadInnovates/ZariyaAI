@@ -31,7 +31,10 @@ build-backend = "hatchling.build"
 packages = ["packages/zariya_common", "pipelines", "ai"]
 
 [tool.uv]
-default-groups = ["dev", "notebooks", "ingest"]
+# Only `dev` by default: Vercel installs with `uv sync --no-dev`, so every other default group would land in the
+# Django function (729 MB > 500 MB limit, first deploy 2026-12-13). Locally: `uv sync --group notebooks --group ingest`
+# (add `--group api --group ml --group dl` for the ML service / foundation models).
+default-groups = ["dev"]
 
 # Linux (GitHub Actions weekly forecast job, Sprint 7): CPU-only torch - no GPU there, and the default PyPI build
 # pulls ~2.5 GB of NVIDIA libraries. Windows / macOS keep the PyPI build.

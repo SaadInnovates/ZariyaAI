@@ -50,7 +50,7 @@ def ensure_runtime() -> dict[str, str]:
             print(f"pandas {pd.__version__} is loaded; restarting the runtime to load the new version. "
                   "When it is back, run all cells again (Runtime > Run all).")
             os.kill(os.getpid(), 9)
-        raise RuntimeError(f"pandas >= {MIN_PANDAS_MAJOR} needed, found {pd.__version__} (run `uv sync`)")
+        raise RuntimeError(f"pandas >= {MIN_PANDAS_MAJOR} needed, found {pd.__version__} (run `uv sync --group notebooks --group ingest`)")
     import numpy as np
 
     return {"python": sys.version.split()[0], "pandas": pd.__version__, "numpy": np.__version__}

@@ -2988,7 +2988,6 @@ wheels = [
 name = "zariya"
 version = "0.1.0"
 source = { editable = "." }
-default-groups = ["dev", "ingest", "notebooks"]
 dependencies = [
     { name = "boto3" },
     { name = "django" },

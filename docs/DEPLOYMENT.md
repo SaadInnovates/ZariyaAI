@@ -23,7 +23,6 @@ The frontend calls `/api/v1` on its own domain, so no CORS setting is needed.
 
 | Name | Value |
 |---|---|
-| `UV_NO_DEFAULT_GROUPS` | `1` — Vercel runs `uv sync --no-dev`, which would still install the `notebooks` and `ingest` groups (bundle 729 MB > 500 MB, first deploy 2026-12-13) |
 | `ZARIYA_ENV` | `production` |
 | `DJANGO_DEBUG` | `false` |
 | `DJANGO_SECRET_KEY` | a new long random value (not the one in your local `.env`) |
@@ -51,6 +50,10 @@ The frontend calls `/api/v1` on its own domain, so no CORS setting is needed.
 - Weekly job: duration, served/unavailable/failed counts.
 
 ## D. Limits to remember
+- Python packages: `pyproject.toml` keeps only `dev` as a default group. Vercel installs with `uv sync --no-dev`; with
+  more default groups the bundle passed 500 MB, Vercel switched to "large function" mode (packages installed into
+  `/tmp` at every cold start) and the function crashed with "No space left on device" (2026-12-13).
+  `UV_NO_DEFAULT_GROUPS` set in Vercel did not prevent it.
 - Vercel Hobby: 300 s per request, 2 GB memory, 500 MB Python bundle (measured 408 MB of packages on Linux).
 - Serverless: in-memory caches can be lost between requests; a cold market report takes ~30 s.
 - GitHub disables scheduled workflows after 60 days without repository activity.
