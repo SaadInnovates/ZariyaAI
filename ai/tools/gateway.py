@@ -86,3 +86,13 @@ class ZariyaDataGateway(Protocol):
 
     def data_freshness(self, source: str | None = None, commodity: str | None = None,
                        market: str | None = None) -> dict[str, Any]: ...
+
+    def market_overview(self, market: str) -> dict[str, Any]:
+        """Every commodity at one market for planning: {"market", "source", "latest_observation_date", "rows": [
+        {"commodity", "name_en", "name_ur", "unit", "latest": {"date", "price"}, "freshness", "growth_5y_pct",
+        "volatility_3y_pct", "cheapest_month", "dearest_month", "swing_pct", "n_years"}]} (the Market report's numbers)."""
+        ...
+
+    def storage_record(self, commodity: str, market: str) -> list[dict[str, Any]]:
+        """Past buy-and-hold outcomes: [{"month", "hold", "median_pct", "share_up", "n_years"}] (Market report)."""
+        ...

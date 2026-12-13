@@ -66,6 +66,12 @@ Every tool output carries **provenance**: `source`, `observation_date(s)`, `fetc
 | `compare_markets` | commodity, markets[] or cities[], price_type, date or period | per-market latest/average values + dates |
 | `get_forecast` | commodity, market, price_type, horizon | stored forecast points (+ intervals if available), model version, generated_at, based_on_last_observation_date |
 | `get_data_freshness` | source? / commodity? / market? | freshness status, latest observation date, last successful fetch |
+| `get_market_overview` (added 2026-12-13, prompt v5) | city, commodity? | the Market report's past growth per year (5 y), risk (size of weekly moves, 3 y), cheapest/dearest month and seasonal swing; ranked top 3 by growth, steadiness and swing (current series only), or one commodity with its best storage record (≥ 5 years); a fixed disclaimer (past prices only, not investment advice, before inflation, no costs) that every answer ends with |
+
+Intent `market_overview` covers "which commodity did well / is risky", "what should I buy, store or invest in",
+"best month to buy or sell" (English, Roman Urdu and Urdu keywords; also the LLM). With no city named it answers for
+the first catalog city (Lahore) and names it. The assistant describes the past only and never tells the user to buy,
+sell, store or invest (prompt rule 5); numbers are verified like every other answer.
 
 Gateway implementations:
 - `DjangoServiceGateway` — calls the same Django service functions as the REST API (in-process).

@@ -108,3 +108,22 @@ def test_scoped_throttle_is_configured():
     from django.conf import settings
     assert "assistant" in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
     assert views.AssistantQueryView.throttle_scope == "assistant"
+
+
+def test_invest_question_uses_the_market_report_with_its_disclaimer(client, data):
+    body = ask(client, "Which commodity should I invest in, in Lahore?")
+    assert [t["name"] for t in body["tools_used"]] == ["get_market_overview"]
+    assert body["numbers_verified"] and "not investment advice" in body["text"]
+    assert "Lahore mandi" in body["text"] and "Onion" not in body["text"]      # onion is stale: left out
+
+
+def test_gateway_market_overview_matches_the_market_report(data):
+    from apps.analytics import services as S
+    gw = DjangoServiceGateway()
+    rep = {r["commodity"]: r for r in S.market_report("lahore_amis")["commodities"]}
+    r = run_tool(gw, gw.catalog(), "get_market_overview", {"city": "lahore", "commodity": "tomato"})
+    assert r.ok
+    row = r.data["commodities"][0]
+    assert row["volatility_3y_pct"] == rep["tomato"]["volatility_3y_pct"] and row["unit"] == "pkr_per_kg"
+    assert row["latest"]["price"] == 139.0
+    assert r.data["storage_best"] is None          # 40 days of prices: no year has a storage outcome

@@ -15,6 +15,8 @@ const EXAMPLES = [
   'What is the tomato price in Lahore?',
   'Compare onion prices in Lahore, Faisalabad and Multan',
   'Forecast for potato in Multan',
+  'Which commodities grew fastest in Lahore?',
+  'Is it worth storing potato in Lahore?',
   'لاہور میں پیاز کی قیمت کیا ہے؟',
   'How fresh is the AMIS data?',
 ]

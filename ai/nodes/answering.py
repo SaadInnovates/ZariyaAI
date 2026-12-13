@@ -260,6 +260,8 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
         return (f"{label} expected weekly average wholesale price of {commodity} in {city} — {pts} {per_unit(d.get('unit'), lang)}. This is an "
                 f"estimate, not an observed price (model {model.get('name', '')} {model.get('version', '')}, from prices up to "
                 f"{fmt_date(f['based_on_last_observation_date'], lang)})." + warn)
+    if res.name == "get_market_overview":
+        return _overview_text(d, cities, lang)
     if res.name == "get_data_freshness":
         lines = []
         for s in d.get("sources", []):
@@ -273,6 +275,82 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
                 f"{x['commodity']} @ {x['market']} ({fmt_date(x['latest_observation_date'], lang)})" for x in behind[:5]))
         return ("ڈیٹا کتنا تازہ ہے:" if lang == "ur" else "How current the data is:") + "\n" + "\n".join(lines)
     return ""
+
+
+def _month(m: Any, lang: str) -> str:
+    return MONTHS[lang][int(m) - 1] if m else "—"
+
+
+def _ov_name(r: dict, lang: str) -> str:
+    return (r.get("name_ur") if lang == "ur" else None) or r.get("name_en") or r["commodity"]
+
+
+def _overview_text(d: dict, cities: dict[str, str], lang: str) -> str:
+    """A market overview in words: only the tool's numbers, ordered as the tool ranked them, and its disclaimer."""
+    city = cities.get(d.get("city", ""), d.get("city", ""))
+    rows = {r["commodity"]: r for r in d.get("commodities", [])}
+    asof = fmt_date(d.get("latest_observation_date"), lang)
+    gy, ry = d.get("growth_years", 5), d.get("risk_years", 3)
+    disclaimer = (d.get("disclaimer") or {}).get(lang, "")
+    if d.get("commodity"):
+        r = rows[d["commodity"]]
+        name, unit = _ov_name(r, lang), per_unit(r.get("unit"), lang)
+        lat = r.get("latest") or {}
+        st = d.get("storage_best")
+        if lang == "ur":
+            parts = [f"{city} منڈی میں {name} (AMIS، {asof} تک کی قیمتیں): آخری قیمت {fmt_price(lat.get('price'), lang)} {unit} "
+                     f"({fmt_date(lat.get('date'), lang)})۔"]
+            if r.get("growth_5y_pct") is not None:
+                parts.append(f"پچھلے {gy} سال میں قیمت اوسطاً {fmt_pct(r['growth_5y_pct'])} سالانہ بدلی (مہنگائی سے پہلے)۔")
+            if r.get("volatility_3y_pct") is not None:
+                parts.append(f"پچھلے {ry} سال میں عام ہفتہ وار اتار چڑھاؤ {r['volatility_3y_pct']:.1f}% رہا (زیادہ = زیادہ خطرہ)۔")
+            if r.get("cheapest_month"):
+                parts.append(f"عام طور پر سب سے سستا {_month(r['cheapest_month'], lang)} اور سب سے مہنگا {_month(r['dearest_month'], lang)} "
+                             f"میں ({r.get('swing_pct')} پوائنٹس کا فرق، {r.get('n_years')} سال کا ڈیٹا)۔")
+            if st:
+                parts.append(f"ذخیرہ: {_month(st['month'], lang)} میں خرید کر {st['hold']} مہینے رکھنے پر قیمت {st['n_years']} میں سے "
+                             f"{st['share_up']:.0f}% سالوں میں بڑھی، درمیانی تبدیلی {fmt_pct(st['median_pct'])}۔")
+            return " ".join(parts) + "\n\n" + disclaimer
+        parts = [f"{name} in the {city} mandi (AMIS, prices up to {asof}): latest {fmt_price(lat.get('price'), lang)} {unit} "
+                 f"on {fmt_date(lat.get('date'), lang)}."]
+        if r.get("growth_5y_pct") is not None:
+            parts.append(f"Over the last {gy} years the price changed {fmt_pct(r['growth_5y_pct'])} a year on average (before inflation).")
+        if r.get("volatility_3y_pct") is not None:
+            parts.append(f"A typical week-to-week move over the last {ry} years was {r['volatility_3y_pct']:.1f}% (higher = riskier).")
+        if r.get("cheapest_month"):
+            parts.append(f"It is usually cheapest in {_month(r['cheapest_month'], lang)} and dearest in {_month(r['dearest_month'], lang)}, "
+                         f"{r.get('swing_pct')} points apart ({r.get('n_years')} years of data).")
+        if st:
+            parts.append(f"Storage record: bought in {_month(st['month'], lang)} and held {st['hold']} months, the price rose in "
+                         f"{st['share_up']:.0f}% of {st['n_years']} years, with a median change of {fmt_pct(st['median_pct'])}.")
+        return " ".join(parts) + "\n\n" + disclaimer
+
+    def line(codes: list[str], fn) -> str:
+        return ", ".join(fn(rows[c]) for c in codes if c in rows)
+    g = line(d.get("fastest_growth", []), lambda r: f"{_ov_name(r, lang)} {fmt_pct(r['growth_5y_pct'])}")
+    s = line(d.get("steadiest", []), lambda r: f"{_ov_name(r, lang)} {r['volatility_3y_pct']:.1f}%")
+    w = line(d.get("largest_seasonal_swing", []), lambda r: (
+        f"{_ov_name(r, lang)} ({_month(r['cheapest_month'], lang)} → {_month(r['dearest_month'], lang)}, {r['swing_pct']})"))
+    n = d.get("n_commodities")
+    if lang == "ur":
+        out = [f"{city} منڈی میں AMIS کی پچھلی قیمتوں کے مطابق ({asof} تک، {n} اشیاء جن کی قیمتیں تازہ ہیں):"]
+        if g:
+            out.append(f"- پچھلے {gy} سال میں سب سے زیادہ سالانہ اضافہ (مہنگائی سے پہلے): {g}")
+        if s:
+            out.append(f"- سب سے مستحکم قیمتیں (پچھلے {ry} سال کا عام ہفتہ وار اتار چڑھاؤ): {s}")
+        if w:
+            out.append(f"- سب سے بڑا موسمی فرق (سستا مہینہ → مہنگا مہینہ، پوائنٹس): {w}")
+        out.append("کسی ایک چیز کی تفصیل یا اگلے ہفتوں کی پیشگوئی کے لیے اس کا نام لے کر پوچھیں۔")
+        return "\n".join(out) + "\n\n" + disclaimer
+    out = [f"From past AMIS prices in the {city} mandi (up to {asof}; {n} commodities with current prices):"]
+    if g:
+        out.append(f"- Grew fastest over the last {gy} years (per year, before inflation): {g}")
+    if s:
+        out.append(f"- Steadiest prices (typical week-to-week move over the last {ry} years): {s}")
+    if w:
+        out.append(f"- Largest seasonal swings (cheapest → dearest month, index points): {w}")
+    out.append("Ask about one commodity by name for its details, or for its forecast for the next weeks.")
+    return "\n".join(out) + "\n\n" + disclaimer
 
 
 def template_text(state: AnalystState, cat: CatalogView) -> str:
@@ -451,12 +529,12 @@ def clarify_text(c, lang: str) -> str:
             "ambiguous_commodity": f"'{c.asked}' سے کون سی چیز مراد ہے؟ {opts}۔",
             "unknown_city": f"Zariya '{c.asked}' کا ڈیٹا نہیں رکھتا۔ دستیاب شہر: {opts}۔",
             "missing_commodity": f"کس چیز کی قیمت چاہیے؟ مثلاً: {opts}۔",
-            "out_of_scope": f"میں صرف منڈی کی قیمتوں، رجحانات اور پیشگوئیوں کے بارے میں بتا سکتا ہوں۔ مثلاً: {opts}۔",
+            "out_of_scope": f"میں منڈی کی قیمتوں، رجحانات، پیشگوئیوں اور پچھلی قیمتوں کے لحاظ سے کون سی چیز بہتر رہی، اس کے بارے میں بتا سکتا ہوں۔ مثلاً: {opts}۔",
         }[c.reason]
     return {
         "unknown_commodity": f"Zariya does not cover '{c.asked}'. Covered commodities include: {opts}.",
         "ambiguous_commodity": f"Which one do you mean by '{c.asked}'? {opts}.",
         "unknown_city": f"Zariya has no data for '{c.asked}'. Covered cities: {opts}.",
         "missing_commodity": f"Which commodity do you mean? For example: {opts}.",
-        "out_of_scope": f"I can answer questions about mandi prices, trends, forecasts and data freshness, for example for: {opts}.",
+        "out_of_scope": f"I can answer questions about mandi prices, trends, forecasts, data freshness and which commodities did well in past prices (growth, risk, best months), for example for: {opts}.",
     }[c.reason]

@@ -48,6 +48,14 @@ BASE: dict[tuple[str, str], float] = {
     ("sugar", "lahore"): 148.0, ("rice_irri", "lahore"): 210.0, ("cauliflower", "lahore"): 74.0,
 }
 RETAIL_BASE: dict[tuple[str, str], float] = {("chicken_broiler_live", "lahore"): 520.0}
+# market overview (fixture): growth % per year over 5 years, weekly-move size % over 3 years, cheapest and dearest
+# month, seasonal swing in index points, full years of data
+OVERVIEW: dict[str, tuple] = {
+    "tomato": (12.4, 9.8, 4, 11, 96.2, 17), "onion": (9.1, 6.3, 3, 10, 71.5, 17),
+    "potato": (4.2, 5.1, 2, 9, 48.0, 17), "sugar": (7.6, 1.2, 3, 12, 6.1, 17),
+    "rice_irri": (11.0, 0.9, 11, 7, 8.4, 17), "cauliflower": (6.3, 8.7, 2, 8, 88.0, 17),
+}
+STORAGE = {"potato": [(3, 3, 18.5, 76, 17), (4, 4, 21.0, 71, 17), (12, 2, -4.0, 35, 16)]}
 # ADR-0015: forecast-enabled commodities (fixture). Okra is seasonal and out of season on the fixture "today";
 # cauliflower is served at 1 and 2 weeks only (its 4-week forecast did not beat the naive one on this series).
 FORECAST_SCOPE = {"tomato", "onion", "potato", "wheat", "sugar", "rice_irri", "rice_basmati_super", "cauliflower", "okra"}
@@ -205,3 +213,26 @@ class FixtureGateway:
             f = self._freshness(c, city, "amis")
             series.append({"commodity": c, "market": m, "price_type": "wholesale", **f})
         return {"fixture": True, "sources": sources, "series": series}
+
+    def market_overview(self, market: str) -> dict[str, Any]:
+        self._guard()
+        city = market.removesuffix("_amis")
+        rows = []
+        for (c, cty), base in BASE.items():
+            if cty != city or c not in OVERVIEW:
+                continue
+            g, v, cheap, dear, swing, n = OVERVIEW[c]
+            com = next(x for x in COMMODITIES if x.code == c)
+            rows.append({"commodity": c, "name_en": com.name_en, "name_ur": com.name_ur, "unit": "pkr_per_kg",
+                         "latest": {"date": self._last_date(c, city, "amis"), "price": base},
+                         "freshness": self._freshness(c, city, "amis")["status"], "growth_5y_pct": g,
+                         "volatility_3y_pct": v, "cheapest_month": cheap, "dearest_month": dear, "swing_pct": swing,
+                         "n_years": n})
+        if not rows:
+            raise GatewayNotFound(f"no wholesale prices at {market}")
+        return {"fixture": True, "market": market, "source": "amis", "latest_observation_date": TODAY, "rows": rows}
+
+    def storage_record(self, commodity: str, market: str) -> list[dict[str, Any]]:
+        self._guard()
+        return [{"month": m, "hold": h, "median_pct": med, "share_up": up, "n_years": n}
+                for m, h, med, up, n in STORAGE.get(commodity, [])]

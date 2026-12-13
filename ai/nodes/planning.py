@@ -28,6 +28,7 @@ INTENT_TOOLS = {
     "statistics": {"get_price_statistics"},
     "forecast": {"get_forecast"},
     "freshness": {"get_data_freshness"},
+    "market_overview": {"get_market_overview"},
 }
 
 
@@ -53,6 +54,9 @@ def rules_plan(intents: list[str], r: Resolved) -> list[ToolCall]:
         elif intent == "forecast" and r.commodity:
             for city in r.cities:
                 add("get_forecast", commodity=r.commodity, city=city)
+        elif intent == "market_overview" and r.cities:
+            for city in r.cities:
+                add("get_market_overview", city=city, **({"commodity": r.commodity} if r.commodity else {}))
         elif intent == "freshness":
             args = {}
             if r.commodity:

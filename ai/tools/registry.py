@@ -1,4 +1,4 @@
-"""The six read-only analyst tools (docs/LANGGRAPH_DESIGN.md §4).
+"""The seven read-only analyst tools (docs/LANGGRAPH_DESIGN.md §4).
 
 Arguments are strict Pydantic models using catalog codes (`tomato`, `lahore`); the tools map a city and price type
 to its market through the catalog, so a model never has to know market codes. Every result is JSON-like and keeps
@@ -66,6 +66,14 @@ class FreshnessArgs(_Args):
         return v.strip().lower() or None if v else None
 
 
+class MarketOverviewArgs(_Args):
+    """Past growth, risk (size of weekly moves), cheapest and dearest months and storage record of the commodities at
+    one city's wholesale mandi, for questions about which commodity did well, what to buy or store, or investing.
+    Describes the past only."""
+    city: str
+    commodity: str | None = Field(None, description="Catalog commodity code to focus on, or null for the whole market.")
+
+
 ARGS: dict[str, type[_Args]] = {
     "get_latest_price": LatestPriceArgs,
     "get_price_history": HistoryArgs,
@@ -73,6 +81,7 @@ ARGS: dict[str, type[_Args]] = {
     "compare_markets": CompareArgs,
     "get_forecast": ForecastArgs,
     "get_data_freshness": FreshnessArgs,
+    "get_market_overview": MarketOverviewArgs,
 }
 TOOL_NAMES = tuple(ARGS)
 
@@ -176,9 +185,62 @@ def _freshness(gw: ZariyaDataGateway, cat: CatalogView, a: FreshnessArgs) -> dic
     return {"is_forecast": False, **gw.data_freshness(a.source, a.commodity, market)}
 
 
+# shown with every market overview, in the tool result itself so an answer can quote it word for word
+OVERVIEW_DISCLAIMER = {
+    "en": "This describes past AMIS wholesale prices only. It is not investment advice and does not predict future "
+          "returns: growth is before inflation, and storage costs, losses, transport and taxes are not included.",
+    "ur": "یہ صرف AMIS کی پچھلی تھوک قیمتوں کا خلاصہ ہے، سرمایہ کاری کا مشورہ نہیں، اور مستقبل کے منافع کی پیشگوئی نہیں کرتا: "
+          "اضافہ مہنگائی سے پہلے کا ہے، اور ذخیرہ، نقصان، کرایہ اور ٹیکس شامل نہیں۔",
+}
+OVERVIEW_TOP = 3
+STORAGE_MIN_YEARS = 5
+
+
+def _rank(rows: list[dict], key: str, reverse: bool) -> list[str]:
+    have = [r for r in rows if r.get(key) is not None]
+    return [r["commodity"] for r in sorted(have, key=lambda r: (r[key], r["commodity"]), reverse=reverse)[:OVERVIEW_TOP]]
+
+
+def _overview(gw: ZariyaDataGateway, cat: CatalogView, a: MarketOverviewArgs) -> dict:
+    """The market's commodities ranked by past growth, steadiness and seasonal swing (only commodities whose prices
+    are current; a stale series says nothing about today's market), or one commodity in detail with its storage
+    record. Ranking only orders numbers from the Market report; it adds none."""
+    if a.commodity:
+        _check_commodity(cat, a.commodity)
+    market = _market(cat, a.city, "wholesale")
+    rep = gw.market_overview(market)
+    rows = rep.get("rows", [])
+    base = {"city": a.city, "market": market, "source": rep.get("source", "amis"), "is_forecast": False,
+            "latest_observation_date": rep.get("latest_observation_date"), "growth_years": 5, "risk_years": 3,
+            "disclaimer": OVERVIEW_DISCLAIMER,
+            "method": {"growth": "compound growth per year of the price, last 365 days vs the 365 days 5 years earlier",
+                       "risk": "typical size of week-to-week price moves over the last 3 years (higher = riskier)",
+                       "season": "average price by calendar month, relative to that year's average (swing = points "
+                                 "between the dearest and cheapest month)",
+                       "storage": "buy in a month, sell some months later, over every past year with both months"}}
+    if a.commodity:
+        row = next((r for r in rows if r["commodity"] == a.commodity), None)
+        if row is None:
+            raise GatewayNotFound(f"no wholesale prices for {a.commodity} in {a.city}")
+        rec = [s for s in gw.storage_record(a.commodity, market) if (s.get("n_years") or 0) >= STORAGE_MIN_YEARS
+               and s.get("median_pct") is not None]
+        best = max(rec, key=lambda s: (s["median_pct"], s["share_up"] or 0)) if rec else None
+        return {**base, "commodity": a.commodity, "commodities": [row], "storage_best": best}
+    current = [r for r in rows if r.get("freshness") != "stale"]
+    if not current:
+        raise GatewayNotFound(f"no current wholesale prices in {a.city}")
+    ranks = {"fastest_growth": _rank(current, "growth_5y_pct", True),
+             "steadiest": _rank(current, "volatility_3y_pct", False),
+             "largest_seasonal_swing": _rank(current, "swing_pct", True)}
+    keep = {c for v in ranks.values() for c in v}
+    return {**base, "n_commodities": len(current), **ranks,
+            "commodities": [r for r in current if r["commodity"] in keep]}
+
+
 BODIES: dict[str, Callable[[ZariyaDataGateway, CatalogView, Any], dict]] = {
     "get_latest_price": _latest, "get_price_history": _history, "get_price_statistics": _statistics,
     "compare_markets": _compare, "get_forecast": _forecast, "get_data_freshness": _freshness,
+    "get_market_overview": _overview,
 }
 
 

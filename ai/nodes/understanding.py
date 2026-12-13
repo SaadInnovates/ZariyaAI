@@ -121,6 +121,16 @@ _KW = {
                 "fall", "went up", "went down", "pichle", "پچھلے", "گزشتہ", "رجحان"],
     "freshness": ["how fresh", "how old", "up to date", "updated", "last update", "how recent", "freshness",
                   "اپ ڈیٹ", "کتنا پرانا", "کتنی پرانی"],
+    # which commodity did well / what to buy, store or invest in (answered from past growth, risk and seasons)
+    "market_overview": ["invest", "investment", "profit", "profitable", "return", "returns", "worth buying",
+                        "best commodity", "which commodity", "which commodities", "what should i buy",
+                        "should i buy", "should i store", "storage", "storing", "worth", "best time to buy",
+                        "best time to sell", "cheapest month", "when to buy", "when to sell", "risky", "risk",
+                        "grew", "growth", "growing", "safest", "stable",
+                        "paisa lagaun", "paisa lagana", "paise lagaun", "sarmaya", "munafa", "nafa", "faida",
+                        "kis mein", "kis me ", "kis cheez", "kya khareedun", "kya khareedu", "kab khareed", "kab bech",
+                        "zakheera", "store karun", "store karu",
+                        "سرمایہ", "منافع", "فائدہ", "ذخیرہ", "کس میں", "کب خرید", "کب بیچ", "کیا خریدوں"],
 }
 _PRICE_WORDS = ["price", "rate", "cost", "qeemat", "keemat", "bhao", "قیمت", "ریٹ", "بھاؤ", "نرخ"]
 _RETAIL = ["retail", "shop", "consumer", "dukan", "دکان", "پرچون", "ریٹیل"]
@@ -148,6 +158,10 @@ def rules_understand(query: str, cat: CatalogView) -> Understanding:
         commodities = ([w for w in q_words if w in heads] or [w for w in q_words if w in words])[:1]
     cities = _find_terms(query, city_idx)
     intents = [i for i in ("forecast", "compare_markets", "statistics", "history", "freshness") if _has(query, _KW[i])]
+    if _has(query, _KW["market_overview"]):
+        # "which grew fastest" / "should I invest in tomato": the overview answers it; a plain history/statistics
+        # keyword in the same question ("growth since ...") is covered by the overview's numbers
+        intents = ["market_overview", *[i for i in intents if i in ("forecast",)]]
     period = next((p for p, words in _PERIODS if _has(query, words)), None)
     if not commodities and "freshness" not in intents:
         if _has(query, ["data", "ڈیٹا", "amis", "pbs"]) and _has(query, ["fresh", "latest", "تازہ"]):
@@ -249,6 +263,8 @@ def resolve_entities(state: AnalystState, cat: CatalogView) -> dict:
     defaulted = not cities
     if defaulted and (_NEEDS_COMMODITY & set(intents)):
         cities = [c.code for c in cat.cities]
+    elif defaulted and "market_overview" in intents:
+        cities = [cat.cities[0].code] if cat.cities else []     # one mandi (the first in the catalog), named in the answer
     order = [c.code for c in cat.cities]
     cities.sort(key=order.index)
 

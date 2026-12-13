@@ -12,13 +12,14 @@ from typing import Any, Literal, TypedDict
 from pydantic import BaseModel, Field
 
 Language = Literal["en", "ur"]
-Intent = Literal["latest_price", "history", "statistics", "compare_markets", "forecast", "freshness", "out_of_scope"]
+Intent = Literal["latest_price", "history", "statistics", "compare_markets", "forecast", "freshness", "market_overview",
+                 "out_of_scope"]
 PriceType = Literal["wholesale", "retail"]
 Period = Literal["last_7_days", "last_4_weeks", "last_month", "last_3_months", "last_year"]
 Mode = Literal["llm", "template", "clarify", "error"]
 
 INTENTS: tuple[str, ...] = ("latest_price", "history", "statistics", "compare_markets", "forecast", "freshness",
-                            "out_of_scope")
+                            "market_overview", "out_of_scope")
 
 
 class Understanding(BaseModel):

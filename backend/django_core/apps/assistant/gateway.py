@@ -18,6 +18,7 @@ from apps.forecasts import services as F
 from apps.prices.models import PriceObservation
 from apps.sources.freshness_service import series_freshness, source_freshness
 from apps.sources.models import DataSource
+from zariya_common.analytics import insights as I
 from zariya_common.utilities.timeutils import today_pkt
 
 CATALOG_TTL_SECONDS = 300
@@ -118,3 +119,25 @@ class DjangoServiceGateway:
         else:   # whole-source question: only what is behind, worst first
             series = sorted((r for r in series if r["status"] != "fresh"), key=lambda r: -(r["age_days"] or 0))[:10]
         return {"sources": sources, "series": series}
+
+    def market_overview(self, market: str) -> dict[str, Any]:
+        rep = _call(S.market_report, market, "wholesale")
+        units = dict(Commodity.objects.filter(code__in=[r["commodity"] for r in rep["commodities"]])
+                     .values_list("code", "default_unit__code"))
+        rows = []
+        for r in rep["commodities"]:
+            seas = r.get("seasonal") or {}
+            rows.append({"commodity": r["commodity"], "name_en": r["name_en"], "name_ur": r["name_ur"],
+                         "unit": units.get(r["commodity"]) or "pkr_per_kg", "latest": r["latest"],
+                         "freshness": r["freshness"], "growth_5y_pct": r.get("growth_5y_pct"),
+                         "volatility_3y_pct": r.get("volatility_3y_pct"),
+                         "cheapest_month": seas.get("cheapest_month"), "dearest_month": seas.get("dearest_month"),
+                         "swing_pct": seas.get("swing_pct"), "n_years": seas.get("n_years")})
+        return {"market": market, "source": "amis", "latest_observation_date": rep["latest_observation_date"],
+                "rows": rows}
+
+    def storage_record(self, commodity: str, market: str) -> list[dict[str, Any]]:
+        data = _call(S.load_series, S.SeriesKey(commodity, market, "wholesale"))
+        st = I.storage_returns(data.series)
+        return [{"month": int(r.month), "hold": int(r.hold), "median_pct": S._num(r.median_pct, 1),
+                 "share_up": S._num(r.share_up, 0), "n_years": int(r.n_years)} for r in st.itertuples()]

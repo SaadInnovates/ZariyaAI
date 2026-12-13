@@ -35,6 +35,10 @@ def test_language_detection(q, lang):
     ("Aloo ka rate Lahore mein?", ["latest_price"], "aloo", ["lahore"]),
     ("hello", ["out_of_scope"], None, []),
     ("basmati forecast faisalabad", ["forecast"], "basmati", ["faisalabad"]),     # a word inside "Rice Basmati ..."
+    ("Which commodity should I invest in?", ["market_overview"], None, []),
+    ("mujhe kis mein paisa lagana chahiye lahore mein", ["market_overview"], None, ["lahore"]),
+    ("Should I store potato in Multan?", ["market_overview"], "potato", ["multan"]),
+    ("Potato (store) price in Lahore", ["latest_price"], "potato store", ["lahore"]),   # "store" in a name is not storage
 ])
 def test_rules_understanding(q, intents, commodity, cities):
     u = rules_understand(q, CAT)
@@ -277,3 +281,41 @@ def test_prices_name_their_own_unit():
     no_cities = type("Cat", (), {"cities": []})()
     facts = build_facts({"language": "en", "tool_results": [banana]}, no_cities)  # type: ignore[arg-type]
     assert facts[0].unit == "pkr_per_dozen"
+
+
+# ------------------------------------------------------------------ market overview (what did well; investing)
+
+def test_invest_question_gets_past_growth_risk_and_seasons_with_the_disclaimer():
+    a, s = ask("Which commodity should I invest in?")
+    assert [t.name for t in a.tools_used] == ["get_market_overview"] and a.mode == "template" and a.numbers_verified
+    assert s["resolved"].cities == ["lahore"] and "Lahore mandi" in a.text      # one named mandi when none is given
+    assert "Tomato +12.4%" in a.text and "Rice IRRI 0.9%" in a.text and "Apr → Nov" in a.text
+    assert "not investment advice" in a.text and "before inflation" in a.text
+    assert not any(w in a.text.lower() for w in ("you should", "we recommend", "buy now", "guaranteed"))
+    assert not a.facts                                                           # no price cards from an overview
+
+
+def test_one_commodity_overview_has_its_storage_record():
+    a, _ = ask("Should I store potato in Lahore?")
+    assert a.numbers_verified and "Potato in the Lahore mandi" in a.text
+    assert "bought in Apr and held 4 months" in a.text and "71% of 17 years" in a.text and "+21.0%" in a.text
+    assert a.text.rstrip().endswith("taxes are not included.")
+
+
+def test_urdu_invest_question_gets_the_urdu_disclaimer():
+    a, _ = ask("لاہور میں کس میں سرمایہ کاری کروں؟")
+    assert a.language == "ur" and a.numbers_verified and "سرمایہ کاری کا مشورہ نہیں" in a.text
+
+
+def test_overview_leaves_out_commodities_whose_prices_are_not_current():
+    a, _ = ask("Which commodity grew fastest in Lahore?", FixtureGateway(stale={("tomato", "lahore")}))
+    assert "Tomato" not in a.text and "Rice IRRI +11.0%" in a.text and "5 commodities" in a.text
+
+
+def test_overview_tool_ranks_without_adding_numbers():
+    r = run_tool(FixtureGateway(), CAT, "get_market_overview", {"city": "lahore"})
+    assert r.ok and r.data["fastest_growth"] == ["tomato", "rice_irri", "onion"]
+    assert r.data["steadiest"] == ["rice_irri", "sugar", "potato"]
+    assert r.data["disclaimer"]["en"].startswith("This describes past")
+    bad = run_tool(FixtureGateway(), CAT, "get_market_overview", {"city": "lahore", "commodity": "mango"})
+    assert not bad.ok and "unknown commodity" in bad.error
