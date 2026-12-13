@@ -318,3 +318,24 @@ def test_health_on_a_deployment_without_an_ml_service(client, data, settings):  
     settings.ML_SERVICE_URL = ""
     body = client.get("/api/v1/health/").json()
     assert body["ml_service"]["status"] == "not_deployed" and body["database"] == "ok" and body["status"] == "ok"
+
+
+def test_vercel_settings_allow_own_hosts_and_skip_the_ml_service(monkeypatch):
+    """Vercel (ADR-0016): the deployment's own URLs are allowed; no ML service is assumed next to the app."""
+    import importlib
+
+    import config.settings as base
+    for k, v in {"VERCEL": "1", "VERCEL_URL": "zariyaai-abc123-team.vercel.app",
+                 "VERCEL_PROJECT_PRODUCTION_URL": "zariyaai.vercel.app"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("FASTAPI_ML_BASE_URL", raising=False)
+    import dotenv
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)   # the developer's .env must not leak in
+    try:
+        s = importlib.reload(base)
+        assert "zariyaai-abc123-team.vercel.app" in s.ALLOWED_HOSTS and "zariyaai.vercel.app" in s.ALLOWED_HOSTS
+        assert "https://zariyaai-abc123-team.vercel.app" in s.CSRF_TRUSTED_ORIGINS
+        assert ".vercel.app" not in s.ALLOWED_HOSTS and s.ML_SERVICE_URL == ""
+    finally:
+        monkeypatch.undo()
+        importlib.reload(base)

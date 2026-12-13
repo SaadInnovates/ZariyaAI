@@ -30,6 +30,14 @@ if not SECRET_KEY:
     SECRET_KEY = "dev-insecure-key-not-for-production"
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+# Vercel (ADR-0016) sets these at runtime: this deployment's own URL, its branch URL and the production domain.
+# Only this project's hosts are added (not every *.vercel.app).
+ON_VERCEL = os.environ.get("VERCEL") == "1"
+for _name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    _host = os.environ.get(_name, "").strip()
+    if _host and _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_host}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -152,7 +160,7 @@ REST_FRAMEWORK = {
 # the health check; pages read stored forecasts, so they keep working while it is down.
 # `localhost` can hang on Windows (IPv6 first, the service listens on IPv4), so it is pinned to 127.0.0.1.
 # Empty = no ML service next to this app (Vercel): forecasts are made by the weekly GitHub Actions job (ADR-0016).
-ML_SERVICE_URL = os.environ.get("FASTAPI_ML_BASE_URL", "http://127.0.0.1:8001").rstrip("/").replace("://localhost", "://127.0.0.1")
+ML_SERVICE_URL = os.environ.get("FASTAPI_ML_BASE_URL", "" if ON_VERCEL else "http://127.0.0.1:8001").rstrip("/").replace("://localhost", "://127.0.0.1")
 ML_INTERNAL_TOKEN = os.environ.get("FASTAPI_ML_INTERNAL_TOKEN", "")
 ML_TIMEOUT_SECONDS = float(os.environ.get("FASTAPI_ML_TIMEOUT_SECONDS", "30"))   # first request loads history + model
 ZARIYA_MODEL_DIR = os.environ.get("ZARIYA_MODEL_DIR", "")
