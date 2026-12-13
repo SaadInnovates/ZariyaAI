@@ -23,6 +23,7 @@ The frontend calls `/api/v1` on its own domain, so no CORS setting is needed.
 
 | Name | Value |
 |---|---|
+| `UV_NO_DEFAULT_GROUPS` | `1` — Vercel runs `uv sync --no-dev`, which would still install the `notebooks` and `ingest` groups (bundle 729 MB > 500 MB, first deploy 2026-12-13) |
 | `ZARIYA_ENV` | `production` |
 | `DJANGO_DEBUG` | `false` |
 | `DJANGO_SECRET_KEY` | a new long random value (not the one in your local `.env`) |

@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "backend" / "django_core"))
+# Vercel installs the project in editable mode at build time, but the function runs from another folder, so the
+# editable paths do not resolve there (first deploy 2026-12-13: "No module named 'zariya_common'"). Put the
+# source folders on the path directly: repo root (`pipelines`, `ai`), `packages` (`zariya_common`), Django.
+for folder in (ROOT, ROOT / "packages", ROOT / "backend" / "django_core"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 from django.core.wsgi import get_wsgi_application
