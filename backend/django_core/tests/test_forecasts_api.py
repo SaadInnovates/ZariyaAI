@@ -311,3 +311,10 @@ def test_forecast_points_carry_the_80_percent_range(tmp_path, client, data, monk
     F.regenerate_forecasts(FakeML())                                       # a point-only model: no range
     fc = client.get("/api/v1/forecasts/", {"commodity": "tomato", "market": "lahore_amis"}).json()["forecast"]
     assert fc["points"][0]["lower"] is None and fc["points"][0]["upper"] is None
+
+
+def test_health_on_a_deployment_without_an_ml_service(client, data, settings):  # noqa: F811
+    """Vercel (ADR-0016): no ML service next to the app; the weekly job makes the forecasts. Not an outage."""
+    settings.ML_SERVICE_URL = ""
+    body = client.get("/api/v1/health/").json()
+    assert body["ml_service"]["status"] == "not_deployed" and body["database"] == "ok" and body["status"] == "ok"

@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pandas as pd
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.db.models import Count, Max
@@ -50,17 +51,23 @@ def health(ml_client: MLClient | None = None) -> dict:
         db = "ok"
     except Exception:  # noqa: BLE001 — health must report, not raise
         db = "unavailable"
-    ml = (ml_client or MLClient()).health()
+    deployed = bool(ml_client or settings.ML_SERVICE_URL)
+    ml = (ml_client or MLClient()).health() if deployed else None
     last_runs = {}
     if db == "ok":
         for job in IngestionRun.objects.values_list("job_name", flat=True).distinct():
             r = IngestionRun.objects.filter(job_name=job).order_by("-started_at", "-id").first()
             last_runs[job] = {"status": r.status, "started_at": r.started_at, "finished_at": r.finished_at}
     last_fc = ForecastRun.objects.first() if db == "ok" else None
-    ml_out = {"status": "unavailable", "model_loaded": None, "model": None} if ml is None else \
-        {"status": ml.get("status"), "model_loaded": ml.get("model_loaded"), "model": ml.get("model"),
-         "database": ml.get("database")}
-    return {"status": "ok" if db == "ok" and ml and ml.get("status") == "ok" else "degraded",
+    if not deployed:     # serverless deployment: forecasts come from the weekly job, not a live service
+        ml_out = {"status": "not_deployed", "model_loaded": None, "model": None}
+    elif ml is None:
+        ml_out = {"status": "unavailable", "model_loaded": None, "model": None}
+    else:
+        ml_out = {"status": ml.get("status"), "model_loaded": ml.get("model_loaded"), "model": ml.get("model"),
+                  "database": ml.get("database")}
+    ml_ok = ml_out["status"] in ("ok", "not_deployed")
+    return {"status": "ok" if db == "ok" and ml_ok else "degraded",
             "checked_at": timezone.now(), "database": db, "ml_service": ml_out, "ingestion_last_runs": last_runs,
             "forecast_last_run": F._run_row(last_fc) if last_fc else None}
 

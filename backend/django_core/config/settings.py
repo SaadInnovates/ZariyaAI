@@ -52,6 +52,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # serves the admin's CSS/JS from the app itself (Vercel deployment, ADR-0016); harmless locally
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -88,7 +90,11 @@ if os.environ.get("POSTGRES_HOST"):
         "CONN_MAX_AGE": int(os.environ.get("POSTGRES_CONN_MAX_AGE", "0")),
         "OPTIONS": {"connect_timeout": int(os.environ.get("POSTGRES_CONNECT_TIMEOUT", "10")),
                     # Supabase / managed Postgres require TLS: POSTGRES_SSLMODE=require
-                    **({"sslmode": os.environ["POSTGRES_SSLMODE"]} if os.environ.get("POSTGRES_SSLMODE") else {})},
+                    **({"sslmode": os.environ["POSTGRES_SSLMODE"]} if os.environ.get("POSTGRES_SSLMODE") else {}),
+                    # Supabase transaction pooler (port 6543, serverless on Vercel): no prepared statements
+                    **({"prepare_threshold": None} if os.environ.get("POSTGRES_POOL_MODE") == "transaction" else {})},
+        # a transaction pooler hands each transaction to any server connection: no server-side cursors
+        "DISABLE_SERVER_SIDE_CURSORS": os.environ.get("POSTGRES_POOL_MODE") == "transaction",
     }}
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
@@ -106,13 +112,19 @@ TIME_ZONE = os.environ.get("ZARIYA_TIMEZONE", "Asia/Karachi")
 USE_I18N = True
 USE_TZ = True  # timestamps stored in UTC
 
-STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+# Vercel (ADR-0016): /api/* is the only path routed to Django besides /admin/, so the admin's files live under
+# /api/static/ there (DJANGO_STATIC_URL). WhiteNoise serves them straight from the installed apps (no collectstatic).
+STATIC_URL = os.environ.get("DJANGO_STATIC_URL", "static/")
+# only needed for `collectstatic` (not used on Vercel: WhiteNoise reads the apps' static folders directly)
+STATIC_ROOT = os.environ.get("DJANGO_STATIC_ROOT") or None
+WHITENOISE_USE_FINDERS = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 if not DEBUG:
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+if env_bool("DJANGO_BEHIND_PROXY"):        # Vercel terminates HTTPS and forwards the scheme
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 LOGGING = {
     "version": 1,
@@ -139,6 +151,7 @@ REST_FRAMEWORK = {
 # FastAPI ML service (internal HTTP, ARCHITECTURE §5.2/5.3). Django calls it only from `regenerate_forecasts` and
 # the health check; pages read stored forecasts, so they keep working while it is down.
 # `localhost` can hang on Windows (IPv6 first, the service listens on IPv4), so it is pinned to 127.0.0.1.
+# Empty = no ML service next to this app (Vercel): forecasts are made by the weekly GitHub Actions job (ADR-0016).
 ML_SERVICE_URL = os.environ.get("FASTAPI_ML_BASE_URL", "http://127.0.0.1:8001").rstrip("/").replace("://localhost", "://127.0.0.1")
 ML_INTERNAL_TOKEN = os.environ.get("FASTAPI_ML_INTERNAL_TOKEN", "")
 ML_TIMEOUT_SECONDS = float(os.environ.get("FASTAPI_ML_TIMEOUT_SECONDS", "30"))   # first request loads history + model

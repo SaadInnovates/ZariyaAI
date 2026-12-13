@@ -21,6 +21,7 @@ evidence in the sprint noted), **Superseded**.
 | [0013](decisions/ADR-0013-open-meteo-weather.md) | Open-Meteo weather under a documented per-source robots.txt exemption (non-commercial semester project, CC BY 4.0 attribution); weather as a Sprint 4 ablation | Accepted (owner 2026-12-02) | 2026-12-02 |
 | [0014](decisions/ADR-0014-model-training-on-colab.md) | Train/select models on Google Colab: verified dataset snapshot in, results + registry out via the private bucket; same-pairs selection; promotion only via the gate | Accepted (owner 2026-12-03) | 2026-12-03 |
 | [0015](decisions/ADR-0015-forecast-all-commodities.md) | Forecast every commodity that can be forecast honestly: scope from `Commodity.forecast_enabled`, season-aware serving gate (`out_of_season`), per-series MASE < 1 check; Sprint 7 after the MVP stop | Accepted (owner 2026-12-12) | 2026-12-12 |
+| [0016](decisions/ADR-0016-vercel-and-github-actions-deployment.md) | Deployment: Vercel (frontend + Django API, one domain), Supabase (transaction pooler), weekly forecasts by a GitHub Actions CPU job; supersedes the ADR-0011 2026-12-02 revision | Accepted (owner 2026-12-13) | 2026-12-13 |
 
 Planned ADRs: production model selection & promotion thresholds (Sprint 4), auth model
 (Sprint 5), reverse proxy & VPS choice (Sprint 7).

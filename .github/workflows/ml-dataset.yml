@@ -36,7 +36,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --no-default-groups
+      - run: uv sync --no-default-groups --group ingest
       - name: Apply migrations (idempotent)
         run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
       - name: Build snapshot

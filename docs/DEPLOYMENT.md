@@ -1,8 +1,62 @@
-# Deployment Plan
+# Deployment
 
-Status: **Plan. Nothing is deployed.** ⚠️ **Superseded in direction by ADR-0011 (2026-11-28):** the owner chose a split
-deployment (static frontend + app host + managed PostgreSQL) with GitHub Actions for daily data collection. The
-single-VPS Docker Compose design below remains the local/production-like reference and a fallback.
+Status: **Sprint 7 in progress — configuration written and tested locally; first deploy pending.** Decision:
+ADR-0016 (2026-12-13). The single-VPS Docker Compose plan further down is kept only as a fallback reference.
+
+## A. Production layout (ADR-0016)
+
+| Part | Where | Config |
+|---|---|---|
+| Frontend (React) | Vercel service `web` | `vercel.json` → `frontend/`, `npm run build`, `dist`, SPA fallback |
+| Django API, assistant, admin | Vercel service `api` (one Python function) | `vercel_app.py`; routes `/api/*`, `/admin/*` |
+| Database, raw files | Supabase Postgres (transaction pooler) + Storage | env vars below |
+| Weekly forecasts (ML ensemble) | GitHub Actions `forecast-weekly.yml`, Thursday 09:00 PKT | repo secrets |
+| Data collection | GitHub Actions (`ingest-daily.yml`, …) + Supabase `pg_cron` dispatcher | unchanged |
+
+The frontend calls `/api/v1` on its own domain, so no CORS setting is needed.
+
+## B. One-time setup (owner)
+
+1. Vercel: sign up with GitHub → **Add New… → Project** → import the repository → keep the root directory as the
+   repository root (Vercel reads `vercel.json`).
+2. Vercel → Project → **Settings → Environment Variables** (Production), add:
+
+| Name | Value |
+|---|---|
+| `ZARIYA_ENV` | `production` |
+| `DJANGO_DEBUG` | `false` |
+| `DJANGO_SECRET_KEY` | a new long random value (not the one in your local `.env`) |
+| `DJANGO_ALLOWED_HOSTS` | `<your-project>.vercel.app` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://<your-project>.vercel.app` |
+| `DJANGO_BEHIND_PROXY` | `true` |
+| `DJANGO_STATIC_URL` | `/api/static/` |
+| `POSTGRES_HOST` | same pooler host as in `.env` |
+| `POSTGRES_PORT` | `6543` (transaction pooler) |
+| `POSTGRES_POOL_MODE` | `transaction` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | same as in `.env` |
+| `POSTGRES_SSLMODE` | `require` |
+| `FASTAPI_ML_BASE_URL` | empty (no ML service on Vercel) |
+| `LLM_PROVIDER`, `LLM_MODEL`, `GROQ_API_KEYS` | same as in `.env` |
+| `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | same as in `.env` (optional) |
+
+3. GitHub → repository → **Settings → Secrets and variables → Actions**: the ingestion secrets already exist
+   (`DJANGO_SECRET_KEY`, `POSTGRES_*`, `RAW_S3_*`); `forecast-weekly.yml` uses the same ones.
+4. Deploy, then run **Actions → Forecast - weekly regeneration → Run workflow** once.
+
+## C. Verification (record results in PROGRESS)
+- `/api/v1/health/`: `database = ok`, `ml_service.status = not_deployed`, last forecast run listed.
+- Pages load with real data on phone and desktop; `/admin/` shows styled login.
+- Playwright smoke test against the deployed URL (`TESTING.md`).
+- Weekly job: duration, served/unavailable/failed counts.
+
+## D. Limits to remember
+- Vercel Hobby: 300 s per request, 2 GB memory, 500 MB Python bundle (measured 408 MB of packages on Linux).
+- Serverless: in-memory caches can be lost between requests; a cold market report takes ~30 s.
+- GitHub disables scheduled workflows after 60 days without repository activity.
+
+---
+
+# Fallback reference: single VPS with Docker Compose (not used)
 
 ## 1. Target
 

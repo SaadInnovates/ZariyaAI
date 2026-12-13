@@ -43,8 +43,9 @@ export function DataHealth() {
         {health.data && (
           <ul className="grid gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-3">
             <ServiceRow name="Database" ok={health.data.database === 'ok'} detail={health.data.database === 'ok' ? 'Reachable' : 'Not reachable'} />
-            <ServiceRow name="Forecast service" ok={health.data.ml_service.status === 'ok'}
-              detail={health.data.ml_service.status === 'unavailable' ? 'ML service unavailable — pages show the last stored forecasts'
+            <ServiceRow name="Forecast service" ok={health.data.ml_service.status === 'ok' || health.data.ml_service.status === 'not_deployed'}
+              detail={health.data.ml_service.status === 'not_deployed' ? 'Forecasts are made once a week by a scheduled job and stored; see the last run'
+                : health.data.ml_service.status === 'unavailable' ? 'ML service unavailable — pages show the last stored forecasts'
                 : health.data.ml_service.model_loaded ? `Serving the ${modelLabel(health.data.ml_service.model)}` : 'Running, no model promoted yet'} />
             <ServiceRow name="Last forecast run" ok={health.data.forecast_last_run?.status === 'success'}
               detail={health.data.forecast_last_run ? `${health.data.forecast_last_run.status}, ${formatDateTime(health.data.forecast_last_run.finished_at ?? health.data.forecast_last_run.started_at)}` : 'None yet'} />

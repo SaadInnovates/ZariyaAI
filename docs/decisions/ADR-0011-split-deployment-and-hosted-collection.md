@@ -33,6 +33,9 @@ at ~29 h of polite requests. The owner chose a split deployment ("option 3") for
 - Azure for Students / Oracle Always Free VM: still possible fallbacks for the app host.
 
 ## Revision 2026-12-02 (owner)
+> **Superseded 2026-12-13 by ADR-0016:** the deployment has no always-on app server; jobs stay on GitHub Actions /
+> Supabase cron and forecasts are made by a weekly GitHub Actions job.
+
 Data collection stays on GitHub Actions + the Supabase `pg_cron` dispatcher **for development**. In the deployed
 application (Sprint 7) **all background jobs — data collection (AMIS, PBS, weather) as well as forecasting/retraining —
 run on the app server** as a scheduler process (`run_scheduler`, ADR-0004). At cut-over: disable the Supabase cron jobs

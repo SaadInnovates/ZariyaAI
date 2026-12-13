@@ -38,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --no-default-groups
+      - run: uv sync --no-default-groups --group ingest
       - name: Apply migrations (no-op when up to date)
         run: uv run --no-sync python backend/django_core/manage.py migrate --noinput
       - name: Backfill 2019-01-01 -> 2026-11-26 (daily)
@@ -56,7 +56,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --no-default-groups
+      - run: uv sync --no-default-groups --group ingest
       - name: Backfill 2008-01-01 -> 2018-12-26 (weekly sample)
         run: >
           uv run --no-sync python backend/django_core/manage.py ingest_amis --mode backfill

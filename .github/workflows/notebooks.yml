@@ -36,7 +36,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --no-default-groups --group notebooks
+      - run: uv sync --no-default-groups --group ingest --group notebooks
       - name: 02 historical data ingestion (inventory)
         run: uv run --no-sync python scripts/run_notebook.py notebooks/data_engineering/02_historical_data_ingestion.ipynb
       - name: 03 data quality profiling

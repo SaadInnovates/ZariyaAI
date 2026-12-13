@@ -1,0 +1,55 @@
+name: Forecast - weekly regeneration
+
+# Sprint 7 (ADR-0016): the app's forecasts are precomputed; the ML ensemble runs here once a week instead of on an
+# always-on server. publish_model.py downloads the promoted model from the private bucket, syncs the model registry,
+# starts the ML service on this runner, regenerates every in-scope series (1-12 weeks) into Supabase and stops it.
+# GitHub cron is UTC. Thursday 04:00 UTC = 09:00 PKT, after Wednesday's AMIS week (W-WED) is complete.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 4"
+
+env:
+  ZARIYA_ENV: production
+  DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+  POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+  POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+  POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+  POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+  POSTGRES_SSLMODE: require
+  RAW_S3_ENDPOINT: ${{ secrets.RAW_S3_ENDPOINT }}
+  RAW_S3_REGION: ${{ secrets.RAW_S3_REGION }}
+  RAW_S3_BUCKET: ${{ secrets.RAW_S3_BUCKET }}
+  RAW_S3_ACCESS_KEY_ID: ${{ secrets.RAW_S3_ACCESS_KEY_ID }}
+  RAW_S3_SECRET_ACCESS_KEY: ${{ secrets.RAW_S3_SECRET_ACCESS_KEY }}
+  # Django and the ML service talk only inside this runner (127.0.0.1); the token just has to match between them.
+  FASTAPI_ML_BASE_URL: http://127.0.0.1:8001
+  FASTAPI_ML_INTERNAL_TOKEN: weekly-${{ github.run_id }}-${{ github.run_attempt }}
+  HF_HOME: ${{ github.workspace }}/.hf-cache
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: forecast-weekly
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Cache pretrained weights (Chronos-3 small)
+        uses: actions/cache@v4
+        with:
+          path: .hf-cache
+          key: hf-chronos3-small-v1
+      - name: Install (API + ML + CPU-only torch)
+        run: uv sync --no-default-groups --group ingest --group api --group ml --group dl
+      - name: Publish the promoted model and regenerate forecasts
+        run: uv run --no-sync python scripts/publish_model.py
+      - name: Summary
+        if: ${{ always() }}
+        run: uv run --no-sync python backend/django_core/manage.py shell -c "from apps.forecasts.models import ForecastRun; r = ForecastRun.objects.first(); print(f'run {r.pk}: {r.status}, served {r.n_served}, unavailable {r.n_unavailable}, failed {r.n_failed}, model {r.model_name}/{r.model_version_label}') if r else print('no run')"
