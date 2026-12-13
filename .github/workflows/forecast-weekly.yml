@@ -52,4 +52,11 @@ jobs:
         run: uv run --no-sync python scripts/publish_model.py
       - name: Summary
         if: ${{ always() }}
-        run: uv run --no-sync python backend/django_core/manage.py shell -c "from apps.forecasts.models import ForecastRun; r = ForecastRun.objects.first(); print(f'run {r.pk}: {r.status}, served {r.n_served}, unavailable {r.n_unavailable}, failed {r.n_failed}, model {r.model_name}/{r.model_version_label}') if r else print('no run')"
+        # a block scalar: the f-string's "key: value" text must not be parsed as YAML (2026-12-13: every push made a
+        # failed "invalid workflow" run and an email)
+        run: |
+          uv run --no-sync python backend/django_core/manage.py shell -c "
+          from apps.forecasts.models import ForecastRun
+          r = ForecastRun.objects.first()
+          print(f'run {r.pk}: {r.status}, served {r.n_served}, unavailable {r.n_unavailable}, failed {r.n_failed}, model {r.model_name}/{r.model_version_label}' if r else 'no run')
+          "
