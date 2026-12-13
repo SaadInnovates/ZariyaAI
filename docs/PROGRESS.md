@@ -2,7 +2,7 @@
 
 Legend: ✅ done (with evidence) · 🟡 in progress · ⏳ pending · 🧪 mocked/fixture only · ⛔ blocked · ➖ skipped (documented)
 
-Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-11-30**; Sprint 3 (EDA & analytics) ✅ **approved by owner 2026-12-02** (ADR-0012 §8 revised: all 3 cities in scope). **Sprint 4 started** (branch `sprint-4`): weather ingestion (ADR-0013) built and tested; cloud load ⏳ pending. 34 Tier A commodities: reprocess 🟡 **partial** (2025-01-22 → today loaded; older history pending, see Sprint 3 #10).
+Last updated: **2026-12-13 (Day 18, MVP target day)** — Sprints 0–6 ✅ and ADR-0015 ✅. `forecast-all-commodities` (premium redesign, ADR-0015, analytics features, 80 % ranges, 1–12-week forecasts, ensemble model, LangSmith, Groq failover) **fast-forwarded into `main` (`9eb8519`) on 2026-12-13** after all checks passed (Python 336, vitest 35, build, assistant evaluation 18/18 template mode). Live: model `chronos3_small_ens/2026-12-12_2bad52a5`, forecast run 11 (83 of 123 series, 1–12 weeks). **Next: Sprint 7 (deployment, local production-like + VPS runbook), 14–16 Dec.** Earlier status lines (Day 7) are kept in the sprint sections below.
 
 ## Delivery tracker (18 + 3 days)
 
@@ -13,20 +13,20 @@ Last updated: **2026-12-02 (Day 7)** — Sprint 2 ✅ **approved by owner 2026-1
 | 3 | Sat 28 Nov | S1 → S2 start | ✅ | **Checkpoint: MVP source decided (ADR-0008)** |
 | 4 | Sun 29 Nov | S2 ETL | ✅ | Backfill moved to the cloud (Supabase + GitHub Actions) |
 | 5 | Mon 30 Nov | S2 ETL + PySpark | ✅ | Backfill complete; official notebooks 02/03/04/06 run; Sprint 2 approved; **Sprint 3 work done same evening (ahead of plan)** |
-| 6 | Tue 1 Dec | S2 done · S3 · S5 start | ⏳ | **Checkpoint: data in Postgres** |
-| 7 | Wed 2 Dec | S3 · S5 | 🟡 | Sprint 3 approved; Sprint 4 started early with weather ingestion (ADR-0013) |
-| 8 | Thu 3 Dec | S3 done · S4 · S5 | 🟡 | Horizons decided (ADR-0012). Forecasting library, FastAPI service, Django forecast store and the React app (9 pages) built and tested; model training on Colab pending |
-| 9 | Fri 4 Dec | S4 · S5 | ⏳ | |
-| 10 | Sat 5 Dec | S4 · S5 · S6 prep | ⏳ | |
-| 11 | Sun 6 Dec | S4 done · S5 | ⏳ | **Checkpoint: FastAPI serves selected model** |
-| 12 | Mon 7 Dec | S5 · S6 | ⏳ | |
-| 13 | Tue 8 Dec | S5 done · S6 | ⏳ | **Checkpoint: app on real data** |
-| 14 | Wed 9 Dec | S6 | ⏳ | |
-| 15 | Thu 10 Dec | S4 done · S6 | 🟡 | Sprint 4 merged to `main` (CI green); assistant runs on real tools in template mode (no LLM key yet). **Checkpoint: assistant on real tools** |
-| 16 | Fri 11 Dec | S7 | ⏳ | |
-| 17 | Sat 12 Dec | S7 → **ADR-0015** | 🟡 | Owner: forecast every commodity that can be forecast honestly (ADR-0015); **Sprint 7 (deployment) moves after the MVP stop**. Code + tests done; Colab re-run pending |
-| 18 | Sun 13 Dec | S7 done — **MVP target** | ⏳ | Local production-like deployment (no VPS) |
-| 19–21 | 14–16 Dec | Buffer | ⏳ | P0 slippage only |
+| 6 | Tue 1 Dec | S2 done · S3 · S5 start | ✅ | **Checkpoint: data in Postgres** - met on Day 5 (backfill complete in Supabase) |
+| 7 | Wed 2 Dec | S3 · S5 | ✅ | Sprint 3 approved; Sprint 4 started early with weather ingestion (ADR-0013) |
+| 8 | Thu 3 Dec | S3 done · S4 · S5 | ✅ | Horizons decided (ADR-0012). Forecasting library, FastAPI service, Django forecast store and the React app (9 pages) built and tested; model training on Colab pending |
+| 9 | Fri 4 Dec | S4 · S5 | ✅ | One-click Colab run, `publish_model.py`, complete-week snapshot cut (git 2026-12-04); see Sprint 4 / 5 checklists |
+| 10 | Sat 5 Dec | S4 · S5 · S6 prep | ✅ | See Sprint 4 / 5 checklists (no separate dated record) |
+| 11 | Sun 6 Dec | S4 done · S5 | ✅ | **Checkpoint: FastAPI serves selected model** - met on Day 14 (first promoted model, see below) |
+| 12 | Mon 7 Dec | S5 · S6 | ✅ | See Sprint 5 / 6 checklists (no separate dated record) |
+| 13 | Tue 8 Dec | S5 done · S6 | ✅ | **Checkpoint: app on real data** - click-through on real data done 2026-12-11 (Sprint 5 item 5) |
+| 14 | Wed 9 Dec | S6 | ✅ | First promoted model `xgb_from2008` (notebook 05); resumable one-click ML run; Tier A reprocess finished |
+| 15 | Thu 10 Dec | S4 done · S6 | ✅ | Sprint 4 merged to `main` (CI green); assistant runs on real tools in template mode (no LLM key yet). **Checkpoint: assistant on real tools** |
+| 16 | Fri 11 Dec | S7 | ✅ | Instead of S7: Groq gpt-oss-120b answers (evaluation 16/16), 14 / 14 prompt-injection attacks resisted, Chronos-2 LoRA notebook 04d, click-through review fixes |
+| 17 | Sat 12 Dec | S7 → **ADR-0015** | ✅ | Owner: forecast every commodity that can be forecast honestly (ADR-0015); **Sprint 7 (deployment) moves after the MVP stop**. Colab re-run done, `chronos3_small` published (run 6); premium redesign, Movers, Market report, per-series accuracy, 80 % ranges |
+| 18 | Sun 13 Dec | MVP target | ✅ | MVP features complete and merged to `main`: ensemble model live (run 11), 1–12-week forecasts, LangSmith experiment 18/18, Groq key failover; fine-tuning studies 04g / 04h / 04i / 04j. Sprint 7 (deployment) moved after the MVP stop (owner 2026-12-12) |
+| 19–21 | 14–16 Dec | **Sprint 7** (deployment) | ⏳ | Local production-like Docker Compose deployment + VPS runbook (no VPS) |
 
 ## Cloud migration log (2026-11-28 → 29)
 
@@ -205,13 +205,14 @@ run on the app server (`run_scheduler`). Recorded in ADR-0011 (revision 2026-12-
 
 Known limits (template mode): a commodity Zariya does not cover ("mango") gets "which commodity?" rather than "not covered" (the LLM understanding step names it); suggestion lists are alphabetical among commodities with data.
 
-## Open decisions for you
+## Owner decisions on the former open questions (2026-12-13)
 
-1. **AMIS reuse terms:** the site says "All rights reserved" and publishes no reuse terms. Recommended: you email
-   AMIS / Directorate of Agriculture (E&M) Punjab before any public or commercial launch. Collection for the MVP
-   continues politely with attribution unless you say otherwise.
-2. **Chicken:** no Punjab source with history was found; MVP shows PBS weekly retail chicken prices but **no chicken
-   forecast**. OK?
+1. **AMIS reuse terms: no email for now (owner).** The site says "All rights reserved" and publishes no reuse terms.
+   The semester-project MVP keeps collecting politely (HTTP only, >= 5 s between requests) with attribution on every
+   page; the risk stays open (R10) and must be revisited before any public or commercial launch.
+2. **Chicken: retail price only, no forecast (owner, confirmed).** No Punjab source with chicken price history was
+   found; the app shows PBS weekly retail chicken prices (never mixed with AMIS wholesale) and no chicken forecast.
+   Later option: look for an official PBS SPI archive (`dssi.data.gov.pk`, terms to be checked first).
 
 ## Environment baseline (observed 2026-11-26/27)
 
@@ -242,10 +243,10 @@ service-specific pins. LLM integrations resolved 2026-11-27: `langchain-groq 1.2
 | R7 | No LangSmith key; free LLM rate limits; open-model tool calling/Urdu quality | Medium | Medium | Deterministic routing + number verification; stub tests | Open |
 | R8 | No VPS (confirmed) | Certain | Medium | Local production-like Compose + runbook | Accepted |
 | R9 | Bleeding-edge library versions | Medium | Medium | Pin; verify; fall back one minor | Open (pandas 3 quirk already hit & fixed) |
-| R10 | AMIS "All rights reserved", no reuse terms | Medium | High (at launch) | Attribution; polite collection; owner contacts AMIS | Open — owner decision |
+| R10 | AMIS "All rights reserved", no reuse terms | Medium | High (at launch) | Attribution; polite collection; no email to AMIS for the MVP (owner 2026-12-13) | Accepted for the MVP — revisit before a public launch |
 | R11 | AMIS backfill ~29 h | Certain | Medium | Resumable job, newest first, overnight | Open |
 | R12 | AMIS HTTP only (no TLS) | Certain | Low | Public data, no credentials; sha256 provenance | Accepted |
-| R13 | No chicken history in Punjab sources | Certain | Medium | Retail display only; no chicken forecast in MVP | Open — owner decision |
+| R13 | No chicken history in Punjab sources | Certain | Medium | Retail display only; no chicken forecast (owner 2026-12-13) | Accepted |
 | R14 | Commodity × city gaps (e.g. Lahore wheat/sugar on probes) | High | Medium | Forecast only pairs with sufficient coverage | Open |
 
 ## ADR-0015 checklist — forecast every commodity (owner 2026-12-12), branch `forecast-all-commodities`
