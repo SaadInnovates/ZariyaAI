@@ -320,6 +320,9 @@ describe('Product identity (2026-12-12): no model or provider names in the inter
     expect(scrubModelNames('Answered by groq:openai/gpt-oss-120b')).toBe('Answered by the Zariya Assistant')
     expect(scrubModelNames('xgb_from2008 v2026-12-04_abc')).toBe('the Zariya forecast model')
     expect(scrubModelNames('Onion and tomato together in Lahore')).toBe('Onion and tomato together in Lahore')
+    // inside right-to-left Urdu an English phrase scrambles the reading order (live 2026-12-17)
+    expect(scrubModelNames('ماڈل chronos3_small_ens 2026-12-12_2bad52a5 سے')).toBe('ذریعہ کا پیشگوئی ماڈل سے')
+    expect(scrubModelNames('ماڈل: chronos3_small ورژن')).toBe('ذریعہ کا پیشگوئی ماڈل ورژن')
     expect(modelLabel({ version: '2026-12-04_be016995' })).toBe('Zariya forecast model, release of 4 Dec 2026')
   })
 

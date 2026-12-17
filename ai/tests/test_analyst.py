@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from ai.graphs.analyst import Analyst
-from ai.nodes.answering import _template_one, allowed_numbers, build_facts, numbers_in, per_unit, unverified
+from ai.nodes.answering import _template_one, allowed_numbers, build_facts, drop_stray_disclaimer, numbers_in, per_unit, unverified
 from ai.nodes.understanding import detect_language, match_commodity, rules_understand
 from ai.schemas import ToolResult, Understanding
 from ai.tests.stub_llm import StubLLM
@@ -319,3 +319,27 @@ def test_overview_tool_ranks_without_adding_numbers():
     assert r.data["disclaimer"]["en"].startswith("This describes past")
     bad = run_tool(FixtureGateway(), CAT, "get_market_overview", {"city": "lahore", "commodity": "mango"})
     assert not bad.ok and "unknown commodity" in bad.error
+
+
+# ------------------------------------------------------------------ live findings 2026-12-17 (demo recording)
+
+def test_urdu_forecast_names_no_model_and_cards_stay_english():
+    # live: the Urdu answer said "ماڈل chronos3_small_ens ...", which the UI turned into an English phrase inside
+    # right-to-left Urdu; the cards read "1 · ملتان · ٹماٹر wk ahead"
+    a, _ = ask("لاہور میں ٹماٹر کی اگلے ہفتے کی پیشگوئی")
+    assert a.language == "ur" and a.numbers_verified
+    assert "chronos" not in a.text and "fixture" not in a.text.lower() and "ماڈل ورژن" in a.text
+    labels = [f.label for f in a.facts if f.kind == "forecast"]
+    assert labels[:2] == ["Tomato · Lahore · in 1 week", "Tomato · Lahore · in 2 weeks"]
+    assert all(f.note.startswith("model version ") for f in a.facts if f.kind == "forecast")
+
+
+def test_stray_disclaimer_is_dropped_outside_market_overviews():
+    price = {"tool_results": [ToolResult(name="get_latest_price", args={}, ok=True, data={})]}
+    overview = {"tool_results": [ToolResult(name="get_market_overview", args={}, ok=True, data={})]}
+    assert drop_stray_disclaimer("The price was Rs 77.50 on 17 Dec 2026 (AMIS Punjab). Disclaimer:", price) == \
+        "The price was Rs 77.50 on 17 Dec 2026 (AMIS Punjab)."
+    assert drop_stray_disclaimer("قیمت 77.50 روپے ہے۔ ڈسکلیمر دستیاب نہیں ہے۔", price) == "قیمت 77.50 روپے ہے۔"
+    kept = "Onion grew 24.7 % a year. This describes past AMIS wholesale prices only. Disclaimer: not advice."
+    assert drop_stray_disclaimer(kept, overview) == kept
+    assert drop_stray_disclaimer("Plain answer.", price) == "Plain answer."

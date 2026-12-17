@@ -256,9 +256,9 @@ def _template_one(res: ToolResult, commodity: str, cities: dict[str, str], lang:
                      else " The last forecast run failed; this is the previous successful forecast.")
         if lang == "ur":
             return (f"{label} {city} میں {commodity} کی ہفتہ وار اوسط قیمت کا اندازہ — {pts}۔ یہ اندازہ ہے، اصل قیمت نہیں "
-                    f"(ماڈل {model.get('name', '')} {model.get('version', '')}، {fmt_date(f['based_on_last_observation_date'], lang)} تک کی قیمتوں سے)۔" + warn)
+                    f"(ماڈل ورژن {model.get('version', '')}، {fmt_date(f['based_on_last_observation_date'], lang)} تک کی قیمتوں سے)۔" + warn)
         return (f"{label} expected weekly average wholesale price of {commodity} in {city} — {pts} {per_unit(d.get('unit'), lang)}. This is an "
-                f"estimate, not an observed price (model {model.get('name', '')} {model.get('version', '')}, from prices up to "
+                f"estimate, not an observed price (Zariya forecast model version {model.get('version', '')}, from prices up to "
                 f"{fmt_date(f['based_on_last_observation_date'], lang)})." + warn)
     if res.name == "get_market_overview":
         return _overview_text(d, cities, lang)
@@ -374,8 +374,9 @@ def template_text(state: AnalystState, cat: CatalogView) -> str:
 # ------------------------------------------------------------------ facts (cards in the UI)
 
 def build_facts(state: AnalystState, cat: CatalogView) -> list[Fact]:
-    lang = state["language"]
-    commodity, cities = _names(state, cat, lang)
+    # The cards around these labels are English UI ("Observed prices", "per kg"), so the labels are English too,
+    # whatever the answer's language: mixing scripts in one line reads badly in both directions.
+    commodity, cities = _names(state, cat, "en")
     facts: list[Fact] = []
     for res in state.get("tool_results", []):
         if not res.ok:
@@ -402,11 +403,12 @@ def build_facts(state: AnalystState, cat: CatalogView) -> list[Fact]:
             fc = d["forecast"]
             model = fc.get("model") or {}
             for p in fc["points"]:
+                h = p["horizon"]
                 facts.append(Fact(kind="forecast", label=f"{commodity} · {cities.get(d.get('city'), d.get('city'))} · "
-                                                         f"{p['horizon']} wk ahead",
+                                                         f"in {h} week{'s' if h > 1 else ''}",
                                   value=p["yhat"], date=_d(p["target_week"]), source="Zariya forecast",
                                   unit=d.get("unit") or "pkr_per_kg",
-                                  note=f"model {model.get('name', '')} {model.get('version', '')}; from prices up to "
+                                  note=f"model version {model.get('version', '')}; from prices up to "
                                        f"{fmt_date(fc['based_on_last_observation_date'], 'en')}"))
     return facts
 
@@ -508,6 +510,24 @@ def _flags(state: AnalystState) -> dict[str, bool]:
             "tool_error": bool(ev.tool_errors), "has_forecast": ev.has_forecast, "has_actuals": ev.has_actuals}
 
 
+_DISCLAIMER_WORD = re.compile(r"disclaimer|ڈس\s?کلیمر|دستبرداری", re.IGNORECASE)
+_SENTENCE = re.compile(r"[^.۔!?؟]*[.۔!?؟]?")
+
+
+def drop_stray_disclaimer(text: str, state: AnalystState) -> str:
+    """Only get_market_overview returns a disclaimer. Live answers to price questions sometimes ended with
+    "Disclaimer:" and nothing after it, or "disclaimer not available" (2026-12-17); such a sentence says nothing
+    and is removed. Overview answers keep theirs, which the prompt requires word for word."""
+    if any(r.ok and r.name == "get_market_overview" for r in state.get("tool_results", [])):
+        return text
+    if not _DISCLAIMER_WORD.search(text):
+        return text
+    kept = [m.group(0) for m in _SENTENCE.finditer(text) if m.group(0).strip() and not _DISCLAIMER_WORD.search(m.group(0))]
+    out = "".join(kept).strip()
+    out = _DISCLAIMER_WORD.split(out)[0].rstrip(" :،,")  # "... AMIS. Disclaimer:" with no full stop after it
+    return out or text
+
+
 def format_response(state: AnalystState, cat: CatalogView, model_label: str | None) -> dict:
     lang = state.get("language", "en")
     common = {"language": lang, "model": model_label, "prompt_version": PROMPT_VERSION}
@@ -517,7 +537,7 @@ def format_response(state: AnalystState, cat: CatalogView, model_label: str | No
         return {"answer": AnalystAnswer(text=text, mode="clarify", numbers_verified=not numbers_in(text), **common)}
     draft, bad = state.get("draft_answer"), state.get("unverified_numbers") or []
     if draft and not bad:
-        text, mode = draft, "llm"
+        text, mode = drop_stray_disclaimer(draft, state), "llm"
     else:
         text, mode = template_text(state, cat), "template"
         if draft and bad:

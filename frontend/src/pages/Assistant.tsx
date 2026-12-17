@@ -181,7 +181,7 @@ function Facts({ facts }: { facts: AssistantFact[] }) {
               <ForecastCell key={i} horizon={0} title={f.label} point={{ yhat: f.value ?? NaN, lower: null, upper: null, target_week: f.date ?? '' }} />
             ))}
           </ul>
-          {forecast.some((f) => f.note) && <p className="mt-1.5 text-xs text-muted">{forecast.map((f) => f.note && scrubModelNames(f.note)).filter(Boolean).join(' ')}</p>}
+          {forecast.some((f) => f.note) && <p className="mt-1.5 text-xs text-muted">{[...new Set(forecast.map((f) => f.note && scrubModelNames(f.note)).filter(Boolean))].join(' ')}</p>}
         </section>
       )}
     </div>

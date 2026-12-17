@@ -50,8 +50,15 @@ const VERSION = `(?:\\s+v?\\d{4}-\\d{2}-\\d{2}[\\w-]*)?`
 const LM_RE = new RegExp(`\\b(?:(?:an?\\s+)?(?:AI\\s+)?model\\s+)?\\(?${ident(LANGUAGE_MODEL)}\\)?${VERSION}`, 'gi')
 const FM_RE = new RegExp(`\\b(?:(?:the\\s+)?model\\s+)?${ident(FORECAST_MODEL)}${VERSION}`, 'gi')
 
-/** Replaces model and provider identifiers in free text (server notes, error messages, answers) with product terms. */
+const URDU = /[\u0600-\u06FF]/
+// Urdu answers name the model as "ماڈل <id>" or "ماڈل: <id>"; the Urdu word goes too, or the result says "model" twice
+const FM_UR_RE = new RegExp(`(?:ماڈل\\s*:?\\s*)?${FM_RE.source}`, 'gi')
+
+/** Replaces model and provider identifiers in free text (server notes, error messages, answers) with product terms,
+ *  in Urdu when the text is Urdu (an English phrase inside right-to-left Urdu breaks the line's reading order). */
 export function scrubModelNames<T extends string | null | undefined>(text: T): T {
   if (!text) return text
-  return text.replace(FM_RE, 'the Zariya forecast model').replace(LM_RE, 'the Zariya Assistant') as T
+  const ur = URDU.test(text)
+  return (ur ? text.replace(FM_UR_RE, 'ذریعہ کا پیشگوئی ماڈل') : text.replace(FM_RE, 'the Zariya forecast model'))
+    .replace(LM_RE, ur ? 'ذریعہ اسسٹنٹ' : 'the Zariya Assistant') as T
 }

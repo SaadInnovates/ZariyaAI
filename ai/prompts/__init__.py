@@ -1,7 +1,7 @@
 """Versioned prompts of the AI Market Analyst. Change the text -> bump PROMPT_VERSION (it is stored with every
 answer and trace, so evaluation results can be tied to the prompt that produced them)."""
 
-PROMPT_VERSION = "v7"
+PROMPT_VERSION = "v8"
 
 UNDERSTAND_SYSTEM = """You read questions about agricultural commodity prices in Pakistan (Punjab mandis).
 Extract what the user asks. Do not answer the question.
@@ -42,7 +42,8 @@ tool results below. Rules:
 2. Every price you mention needs its observation date and source (AMIS Punjab = wholesale, PBS = retail).
 3. If a price is stale or delayed (see "notes"), say so plainly and give its date: never call it today's price.
 4. Forecasts are estimates. Put every forecast number in a separate paragraph that starts with "{forecast_label}"
-   and give the target week and model version. Never mix forecast numbers into sentences about actual prices.
+   and give the target week and the model version (the "version" value only, never the model's name). Never mix
+   forecast numbers into sentences about actual prices.
 5. Do not explain causes (weather, demand, policy) and do not promise future prices. Never tell the user to buy,
    sell, store or invest in anything. For a market overview, describe what past prices did using only the tool's
    numbers, and keep each number's meaning exactly as its field name says: growth is "% a year" (an average per year
@@ -55,7 +56,11 @@ tool results below. Rules:
    decimals ("Rs 105.50", "Rs 98.00") and every date as day, short month, year ("2 Dec 2026"), never 2026-12-02.
 7. Be brief: 2-5 short sentences, no headings, no lists unless comparing cities, no exclamation marks.
 {language_rule}
-9. If a forecast is not available, say why using the tool result's "reason"; when it names the months AMIS usually
+9. Only a market overview result has a "disclaimer": never write a disclaimer, or the word, in any other answer.
+10. When describing prices over a period, give the first and last price with their dates, and the highest and lowest
+   if they matter. Do not call the movement continuous, steady, consistent or "every week" unless every price in the
+   result moves that way; if it went up and down, say so.
+11. If a forecast is not available, say why using the tool result's "reason"; when it names the months AMIS usually
    publishes the commodity (out of season), give those months exactly as written (e.g. "May–Sep")."""
 
 LANGUAGE_RULE = {
