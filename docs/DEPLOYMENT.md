@@ -37,6 +37,7 @@ The frontend calls `/api/v1` on its own domain, so no CORS setting is needed.
 | `POSTGRES_SSLMODE` | `require` |
 | `FASTAPI_ML_BASE_URL` | empty (no ML service on Vercel) |
 | `LLM_PROVIDER`, `LLM_MODEL`, `GROQ_API_KEYS` | same as in `.env` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `COHERE_API_KEY`, `COHERE_MODEL` | same as in `.env` (optional fallbacks when Groq fails; Cohere only with a production key, trial keys are not allowed in production) |
 | `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | same as in `.env` (optional) |
 
 3. GitHub → repository → **Settings → Secrets and variables → Actions**: the ingestion secrets already exist
